@@ -77,6 +77,8 @@ const EVENEMENTS = new Set([
   'catalogue_vu',
   'catalogue_verrou',
   'catalogue_ajoute',
+  // The reading challenge page (28 Nov 2026).
+  'defi_vu',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

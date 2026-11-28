@@ -23,6 +23,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.8,
     },
+    // The reading challenge (28 Nov 2026).
+    {
+      url: `${SITE}/defi`,
+      lastModified: new Date('2026-11-28'),
+      changeFrequency: 'daily',
+      priority: 0.8,
+    },
     // /guide, the address everyone is given; /guide.html leads there (Cloudflare's own redirect).
     { url: `${SITE}/guide`, lastModified: maj, changeFrequency: 'monthly', priority: 0.6 },
   ];

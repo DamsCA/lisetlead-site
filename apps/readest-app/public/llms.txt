@@ -6,6 +6,7 @@
 
 - [Découvrir Lis et Lead](https://lisetlead.com/decouvrir) : ce que fait la liseuse, comment l'utiliser, les questions fréquentes.
 - [La bibliothèque Lis et Lead](https://lisetlead.com/bibliotheque) : les grands classiques du développement personnel (Wallace D. Wattles, Peter B. Kyne, James Allen, Florence Scovel Shinn, Russell H. Conwell, P. T. Barnum, Benjamin Franklin, Orison Swett Marden, Samuel Smiles, Elbert Hubbard, Ralph Waldo Trine, William Walker Atkinson…), traduits en français, à lire et à écouter, inclus dans Lis et Lead Plus.
+- [Le défi lecture](https://lisetlead.com/defi) : chaque minute de lecture ou d’écoute dans Lis et Lead rapporte des points ; chaque mois, les 3 premiers du classement gagnent un livre de la liste de lecture conseillée par Kevin Trudeau. Gratuit, sans obligation d’achat ([règlement](https://lisetlead.com/defi/reglement)).
 - [La liseuse](https://lisetlead.com/) : l'application elle-même (elle a besoin de JavaScript).
 
 ## En bref

@@ -29,6 +29,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import CatalogueLisEtLead from './CatalogueLisEtLead';
+import DefiBandeau from './DefiBandeau';
 import {
   createBookFilter,
   createBookGroups,
@@ -717,6 +718,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     () =>
       showShelfHeader ? (
         <>
+          {!groupId && !queryTerm && filter === 'all' && <DefiBandeau />}
           {continueBook && !groupId && !queryTerm && filter === 'all' && (
             <ContinueReadingCard book={continueBook} onOpen={openBook} onListen={listenToBook} />
           )}

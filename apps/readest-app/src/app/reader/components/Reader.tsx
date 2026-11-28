@@ -31,6 +31,7 @@ import { getLocale } from '@/utils/misc';
 import { initDayjs } from '@/utils/time';
 import { mesurer } from '@/utils/mesure';
 import ReaderContent from './ReaderContent';
+import DefiLecture from './DefiLecture';
 
 /*
 Z-Index Layering Guide:
@@ -204,6 +205,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
         {/* Never on the web (helpers/updater.ts, 28 Nov 2026). */}
         {!isWebAppPlatform() && <UpdaterWindow />}
         <ProofreadRulesManager />
+        <DefiLecture />
         <Toast />
       </Suspense>
     </div>

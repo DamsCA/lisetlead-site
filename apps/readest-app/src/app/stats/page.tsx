@@ -82,7 +82,8 @@ interface Stats {
     | 'invitation_appli'
     | 'catalogue_vu'
     | 'catalogue_verrou'
-    | 'catalogue_ajoute',
+    | 'catalogue_ajoute'
+    | 'defi_vu',
     number
   >;
   tutoriel?: {
@@ -450,8 +451,9 @@ export default function StatsPage() {
                 paiements commencés, {stats.lecture.achat_reussi} réussis ·{' '}
                 {stats.lecture.catalogue_vu} ont vu la bibliothèque Lis et Lead,{' '}
                 {stats.lecture.catalogue_verrou} ont touché un livre réservé à Plus,{' '}
-                {stats.lecture.catalogue_ajoute} en ont ajouté un · {stats.lecture.invitation_appli}{' '}
-                invitations ouvertes dans TikTok, Instagram ou Facebook. Compté depuis le 28/11.
+                {stats.lecture.catalogue_ajoute} en ont ajouté un · {stats.lecture.defi_vu ?? 0} ont
+                vu le défi lecture · {stats.lecture.invitation_appli} invitations ouvertes dans
+                TikTok, Instagram ou Facebook. Compté depuis le 28/11.
               </p>
             </>
           )}

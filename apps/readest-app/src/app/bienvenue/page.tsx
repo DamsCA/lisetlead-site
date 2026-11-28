@@ -246,7 +246,7 @@ export default function BienvenuePage() {
               <Coche>Chaque jour, un avant-goût de la traduction IA</Coche>
               <Coche>Voix standard, et un avant-goût des voix premium</Coche>
               <Coche>« Ça marche » offert</Coche>
-              <Coche>Bientôt : le classement des meilleurs lecteurs</Coche>
+              <Coche>Le défi lecture : un livre à gagner chaque mois</Coche>
             </ul>
             <LienBibliotheque
               href={INSCRIPTION}

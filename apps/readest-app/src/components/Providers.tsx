@@ -103,7 +103,13 @@ const finalizeTelemetryDecision = ({
 };
 
 /** Pages of text only, drawn on the server without the reader's engine (see below). */
-const PAGES_DE_TEXTE = new Set(['/decouvrir', '/offerts', '/bibliotheque']);
+const PAGES_DE_TEXTE = new Set([
+  '/decouvrir',
+  '/offerts',
+  '/bibliotheque',
+  '/defi',
+  '/defi/reglement',
+]);
 
 const Providers = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();

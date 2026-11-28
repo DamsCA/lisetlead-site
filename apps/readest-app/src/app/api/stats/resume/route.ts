@@ -162,6 +162,7 @@ export async function GET(req: NextRequest) {
     'catalogue_vu',
     'catalogue_verrou',
     'catalogue_ajoute',
+    'defi_vu',
   ];
   const depuis = new Date(Date.now() - jours * 86_400_000).toISOString();
   const { data: lignes, error: erreurLecture } = await admin
