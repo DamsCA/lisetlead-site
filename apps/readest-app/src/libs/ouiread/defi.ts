@@ -147,7 +147,7 @@ export const REGLEMENT: Array<[string, string[]]> = [
   [
     'Lots',
     [
-      `Les ${GAGNANTS} premiers du classement reçoivent chacun un livre de la liste de lecture conseillée par Kevin Trudeau dans Your Wish Is Your Command, au choix du gagnant, dans son édition française quand elle existe, en version numérique ou papier selon le pays, d’une valeur de 30 € au plus. Les lots ne sont pas échangeables contre de l’argent.`,
+      `Les ${GAGNANTS} premiers du classement reçoivent chacun un livre de la liste de lecture conseillée par Kevin Trudeau dans Your Wish Is Your Command, au choix du gagnant, dans son édition française quand elle existe, en e-book (version numérique), d’une valeur de 30 € au plus. L’organisateur achète le livre et le fait offrir au gagnant par une librairie numérique, à l’adresse e-mail que le gagnant indique. Les lots ne sont pas échangeables contre de l’argent ni contre une carte cadeau.`,
       `Exemples de livres de cette liste : ${LIVRES_DE_KEVIN.join(' ; ')}.`,
     ],
   ],
