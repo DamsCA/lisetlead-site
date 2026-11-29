@@ -23,6 +23,8 @@ const EVENEMENTS = new Set([
   'invitation_email',
   'invitation_fermee',
   'invitation_navigateur',
+  // Arrived in the phone's own browser from TikTok, Instagram or Facebook (29 Nov 2026).
+  'invitation_arrivee',
   // The TikTok bio page (legenieendormi.web.app, ktaffilliate/bio-genie-endormi).
   'bio_vue',
   // Our French guide to Kevin's book, opened at legenieendormi.web.app/guide.

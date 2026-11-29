@@ -80,6 +80,7 @@ interface Stats {
     | 'offerts_vus'
     | 'offert_ajoute'
     | 'invitation_appli'
+    | 'invitation_arrivee'
     | 'catalogue_vu'
     | 'catalogue_verrou'
     | 'catalogue_ajoute'
@@ -453,7 +454,8 @@ export default function StatsPage() {
                 {stats.lecture.catalogue_verrou} ont touché un livre réservé à Plus,{' '}
                 {stats.lecture.catalogue_ajoute} en ont ajouté un · {stats.lecture.defi_vu ?? 0} ont
                 vu le défi lecture · {stats.lecture.invitation_appli} invitations ouvertes dans
-                TikTok, Instagram ou Facebook. Compté depuis le 28/11.
+                TikTok, Instagram ou Facebook, {stats.lecture.invitation_arrivee ?? 0} arrivées de
+                là dans le navigateur du téléphone (depuis le 29/11). Compté depuis le 28/11.
               </p>
             </>
           )}

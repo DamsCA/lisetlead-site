@@ -159,6 +159,7 @@ export async function GET(req: NextRequest) {
     'offerts_vus',
     'offert_ajoute',
     'invitation_appli',
+    'invitation_arrivee',
     'catalogue_vu',
     'catalogue_verrou',
     'catalogue_ajoute',

@@ -85,6 +85,19 @@ export default function InvitationInscription() {
   const [appli, setAppli] = useState<string | null>(null);
   const [iphone, setIphone] = useState(false);
 
+  // The visitor came back from TikTok, Instagram or Facebook into their own browser
+  // (lienNavigateur): counted once, to see whether that hand-off works at all.
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get('depuis') !== 'appli') return;
+      if (sessionStorage.getItem('lel-arrivee-comptee')) return;
+      sessionStorage.setItem('lel-arrivee-comptee', '1');
+    } catch {
+      return;
+    }
+    mesurer('invitation_arrivee');
+  }, []);
+
   useEffect(() => {
     if (user) {
       setOuverte(false);
@@ -169,25 +182,13 @@ export default function InvitationInscription() {
           ingrédients sur 45. En français. Créez votre compte gratuit : ils arrivent aussitôt dans
           votre bibliothèque.
         </p>
+        {/* Inside TikTok, Instagram or Facebook (owner's ask, 29 Nov 2026, after a wave of
+            sign-ups from a TikTok ad: « je ne sais pas du tout quel est leur chemin »).
+            /stats showed the « open in my browser » button tapped three times on Android
+            with nothing after, and Apple left half-way (it asks for the Apple password
+            there). E-mail works in place: it comes first. */}
         {appli && (
-          <div className='lel-invite__appli'>
-            <p>
-              Vous êtes dans {appli}. Ouvrez la page dans votre navigateur : l’inscription s’y fait
-              en un geste.
-            </p>
-            <a
-              className='lel-invite__navigateur'
-              href={lienNavigateur()}
-              onClick={() => mesurer('invitation_navigateur')}
-            >
-              Ouvrir dans mon navigateur
-            </a>
-            <p className='lel-invite__secours'>
-              Rien ne s’ouvre ? Touchez ⋯ en haut de l’écran, puis « Ouvrir dans le navigateur ».
-            </p>
-            {/* Inside these apps Google refuses to sign anyone in (its rule for embedded
-                browsers): visitors tried e-mail, then the browser, then Google, and gave
-                up (/stats, 28 Nov 2026). Here the e-mail is the way that works. */}
+          <>
             <a
               className='lel-invite__google'
               href={INSCRIPTION_EMAIL}
@@ -195,9 +196,28 @@ export default function InvitationInscription() {
             >
               Recevoir mes livres par e-mail
             </a>
-          </div>
+            {APPLE && iphone && (
+              <button type='button' className='lel-invite__apple' onClick={avecApple}>
+                <FaApple size={20} aria-hidden='true' />
+                Avec mon identifiant Apple
+              </button>
+            )}
+            <div className='lel-invite__appli'>
+              <p>
+                Vous êtes dans {appli}. Pour vous inscrire avec Google, ouvrez la page dans votre
+                navigateur : touchez ⋯ en haut de l’écran, puis « Ouvrir dans le navigateur ».
+              </p>
+              <a
+                className='lel-invite__navigateur'
+                href={lienNavigateur()}
+                onClick={() => mesurer('invitation_navigateur')}
+              >
+                Essayer d’ouvrir mon navigateur
+              </a>
+            </div>
+          </>
         )}
-        {APPLE && iphone && (
+        {APPLE && iphone && !appli && (
           <button
             type='button'
             className='lel-invite__apple lel-invite__apple--haut'
@@ -213,7 +233,7 @@ export default function InvitationInscription() {
             Recevoir mes livres avec Google
           </button>
         )}
-        {APPLE && !iphone && (
+        {APPLE && !iphone && !appli && (
           <button type='button' className='lel-invite__apple' onClick={avecApple}>
             <FaApple size={20} aria-hidden='true' />
             Recevoir mes livres avec Apple
@@ -309,9 +329,8 @@ const STYLES = `
   font-size: 0.88rem; line-height: 1.4;
 }
 .lel-invite__navigateur {
-  margin-top: 0.7rem; display: flex; align-items: center; justify-content: center;
-  min-height: 3rem; border-radius: 999px; background: #f3ecdd; color: #101728;
-  font-weight: 700; font-size: 0.98rem; text-decoration: none;
+  margin-top: 0.55rem; display: inline-block; font-weight: 600; font-size: 0.88rem;
+  color: #f3ecdd; text-decoration: underline; text-underline-offset: 3px;
 }
 .lel-invite__secours { margin-top: 0.55rem; font-size: 0.76rem; opacity: 0.7; }
 .lel-invite__apple {
