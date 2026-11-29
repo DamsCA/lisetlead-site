@@ -12,6 +12,11 @@ const hooks = vi.hoisted(() => ({
   usageDown: false,
   aiCalls: [] as Array<{ system: string }>,
   aiAnswer: 'Bonjour.' as string | Error,
+  zone: 'monde' as 'monde' | 'afrique',
+}));
+
+vi.mock('@/libs/ouiread/zoneAbonne', () => ({
+  zoneAbonne: async () => hooks.zone,
 }));
 
 vi.mock('@opennextjs/cloudflare', () => ({
@@ -67,6 +72,7 @@ describe('AI translation allowance', () => {
     hooks.usageDown = false;
     hooks.aiCalls = [];
     hooks.aiAnswer = 'Bonjour.';
+    hooks.zone = 'monde';
   });
 
   it('translates within the free daily taste and says what is left', async () => {
@@ -129,6 +135,15 @@ describe('AI translation allowance', () => {
   it('caps a subscriber at 100,000 characters a day', async () => {
     hooks.plan = 'plus';
     hooks.used['ai_translation_chars'] = 99_999;
+    expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(429);
+  });
+
+  it('caps a subscriber at the Africa price at 50,000 characters a day', async () => {
+    hooks.plan = 'plus';
+    hooks.zone = 'afrique';
+    hooks.used['ai_translation_chars'] = 49_990;
+    expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(200);
+    hooks.used['ai_translation_chars'] = 49_999;
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(429);
   });
 

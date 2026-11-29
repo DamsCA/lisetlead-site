@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 // Premium voices run on Fish Audio's free model. Plus readers are capped at
-// about two books a month; a few accounts (public.plans.voice_unlimited, the
+// about 2 hours a month (1 hour at the Africa price); a few accounts (public.plans.voice_unlimited, the
 // owner's own) listen without the cap. Free readers get a short monthly taste
 // that counts every sentence, even one already in the shared memory, except
 // for the welcome book, which every reader hears in the premium voice (itself
@@ -24,6 +24,11 @@ const hooks = vi.hoisted(() => ({
   fishStatus: 200,
   cached: false,
   withBucket: true,
+  zone: 'monde' as 'monde' | 'afrique',
+}));
+
+vi.mock('@/libs/ouiread/zoneAbonne', () => ({
+  zoneAbonne: async () => hooks.zone,
 }));
 
 vi.mock('@opennextjs/cloudflare', () => ({
@@ -111,6 +116,7 @@ describe('premium voice allowance', () => {
     hooks.fishStatus = 200;
     hooks.cached = false;
     hooks.withBucket = true;
+    hooks.zone = 'monde';
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string, init: RequestInit) => {
@@ -154,10 +160,18 @@ describe('premium voice allowance', () => {
     expect(hooks.fishCalls).toEqual([]);
   });
 
-  it('lets a Plus reader listen up to about two books a month', async () => {
-    hooks.used['premium_voice_chars'] = 990_000;
+  it('lets a Plus reader listen about 2 hours a month', async () => {
+    hooks.used['premium_voice_chars'] = 119_900;
     expect((await ask()).status).toBe(200);
-    hooks.used['premium_voice_chars'] = 999_999;
+    hooks.used['premium_voice_chars'] = 119_999;
+    expect((await ask()).status).toBe(429);
+  });
+
+  it('gives about 1 hour a month at the Africa price', async () => {
+    hooks.zone = 'afrique';
+    hooks.used['premium_voice_chars'] = 59_900;
+    expect((await ask()).status).toBe(200);
+    hooks.used['premium_voice_chars'] = 59_999;
     expect((await ask()).status).toBe(429);
   });
 

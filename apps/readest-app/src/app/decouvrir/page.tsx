@@ -83,7 +83,7 @@ const QUESTIONS: { q: string; r: string }[] = [
   },
   {
     q: 'Lis et Lead est-il gratuit ?',
-    r: 'Oui. Le compte gratuit donne la traduction standard sans limite, la lecture à voix haute et votre bibliothèque sur tous vos appareils, avec chaque jour un avant-goût de la traduction IA et des voix premium. L’abonnement Plus ajoute la traduction IA et les voix premium sans compter.',
+    r: 'Oui. Le compte gratuit donne la traduction standard sans limite, la lecture à voix haute et votre bibliothèque sur tous vos appareils, avec chaque jour un avant-goût de la traduction IA et des voix premium. L’abonnement Plus ajoute la traduction IA et les voix premium.',
   },
   {
     q: 'Mes livres restent-ils privés ?',
@@ -398,7 +398,7 @@ export default function DecouvrirPage() {
           <div className='rounded-2xl bg-[#101728] p-6 text-[#f3ecdd]'>
             <h3 className='text-lg font-bold'>Plus</h3>
             <ul className='mt-3 space-y-2 text-[15px] text-[#f3ecdd]/80'>
-              <li>La traduction IA, comme par un vrai traducteur, sans compter</li>
+              <li>La traduction IA, comme par un vrai traducteur</li>
               <li>Des voix premium qui donnent vie à chaque page</li>
               <li>Sans engagement : vous arrêtez quand vous voulez</li>
             </ul>

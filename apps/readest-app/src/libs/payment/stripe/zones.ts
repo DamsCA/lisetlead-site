@@ -76,3 +76,40 @@ export const zoneDuPrix = (prix: { nickname?: string | null; lookup_key?: string
   /afrique/i.test(prix.nickname ?? '') || /^afrique/i.test(prix.lookup_key ?? '')
     ? 'afrique'
     : 'monde';
+
+// Which allowances a Plus subscriber gets (libs/ouiread/zoneAbonne.ts reads
+// the subscription): the zone of the price paid.
+
+/** The Google Play countries with the Africa price (Play Console, 29 Nov 2026). */
+export const GOOGLE_AFRIQUE = new Set([
+  'CM',
+  'CI',
+  'SN',
+  'ZA',
+  'DZ',
+  'GH',
+  'KE',
+  'MA',
+  'NG',
+  'TZ',
+  'EG',
+  'ET',
+]);
+
+export type Abonnement =
+  | { source: 'stripe'; zonePrix: Zone }
+  | { source: 'boutique'; plateforme: 'ios' | 'android' }
+  | { source: 'aucun' };
+
+/** The decision alone, without the lookups (tested on its own). */
+export const zoneDeLAbonnement = (abonnement: Abonnement, pays?: string | null): Zone => {
+  switch (abonnement.source) {
+    case 'stripe':
+      return abonnement.zonePrix;
+    case 'boutique':
+      if (abonnement.plateforme === 'ios') return zoneDuPays(pays);
+      return GOOGLE_AFRIQUE.has((pays ?? '').trim().toUpperCase()) ? 'afrique' : 'monde';
+    default:
+      return 'monde';
+  }
+};

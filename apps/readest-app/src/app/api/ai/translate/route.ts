@@ -1,6 +1,8 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { getSubscriptionPlan, validateUserAndToken } from '@/utils/access';
 import { UsageStatsManager } from '@/utils/usage';
+import { zoneAbonne } from '@/libs/ouiread/zoneAbonne';
+import type { Zone } from '@/libs/payment/stripe/zones';
 import { preparePassage } from './proverbs';
 
 // AI translation (Workers AI, Mistral Small 3.1) for the web app, the paid
@@ -23,7 +25,8 @@ const FREE_AI_CHARS_PER_DAY = 12_000;
 const PARAGRAPH_CHARS = 600;
 // Plus at 6,99 € a month or 59,99 € a year (22 Nov 2026): about a book every
 // four days, so that even a yearly subscriber who uses it all stays profitable.
-const PAID_AI_CHARS_PER_DAY = 100_000;
+// Half of it at the Africa price (29 Nov 2026), for the same reason.
+const PAID_AI_CHARS_PER_DAY: Record<Zone, number> = { monde: 100_000, afrique: 50_000 };
 const FREE_USAGE = 'ai_translation_free_chars';
 const PAID_USAGE = 'ai_translation_chars';
 
@@ -140,7 +143,9 @@ export async function POST(req: Request): Promise<Response> {
     usageType,
     amount,
     'daily',
-    paid ? PAID_AI_CHARS_PER_DAY : FREE_AI_CHARS_PER_DAY,
+    paid
+      ? PAID_AI_CHARS_PER_DAY[await zoneAbonne(user.id, req.headers.get('cf-ipcountry'))]
+      : FREE_AI_CHARS_PER_DAY,
     { plan_type: plan, source: 'workers_ai' },
   );
   if (reservation.status === 'over') {

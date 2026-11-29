@@ -4,6 +4,8 @@ import { getSubscriptionPlan, validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { UsageStatsManager } from '@/utils/usage';
 import { FISH_AUDIO_VOICE_IDS } from '@/services/tts/fishVoices';
+import { zoneAbonne } from '@/libs/ouiread/zoneAbonne';
+import type { Zone } from '@/libs/payment/stripe/zones';
 
 // Server-side proxy for Fish Audio TTS, the premium voices of Lis et Lead.
 // Used by the web platform because the Fish Audio REST API does not send CORS
@@ -22,10 +24,12 @@ const FISH_AUDIO_TTS_URL = 'https://api.fish.audio/v1/tts';
 // as Server-Sent Events (parsed by services/tts/fishTimestamps.ts).
 const FISH_AUDIO_TIMED_URL = 'https://api.fish.audio/v1/tts/stream/with-timestamp';
 const FISH_AUDIO_MODEL = 's2.1-pro-free';
-// Plus: about two books a month, at most (the owner's dosage). A full book
-// runs 478,000 to 528,000 characters (Think and Grow Rich, Ask and It Is Given
-// in French), so two books are about a million.
-const PAID_VOICE_CHARS_PER_MONTH = 1_000_000;
+// Plus, by the price paid (owner's rule, 29 Nov 2026: a subscriber never costs
+// more than he pays, even on the paid model at $15 per million bytes): about
+// 2 hours a month at the full price, 1 hour at the Africa price. Measured on
+// the Plus voice (public/tutoriel/voix/l4-page-lue.mp3: 373 characters in
+// 22.7 s), an hour is about 59,000 characters.
+const PAID_VOICE_CHARS_PER_MONTH: Record<Zone, number> = { monde: 120_000, afrique: 60_000 };
 const FREE_VOICE_CHARS_PER_MONTH = 2_500; // ~2 minutes
 const USAGE_TYPE = 'premium_voice_chars';
 // The welcome book is free for everyone, but still bounded per reader: the
@@ -192,7 +196,9 @@ export async function POST(req: NextRequest) {
   // A new synthesis: the welcome book and subscribers reserve it now.
   if (!reserved && !unlimited) {
     const type = welcome ? WELCOME_USAGE_TYPE : USAGE_TYPE;
-    const cap = welcome ? WELCOME_VOICE_CHARS_PER_MONTH : PAID_VOICE_CHARS_PER_MONTH;
+    const cap = welcome
+      ? WELCOME_VOICE_CHARS_PER_MONTH
+      : PAID_VOICE_CHARS_PER_MONTH[await zoneAbonne(user.id, req.headers.get('cf-ipcountry'))];
     const r = await UsageStatsManager.reserve(user.id, type, text.length, 'monthly', cap, meta);
     if (r.status === 'over') return refuse(429, 'VOICE_QUOTA_EXCEEDED');
     if (r.status === 'error') return refuse(503, 'usage unavailable');
