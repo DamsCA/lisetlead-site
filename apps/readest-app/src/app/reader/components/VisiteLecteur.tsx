@@ -306,6 +306,20 @@ function Visite({
       onPointerDown={() => {
         if (enAttente.current) jouer(etape.voix);
       }}
+      // « Touchez ce bouton » (29 Nov 2026, found by the automated test): the tour's
+      // layer used to swallow that tap, so nothing happened. A tap on the lit translate
+      // button now turns translation on, and the tour moves on.
+      onClick={(e) => {
+        if (etape.cible !== 'traduire' || !rect) return;
+        const dedans =
+          e.clientX >= rect.x - marge &&
+          e.clientX <= rect.x + rect.l + marge &&
+          e.clientY >= rect.y - marge &&
+          e.clientY <= rect.y + rect.h + marge;
+        if (!dedans) return;
+        document.querySelector<HTMLElement>('.lel-tuto-traduire')?.click();
+        suivant();
+      }}
     >
       <style>{STYLES}</style>
       {etape.cible === 'pages' ? (
