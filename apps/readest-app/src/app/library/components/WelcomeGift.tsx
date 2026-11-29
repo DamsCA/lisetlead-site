@@ -72,9 +72,11 @@ export default function WelcomeGift({ onDiscover }: Props) {
   const compte = useRef(user);
   compte.current = user;
 
+  // The gift stays in sessionStorage until the reader has seen it through
+  // (« Découvrir mon livre » or closed): a real sign-up test on 29 Nov 2026 lost
+  // it when the library reloaded under the tour, and no gift ever showed.
   const show = useCallback(() => {
     const given = sessionStorage.getItem(WELCOME_GIFT_EVENT);
-    sessionStorage.removeItem(WELCOME_GIFT_EVENT);
     if (given) setHash(given);
     setStage((current) => (current === 'hidden' ? 'arrive' : current));
   }, []);
@@ -125,7 +127,10 @@ export default function WelcomeGift({ onDiscover }: Props) {
   useEffect(() => {
     if (stage === 'hidden') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setStage('hidden');
+      if (e.key === 'Escape') {
+        sessionStorage.removeItem(WELCOME_GIFT_EVENT);
+        setStage('hidden');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -216,6 +221,7 @@ export default function WelcomeGift({ onDiscover }: Props) {
             type='button'
             className='lel-gift__cta'
             onClick={() => {
+              sessionStorage.removeItem(WELCOME_GIFT_EVENT);
               setStage('hidden');
               if (hash) onDiscover?.(hash);
             }}

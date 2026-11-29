@@ -75,8 +75,8 @@ describe('AI translation allowance', () => {
     expect(await res.json()).toEqual({ translation: 'Bonjour.', free_left: 19 });
   });
 
-  it('stops the free taste after 20 paragraphs a day', async () => {
-    hooks.used['ai_translation_free_paragraphs'] = 20;
+  it('stops the free taste after 12,000 characters a day (about 20 paragraphs)', async () => {
+    hooks.used['ai_translation_free_chars'] = 12_000;
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(402);
     expect(hooks.aiCalls).toEqual([]);
   });
@@ -92,6 +92,11 @@ describe('AI translation allowance', () => {
     expect(hooks.aiCalls[0]!.system).not.toMatch(/novel/);
   });
 
+  it('tells the model to keep the name Lis et Lead (29 Nov 2026: it gave « Lis et Même »)', async () => {
+    await ask({ text: 'This edition: Lis et Lead, 2026.', target: 'fr' });
+    expect(hooks.aiCalls[0]!.system).toMatch(/leave the name "Lis et Lead" exactly as it is/);
+  });
+
   it('keeps a bare language code it does not name', async () => {
     expect((await ask({ text: 'Hello.', target: 'pl' })).status).toBe(200);
     expect(hooks.aiCalls[0]!.system).toMatch(/into pl\b/);
@@ -100,11 +105,25 @@ describe('AI translation allowance', () => {
   it('counts an unusable answer, hands back our own failures', async () => {
     hooks.aiAnswer = 'x'.repeat(500);
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(502);
-    expect(hooks.used['ai_translation_free_paragraphs']).toBe(1);
+    expect(hooks.used['ai_translation_free_chars']).toBe(6);
     expect(hooks.released).toEqual([]);
     hooks.aiAnswer = new Error('upstream exploded');
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(502);
-    expect(hooks.released).toEqual([{ type: 'ai_translation_free_paragraphs', amount: 1 }]);
+    expect(hooks.released).toEqual([{ type: 'ai_translation_free_chars', amount: 6 }]);
+  });
+
+  it('a book’s title page and contents lines barely touch the free taste', async () => {
+    for (const line of [
+      'It Works',
+      'Publisher’s Note',
+      'The Plan',
+      'In Conclusion',
+      'R. H. Jarrett',
+    ]) {
+      expect((await ask({ text: line, target: 'fr' })).status).toBe(200);
+    }
+    const res = await ask({ text: 'Hello.', target: 'fr' });
+    expect((await res.json()).free_left).toBe(19);
   });
 
   it('caps a subscriber at 100,000 characters a day', async () => {

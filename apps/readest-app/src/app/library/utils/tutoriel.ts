@@ -216,8 +216,8 @@ export const REPLIQUES: Record<RepliqueId, { texte: string; voix: string }> = {
     voix: `${VOIX}/l4b-revelation.mp3`,
   },
   l5: {
-    texte: `Et pour bien commencer, un cadeau${E}: «${E}Ça marche${E}», le célèbre petit livre rouge de 1926. Il est à vous.`,
-    voix: `${VOIX}/l5-cadeau.mp3`,
+    texte: `Et pour bien commencer, trois livres offerts, dont «${E}It Works${E}», le célèbre petit livre de 1926, en anglais${E}: je vous le traduis. Ils sont à vous.`,
+    voix: `${VOIX}/l5-cadeau-2.mp3`,
   },
   l6: {
     texte: 'Vous venez de goûter à Plus. Avec Plus, je vous accompagne dans chaque livre.',

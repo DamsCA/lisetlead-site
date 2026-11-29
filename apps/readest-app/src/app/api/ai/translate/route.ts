@@ -15,11 +15,16 @@ const MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 const MAX_CHARS = 6000;
 // The whole request (text + language codes), before parsing.
 const MAX_BODY_CHARS = 24_000;
-const FREE_AI_PARAGRAPHS_PER_DAY = 20;
+// The free daily taste, counted in characters (29 Nov 2026): counted per request,
+// a book's title page and its contents (one request per line) used up the 20
+// paragraphs in seconds on a new account. 12,000 characters is about 20 real
+// paragraphs of 600; titles and contents lines now cost almost nothing.
+const FREE_AI_CHARS_PER_DAY = 12_000;
+const PARAGRAPH_CHARS = 600;
 // Plus at 6,99 € a month or 59,99 € a year (22 Nov 2026): about a book every
 // four days, so that even a yearly subscriber who uses it all stays profitable.
 const PAID_AI_CHARS_PER_DAY = 100_000;
-const FREE_USAGE = 'ai_translation_free_paragraphs';
+const FREE_USAGE = 'ai_translation_free_chars';
 const PAID_USAGE = 'ai_translation_chars';
 
 const LANG_NAMES: Record<string, string> = {
@@ -56,6 +61,7 @@ const systemPrompt = (source: string, target: string) =>
   `register, never word for word: replace every idiom, phrasal verb and figure of speech ` +
   `with the natural ${target} equivalent a native writer would use. If the source has an ` +
   `obvious typo or a missing word, translate what was clearly meant. Keep names and numbers, ` +
+  `and leave the name "Lis et Lead" exactly as it is (it is a brand, never translate it), ` +
   `and keep the sentences in their order without merging or dropping any. Follow ${target} ` +
   `typography (for French: « » quotation marks and a space before ; : ! ?). Reply with the ` +
   `translation only: no notes or explanations.`;
@@ -128,13 +134,13 @@ export async function POST(req: Request): Promise<Response> {
   // check), and kept even when the answer turns out unusable: only our own
   // outages hand it back.
   const usageType = paid ? PAID_USAGE : FREE_USAGE;
-  const amount = paid ? text.length : 1;
+  const amount = text.length;
   const reservation = await UsageStatsManager.reserve(
     user.id,
     usageType,
     amount,
     'daily',
-    paid ? PAID_AI_CHARS_PER_DAY : FREE_AI_PARAGRAPHS_PER_DAY,
+    paid ? PAID_AI_CHARS_PER_DAY : FREE_AI_CHARS_PER_DAY,
     { plan_type: plan, source: 'workers_ai' },
   );
   if (reservation.status === 'over') {
@@ -165,7 +171,15 @@ export async function POST(req: Request): Promise<Response> {
     }
     return json(200, {
       translation,
-      ...(paid ? {} : { free_left: Math.max(0, FREE_AI_PARAGRAPHS_PER_DAY - reservation.total) }),
+      // In paragraphs, as the reader understands it.
+      ...(paid
+        ? {}
+        : {
+            free_left: Math.max(
+              0,
+              Math.floor((FREE_AI_CHARS_PER_DAY - reservation.total) / PARAGRAPH_CHARS),
+            ),
+          }),
     });
   } catch (err) {
     // Our side failed: the reader does not pay for it.

@@ -1443,7 +1443,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           .getState()
           .library.find((b) => b.hash === hash && !b.deletedAt);
         if (book) void openBook(book);
-        else if (++tries < 20) setTimeout(tryOpen, 500);
+        else if (++tries < 40) setTimeout(tryOpen, 500);
+        // Still not on the shelf after 20 s (seen once on 29 Nov 2026: the books
+        // showed only after a reload): reload, and the shelf shows them.
+        else window.location.reload();
       };
       tryOpen();
     },

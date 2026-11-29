@@ -88,6 +88,19 @@ describe('one shelf per account on a browser', () => {
     expect(localStorage.getItem('lel-etagere-de')).toBe('compte-2');
   });
 
+  it('a shelf with no owner but books from an account is never taken (29 Nov 2026)', async () => {
+    // A sign-out raced with the library reloading: the owner's mark was gone,
+    // a test account's books were still there, and the next account took them.
+    const dUnAutre = livre('it-works', { uploadedAt: 5 });
+    const duVisiteur = livre('perso');
+    const { appService, deleteBook, saveLibraryBooks } = service([dUnAutre, duVisiteur]);
+    expect(await prendreEtagere('compte-2', appService, env)).toBe(true);
+    expect(deleteBook).toHaveBeenCalledWith(dUnAutre, 'purge');
+    expect(saveLibraryBooks).toHaveBeenCalledWith([duVisiteur]);
+    expect(settings.lastSyncedAtBooks).toBe(0);
+    expect(localStorage.getItem('lel-etagere-de')).toBe('compte-2');
+  });
+
   it('signing out takes the shelf off and forgets its account', async () => {
     localStorage.setItem('lel-etagere-de', 'compte-1');
     const { appService, saveLibraryBooks } = service([

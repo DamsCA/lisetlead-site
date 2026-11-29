@@ -82,7 +82,16 @@ export const prendreEtagere = async (
 ): Promise<boolean> => {
   const proprietaire = lireProprietaire();
   if (proprietaire === userId) return false;
-  if (proprietaire === null) {
+  // Books that came from an account (kept online: uploadedAt) are never a
+  // visitor's, who cannot upload. Found on 29 Nov 2026 by a real sign-up test:
+  // a sign-out raced with the library reloading its list, the owner's mark was
+  // gone but a test account's books were still there, and the next account
+  // took them as its own (they were pushed into it). Now any shelf holding
+  // such books is taken off, whoever is said to own it.
+  const dUnCompte = (await appService.loadLibraryBooks()).some(
+    (book) => !!book.uploadedAt && !book.deletedAt,
+  );
+  if (proprietaire === null && !dUnCompte) {
     noterProprietaire(userId);
     return false;
   }

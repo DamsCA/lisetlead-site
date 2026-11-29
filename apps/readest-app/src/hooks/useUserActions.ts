@@ -13,9 +13,10 @@ export const useUserActions = () => {
   const { logout } = useAuth();
 
   const handleLogout = async () => {
-    await logout();
     // The account's books leave this browser with it; they stay online and
-    // come back at its next sign-in (libs/ouiread/etagereDuCompte.ts).
+    // come back at its next sign-in (libs/ouiread/etagereDuCompte.ts). Done
+    // before signing out (29 Nov 2026): signing out first sent the page back
+    // to the library, which reloaded and rewrote the old list meanwhile.
     if (appService) {
       try {
         await viderEtagere(appService, envConfig);
@@ -23,6 +24,7 @@ export const useUserActions = () => {
         console.warn('Shelf: could not clear it at sign-out', error);
       }
     }
+    await logout();
     saveSysSettings(envConfig, 'keepLogin', false);
     navigateToLibrary(router);
   };
