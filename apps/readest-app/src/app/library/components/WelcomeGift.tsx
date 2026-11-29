@@ -12,7 +12,9 @@ import {
   tutorielOuvert,
 } from '../utils/tutoriel';
 
-// The unwrapping of the welcome book (« Ça marche », libs/ouiread/welcomeGift.ts).
+// The unwrapping of the welcome book (« It Works », the English text of 1926, first of
+// the books in libs/ouiread/welcomeGift.ts: it opens in English, and the reader's
+// tour shows it turning French; « Ça marche » and the guide come with it).
 // Played once, when the server has just put the book in the library; it can be
 // replayed with /library?cadeau (for a demo or a video).
 //
@@ -26,7 +28,7 @@ import {
 
 type Stage = 'hidden' | 'arrive' | 'waiting' | 'open' | 'revealed';
 
-const COVER = '/images/ca-marche-couverture.webp';
+const COVER = '/images/it-works-couverture.webp';
 const AUTO_OPEN_MS = 4200;
 const CONFETTI_COLORS = ['#e8c06a', '#f3ecdd', '#e8efff', '#e07a6b', '#b8862f', '#b2c4ec'];
 
@@ -201,11 +203,14 @@ export default function WelcomeGift({ onDiscover }: Props) {
         <p className='lel-gift__hint'>{_('Tap the gift to open it')}</p>
         <div className='lel-gift__message'>
           <p className='lel-gift__kicker'>{_('A gift for you')}</p>
-          <h2 className='lel-gift__title'>Ça marche</h2>
+          <h2 className='lel-gift__title'>It Works</h2>
           <p className='lel-gift__by'>
-            {_('by R. H. Jarrett · the new French translation, our gift to you.')}
+            R. H. Jarrett · le célèbre petit livre de 1926, tel qu’il a été écrit, en anglais.
           </p>
-          <p className='lel-gift__by'>{_('It is waiting for you in your library.')}</p>
+          <p className='lel-gift__by'>
+            Ouvrez-le : d’un toucher, il passe en français sous vos yeux. «&nbsp;Ça marche&nbsp;» et
+            notre guide vous attendent aussi dans votre bibliothèque.
+          </p>
           <button
             ref={buttonRef}
             type='button'

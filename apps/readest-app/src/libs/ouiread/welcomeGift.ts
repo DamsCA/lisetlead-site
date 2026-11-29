@@ -3,6 +3,11 @@ import { r2Storage } from '@/utils/r2';
 
 /**
  * The books offered to every new Ouiread account:
+ * - « It Works », R. H. Jarrett's English text of 1926 (public domain), written by
+ *   ouiread-it-works/publier-cadeau.mjs. It comes first: it is the book the
+ *   library unwraps and opens, so the reader's tour shows an English book
+ *   turning French (owner's ask, 29 Nov 2026: « dans l'onboarding, il faut
+ *   vraiment que tu mettes un livre anglais qu'on traduit en français »);
  * - « Ça marche », the French translation of R. H. Jarrett's « It Works »
  *   (1926, public domain), written by ouiread-ca-marche/publier-cadeau.mjs;
  * - « La formule de Kevin Trudeau », our French guide (6 ingredients out of 45),
@@ -19,7 +24,7 @@ import { r2Storage } from '@/utils/r2';
  * once per account, whatever the number of devices. The first book is the one
  * the library unwraps; if an extra book fails, the first one is still given.
  */
-const GIFT_PREFIXES = ['cadeaux/ca-marche', 'cadeaux/guide-formule'];
+const GIFT_PREFIXES = ['cadeaux/it-works', 'cadeaux/ca-marche', 'cadeaux/guide-formule'];
 
 interface GiftManifest {
   hash: string;
