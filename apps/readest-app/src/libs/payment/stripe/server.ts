@@ -68,6 +68,57 @@ export const getHighestActivePlan = async (
   );
 };
 
+// The free trial of Plus on the site (owner's « fais ton plan », 29 Nov 2026):
+// 7 days, card taken at the start, first payment at the end unless cancelled.
+export const ESSAI_JOURS = 7;
+
+export interface EtatEssai {
+  /** A first subscriber: may start the free trial. */
+  essai: boolean;
+  /** End of a trial under way (ISO), for the reminder in the library. */
+  finEssai: string | null;
+}
+
+/**
+ * One trial per person: none for an account that ever held a subscription, on
+ * the site (Stripe, trial or paid, refunded included) or in the app stores. Any
+ * doubt (a lookup that fails) means no trial, never a second one.
+ */
+export const etatEssai = async (userId: string): Promise<EtatEssai> => {
+  const supabase = createSupabaseAdminClient();
+  const [site, boutiques, client] = await Promise.all([
+    supabase
+      .from('subscriptions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId),
+    supabase
+      .from('store_subscriptions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId),
+    supabase.from('customers').select('stripe_customer_id').eq('user_id', userId).maybeSingle(),
+  ]);
+  if (site.error || boutiques.error || client.error) return { essai: false, finEssai: null };
+  const customerId = client.data?.stripe_customer_id as string | undefined;
+  let stripeSubs: Stripe.Subscription[] = [];
+  if (customerId) {
+    try {
+      const { data } = await getStripe().subscriptions.list({
+        customer: customerId,
+        status: 'all',
+        limit: 20,
+      });
+      stripeSubs = data;
+    } catch {
+      return { essai: false, finEssai: null };
+    }
+  }
+  const enCours = stripeSubs.find((s) => s.status === 'trialing' && s.trial_end);
+  return {
+    essai: (site.count ?? 0) === 0 && (boutiques.count ?? 0) === 0 && stripeSubs.length === 0,
+    finEssai: enCours?.trial_end ? new Date(enCours.trial_end * 1000).toISOString() : null,
+  };
+};
+
 export const createOrUpdateSubscription = async (
   userId: string,
   customerId: string,

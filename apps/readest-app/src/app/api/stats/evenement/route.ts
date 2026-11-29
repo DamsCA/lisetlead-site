@@ -84,6 +84,14 @@ const EVENEMENTS = new Set([
   // The pseudo asked after the sign-up (29 Nov 2026).
   'pseudo_vu',
   'pseudo_choisi',
+  // The Plus window at the moment of value, and the consent to news by e-mail
+  // (29 Nov 2026).
+  'offre_plus_vue',
+  'offre_plus_choisie',
+  'offre_plus_refusee',
+  'nouvelles_oui',
+  'retour_vu',
+  'retour_repris',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

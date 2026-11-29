@@ -7,6 +7,7 @@ import { getAccessToken } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
 import { isWebAppPlatform } from '@/services/environment';
 import { noterPseudoEnAttente, PSEUDO_CHOISI } from '../utils/tutoriel';
+import { TEXTE_NOUVELLES } from '@/libs/ouiread/nouvelles';
 
 // The pseudo for the monthly reading challenge, asked right after the sign-up
 // (owner's ask, 29 Nov 2026: « lorsqu'ils s'inscrivent, il faut mettre un pseudo
@@ -40,6 +41,8 @@ export default function PseudoDefi() {
   const [pseudo, setPseudo] = useState('');
   const [message, setMessage] = useState('');
   const [envoi, setEnvoi] = useState(false);
+  // News by e-mail: an unticked box, the reader's own choice (CNIL, 29 Nov 2026).
+  const [nouvelles, setNouvelles] = useState(false);
   const verifie = useRef<string | null>(null);
 
   useEffect(() => {
@@ -94,6 +97,17 @@ export default function PseudoDefi() {
         return;
       }
       mesurer('pseudo_choisi');
+      if (nouvelles) {
+        mesurer('nouvelles_oui');
+        await fetch('/api/nouvelles', {
+          method: 'POST',
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ oui: true }),
+        }).catch(() => {});
+      }
       setOuvert(false);
       liberer();
     } catch {
@@ -147,6 +161,14 @@ export default function PseudoDefi() {
             {message}
           </p>
         )}
+        <label className='lel-pseudo__case'>
+          <input
+            type='checkbox'
+            checked={nouvelles}
+            onChange={(e) => setNouvelles(e.target.checked)}
+          />
+          <span>{TEXTE_NOUVELLES}</span>
+        </label>
         <button type='submit' className='lel-pseudo__bouton' disabled={!valide || envoi}>
           {envoi ? 'Un instant…' : 'C’est mon pseudo'}
         </button>
@@ -188,6 +210,11 @@ const STYLES = `
   color: #fff; font-size: 1.1rem; font-weight: 600; outline: none;
 }
 .lel-pseudo__champ:focus { border-color: #e8c06a; box-shadow: 0 0 0 3px rgba(232, 192, 106, 0.25); }
+.lel-pseudo__case {
+  margin-top: 1rem; display: flex; gap: 0.6rem; align-items: flex-start; text-align: left;
+  font-size: 0.82rem; line-height: 1.4; opacity: 0.85; cursor: pointer;
+}
+.lel-pseudo__case input { margin-top: 0.15rem; width: 1.1rem; height: 1.1rem; accent-color: #e8c06a; flex: none; }
 .lel-pseudo__erreur { margin-top: 0.6rem; font-size: 0.88rem; color: #f2b8b5; }
 .lel-pseudo__bouton {
   margin-top: 1.2rem; width: 100%; min-height: 3.25rem; border-radius: 999px;

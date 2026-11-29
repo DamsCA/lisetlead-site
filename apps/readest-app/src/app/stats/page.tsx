@@ -86,9 +86,16 @@ interface Stats {
     | 'catalogue_ajoute'
     | 'defi_vu'
     | 'pseudo_vu'
-    | 'pseudo_choisi',
+    | 'pseudo_choisi'
+    | 'offre_plus_vue'
+    | 'offre_plus_choisie'
+    | 'offre_plus_refusee'
+    | 'nouvelles_oui'
+    | 'retour_vu'
+    | 'retour_repris',
     number
   >;
+  retours?: { connectes: number; revenus: number };
   tutoriel?: {
     vu: number;
     traduire: number;
@@ -458,6 +465,21 @@ export default function StatsPage() {
                 vu le défi lecture · {stats.lecture.invitation_appli} invitations ouvertes dans
                 TikTok, Instagram ou Facebook, {stats.lecture.invitation_arrivee ?? 0} arrivées de
                 là dans le navigateur du téléphone (depuis le 29/11). Compté depuis le 28/11.
+              </p>
+              <p className='lel-stats__petit'>
+                Fenêtre Plus : {stats.lecture.offre_plus_vue ?? 0} l’ont vue,{' '}
+                {stats.lecture.offre_plus_choisie ?? 0} ont choisi Plus,{' '}
+                {stats.lecture.offre_plus_refusee ?? 0} ont continué en gratuit ·{' '}
+                {stats.lecture.nouvelles_oui ?? 0} ont accepté les nouvelles par e-mail (depuis le
+                29/11) · « Bon retour » : {stats.lecture.retour_vu ?? 0} vus,{' '}
+                {stats.lecture.retour_repris ?? 0} ont repris leur livre.
+                {stats.retours && (
+                  <>
+                    {' '}
+                    · {stats.retours.connectes} lecteurs connectés, dont {stats.retours.revenus}{' '}
+                    revenus un autre jour (même navigateur).
+                  </>
+                )}
               </p>
             </>
           )}

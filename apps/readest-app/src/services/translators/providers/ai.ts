@@ -12,6 +12,7 @@ import { getAPIBaseUrl } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import i18n from '@/i18n/i18n';
 import { mesurer } from '@/utils/mesure';
+import { offrirPlus } from '@/utils/offrePlus';
 
 // Without the relay (the web app), the AI translation goes through the app's
 // own server (/api/ai/translate), which knows the reader's plan: subscribers
@@ -28,6 +29,8 @@ const lockUntilMidnight = (plusRequired: boolean) => {
   if (Date.now() < lockedUntil) return;
   lockedUntil = nextUtcMidnightFrom(Date.now());
   if (plusRequired) mesurer('quota_atteint');
+  // A free reader gets the Plus window (once a day); the toast stays for the rest.
+  if (plusRequired && offrirPlus({ raison: 'traduction' })) return;
   eventDispatcher.dispatch('toast', {
     timeout: 9000,
     type: 'info',

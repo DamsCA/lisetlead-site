@@ -102,4 +102,42 @@ describe('PseudoDefi', () => {
     expect(pseudoEnAttente()).toBe(false);
     window.removeEventListener(PSEUDO_CHOISI, suite);
   });
+
+  it('the news box starts unticked; ticked, the consent is saved with the pseudo', async () => {
+    useAuthMock.mockReturnValue({ user: { ...nouveauCompte, id: 'u5' } });
+    reponses = [
+      { status: 200, body: { pseudo: null } },
+      { status: 200, body: { pseudo: 'Marie' } },
+      { status: 200, body: { oui: true } },
+    ];
+    render(<PseudoDefi />);
+    const champ = await screen.findByLabelText('Pseudo');
+    expect(champ).toBeTruthy();
+    const caseNouvelles = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(caseNouvelles.checked).toBe(false);
+    fireEvent.click(caseNouvelles);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'C’est mon pseudo' }));
+    });
+    await waitFor(() => expect(envois.some((e) => e.url === '/api/nouvelles')).toBe(true));
+    const accord = envois.find((e) => e.url === '/api/nouvelles')!;
+    expect(JSON.parse(accord.body!)).toEqual({ oui: true });
+    expect(mesures).toContain('nouvelles_oui');
+  });
+
+  it('unticked, no consent is sent', async () => {
+    useAuthMock.mockReturnValue({ user: { ...nouveauCompte, id: 'u6' } });
+    reponses = [
+      { status: 200, body: { pseudo: null } },
+      { status: 200, body: { pseudo: 'Marie' } },
+    ];
+    render(<PseudoDefi />);
+    await screen.findByLabelText('Pseudo');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'C’est mon pseudo' }));
+    });
+    await waitFor(() => expect(screen.queryByText('Votre pseudo pour le défi lecture')).toBeNull());
+    expect(envois.some((e) => e.url === '/api/nouvelles')).toBe(false);
+    expect(mesures).not.toContain('nouvelles_oui');
+  });
 });

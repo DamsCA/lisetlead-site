@@ -166,6 +166,12 @@ export async function GET(req: NextRequest) {
     'defi_vu',
     'pseudo_vu',
     'pseudo_choisi',
+    'offre_plus_vue',
+    'offre_plus_choisie',
+    'offre_plus_refusee',
+    'nouvelles_oui',
+    'retour_vu',
+    'retour_repris',
   ];
   const depuis = new Date(Date.now() - jours * 86_400_000).toISOString();
   const { data: lignes, error: erreurLecture } = await admin
@@ -183,7 +189,30 @@ export async function GET(req: NextRequest) {
     vus.add(cle);
     lecture[l.evenement] = (lecture[l.evenement] ?? 0) + 1;
   }
-  const reponse = json({ ...stats, jours, argent: paye, lecture });
+  // Who comes back (29 Nov 2026). « vu le » is the last sign-in, which a reader
+  // coming back with his session still open never changes: counted instead from
+  // the signed-in visits. One browser seen signed in on two different days
+  // (Réunion time) is a reader who came back.
+  const { data: connexions, error: erreurRetours } = await admin
+    .from('visites')
+    .select('visiteur, at')
+    .eq('connecte', true)
+    .not('visiteur', 'is', null)
+    .gte('at', depuis)
+    .limit(50000);
+  if (erreurRetours) console.error('stats retours:', erreurRetours.message);
+  const joursParLecteur = new Map<string, Set<string>>();
+  for (const c of (connexions ?? []) as { visiteur: string; at: string }[]) {
+    const jour = new Date(new Date(c.at).getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
+    const vusCeJour = joursParLecteur.get(c.visiteur) ?? new Set<string>();
+    vusCeJour.add(jour);
+    joursParLecteur.set(c.visiteur, vusCeJour);
+  }
+  const retours = {
+    connectes: joursParLecteur.size,
+    revenus: [...joursParLecteur.values()].filter((j) => j.size >= 2).length,
+  };
+  const reponse = json({ ...stats, jours, argent: paye, lecture, retours });
   // Five years; SameSite=None so the bio page's events (sent from
   // legenieendormi.web.app) carry it too where the browser allows.
   reponse.headers.append(

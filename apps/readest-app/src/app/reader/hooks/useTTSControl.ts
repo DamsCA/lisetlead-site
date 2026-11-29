@@ -34,6 +34,8 @@ import { invokeUseBackgroundAudio } from '@/utils/bridge';
 import { estimateTTSTime } from '@/utils/ttsTime';
 import { useTTSMediaSession } from './useTTSMediaSession';
 import { mesurer } from '@/utils/mesure';
+import { offrirPlus, peutOffrirPlus, prenomVoix } from '@/utils/offrePlus';
+import { FISH_AUDIO_VOICES } from '@/services/tts/fishVoices';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -230,26 +232,43 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // to use the voices for free, but understand that Plus is much better"):
         // it goes on at once with the free standard voice, as the translation goes
         // on in standard translation, and the toast says what Plus would give.
-        eventDispatcher.dispatch('toast', {
-          message:
-            status === 402
-              ? _(
-                  'Your free taste of the premium voices is over for this month: reading goes on with the standard voice. Go Plus to listen with the premium voices.',
-                )
-              : status === 429
+        // On the site the Plus window says it instead (29 Nov 2026), once a day,
+        // naming the voice that was reading.
+        const fenetrePlus = status === 402 && peutOffrirPlus('voix');
+        if (fenetrePlus) {
+          const controller = ttsControllerRef.current;
+          const lang = controller?.getSpeakingLang() || '';
+          void (controller ? controller.getVoiceIdForLang(lang) : Promise.resolve(''))
+            .catch(() => '')
+            .then((id) =>
+              offrirPlus({
+                raison: 'voix',
+                voix: prenomVoix(FISH_AUDIO_VOICES.find((v) => v.id === id)?.name),
+              }),
+            );
+        }
+        if (!fenetrePlus) {
+          eventDispatcher.dispatch('toast', {
+            message:
+              status === 402
                 ? _(
-                    'Your premium voice hours for this month are used: reading goes on with the standard voice.',
+                    'Your free taste of the premium voices is over for this month: reading goes on with the standard voice. Go Plus to listen with the premium voices.',
                   )
-                : status === 401
+                : status === 429
                   ? _(
-                      'Sign in to listen with a premium voice: reading goes on with the standard voice.',
+                      'Your premium voice hours for this month are used: reading goes on with the standard voice.',
                     )
-                  : _(
-                      'The premium voice is unavailable right now: reading goes on with the standard voice.',
-                    ),
-          type: 'info',
-          timeout: 10000,
-        });
+                  : status === 401
+                    ? _(
+                        'Sign in to listen with a premium voice: reading goes on with the standard voice.',
+                      )
+                    : _(
+                        'The premium voice is unavailable right now: reading goes on with the standard voice.',
+                      ),
+            type: 'info',
+            timeout: 10000,
+          });
+        }
         // Out of the engine's own call stack, the same way the voice menu
         // switches voices while reading (handleSetVoice).
         setTimeout(async () => {

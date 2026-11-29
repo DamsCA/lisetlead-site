@@ -49,6 +49,12 @@ export default function CgvPage() {
         lieu à la commande, puis au début de chaque nouvelle période. Plus est activé dès le
         paiement accepté.
       </p>
+      <p>
+        Essai gratuit : pour un premier abonnement sur le site, les 7 premiers jours sont offerts.
+        Plus est activé tout de suite, votre carte est enregistrée à la commande et le premier
+        paiement a lieu à la fin des 7 jours, sauf si vous résiliez avant depuis la page Compte. Un
+        seul essai par personne.
+      </p>
 
       <h2>4. Durée, renouvellement et résiliation</h2>
       <p>

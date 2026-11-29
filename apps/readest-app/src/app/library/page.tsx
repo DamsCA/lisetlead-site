@@ -86,6 +86,9 @@ import Bookshelf from './components/Bookshelf';
 import LibraryEmptyState from './components/LibraryEmptyState';
 import WelcomeGift from './components/WelcomeGift';
 import PseudoDefi from './components/PseudoDefi';
+import FinEssai from './components/FinEssai';
+import BonRetour from './components/BonRetour';
+import { offrirPlus } from '@/utils/offrePlus';
 import InvitationInscription from './components/InvitationInscription';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import { pageDeverrouillage, telechargerLivre } from '@/libs/ouiread/catalogueClient';
@@ -1039,6 +1042,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         if (!resultat.ok) {
           if (resultat.raison !== 'reseau') {
             mesurer('catalogue_verrou');
+            // A free reader gets the Plus window here (29 Nov 2026).
+            if (resultat.raison === 'plus' && offrirPlus({ raison: 'livre', livre: livre.title })) {
+              return;
+            }
             // A full navigation: a router push made while the library is still
             // settling was lost (tested 28 Nov 2026).
             window.location.assign(
@@ -1676,6 +1683,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       />
       {/* Before the tour and the gift: their effects find the pseudo awaited. */}
       <PseudoDefi />
+      <FinEssai />
+      <BonRetour />
       <WelcomeGift onDiscover={openGift} />
       <InvitationInscription />
       <Tutoriel />

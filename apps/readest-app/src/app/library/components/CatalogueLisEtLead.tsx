@@ -13,6 +13,7 @@ import {
 } from '@/libs/ouiread/catalogueClient';
 import { eventDispatcher } from '@/utils/event';
 import { mesurer } from '@/utils/mesure';
+import { offrirPlus } from '@/utils/offrePlus';
 import { navigateToReader } from '@/utils/nav';
 
 // Under the reader's books: the Lis et Lead library (libs/ouiread/catalogue.ts),
@@ -49,6 +50,10 @@ const CatalogueLisEtLead = () => {
     const actuel = statut ?? (await statutLecteur());
     if (actuel !== 'plus') {
       mesurer('catalogue_verrou');
+      // A free reader gets the Plus window on the spot (29 Nov 2026); a visitor
+      // without an account still goes to the sign-up.
+      const titre = CATALOGUE.find((l) => l.id === id)?.title;
+      if (actuel === 'gratuit' && offrirPlus({ raison: 'livre', livre: titre })) return;
       router.push(pageDeverrouillage(actuel, id));
       return;
     }
@@ -62,6 +67,8 @@ const CatalogueLisEtLead = () => {
           message: 'Le livre n’a pas pu être ajouté. Vérifiez votre connexion et réessayez.',
         });
       } else {
+        const titre = CATALOGUE.find((l) => l.id === id)?.title;
+        if (resultat.raison === 'plus' && offrirPlus({ raison: 'livre', livre: titre })) return;
         router.push(
           pageDeverrouillage(resultat.raison === 'connexion' ? 'anonyme' : 'gratuit', id),
         );

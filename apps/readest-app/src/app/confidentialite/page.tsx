@@ -59,6 +59,11 @@ export default function ConfidentialitePage() {
           service que vous nous demandez.
         </li>
         <li>Protéger le service contre les abus : c’est notre intérêt légitime.</li>
+        <li>
+          Si vous avez coché la case prévue pour cela : vous envoyer par e-mail les nouveaux livres
+          offerts, le classement du défi et nos offres. Vous pouvez retirer votre accord à tout
+          moment, par le lien de désinscription présent dans chaque e-mail ou en nous écrivant.
+        </li>
       </ul>
       <p>
         Nous ne vendons pas vos données. Il n’y a ni publicité, ni outil de statistiques ou de
@@ -90,7 +95,10 @@ export default function ConfidentialitePage() {
           Cloudflare : hébergement de l’application, stockage des fichiers de livres (en Europe de
           l’Ouest) et traduction IA.
         </li>
-        <li>Resend : envoi des e-mails du compte (confirmation, mot de passe oublié).</li>
+        <li>
+          Resend : envoi des e-mails du compte (confirmation, mot de passe oublié) et, si vous
+          l’avez accepté, des nouvelles de Lis et Lead.
+        </li>
         <li>Stripe : paiement de l’abonnement sur le site.</li>
         <li>
           Apple et Google : paiement de l’abonnement dans l’application, selon leurs propres règles.
