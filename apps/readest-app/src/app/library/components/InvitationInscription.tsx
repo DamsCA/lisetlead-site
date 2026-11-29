@@ -10,6 +10,7 @@ import { AUTH_OAUTH_PROVIDERS, GOOGLE_WEB_CLIENT_ID } from '@/services/features'
 import { startGoogleSignIn } from '@/app/auth/utils/googleWeb';
 import { startAppleSignIn } from '@/app/auth/utils/appleWeb';
 import { mesurer } from '@/utils/mesure';
+import { appliHote } from '@/utils/appliHote';
 import {
   debloquerSon,
   type FinTutoriel,
@@ -28,34 +29,12 @@ import {
 // a sign-up brings it after the account is made. While the tour is on screen
 // this window waits; the tour's « Recevoir mon livre » opens it again.
 
-const COVER = '/images/ca-marche-couverture.webp';
+// 29/11: « It Works » (English) comes first: it is the book that opens after sign-up.
+const COVER = '/images/it-works-couverture.webp';
 // 25/11 : the second welcome book, our French guide (src/libs/ouiread/welcomeGift.ts).
 const COVER_GUIDE = '/images/guide-formule-couverture.webp';
 const DELAI_MS = 1500;
 const INSCRIPTION_EMAIL = '/auth?inscription=1';
-
-// TikTok, Instagram and Facebook open links in their own browser, where the
-// visitor is not signed in to Google: Google then asks for the address and the
-// password, and many give up (a TikTok visitor clicked Google on 24 Nov and never
-// came back). In the phone's own browser the same visitor taps their account.
-const appliHote = () => {
-  const ua = navigator.userAgent;
-  if (/musical_ly|BytedanceWebview|TikTok|trill_/i.test(ua)) return 'TikTok';
-  if (/Instagram/i.test(ua)) return 'Instagram';
-  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return 'Facebook';
-  return null;
-};
-
-const lienNavigateur = () => {
-  const ua = navigator.userAgent;
-  const page = 'lisetlead.com/?depuis=appli';
-  if (/Android/i.test(ua)) {
-    const secours = encodeURIComponent(`https://${page}`);
-    return `intent://${page}#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=${secours};end`;
-  }
-  if (/iPhone|iPad|iPod/i.test(ua)) return `x-safari-https://${page}`;
-  return `https://${page}`;
-};
 
 // Sign in with Apple (owner's ask, 24 Nov 2026: not everyone has a Google
 // account, and iPhone readers sign in with Face ID in Safari). Shown once Apple
@@ -84,19 +63,6 @@ export default function InvitationInscription() {
   const [ouverte, setOuverte] = useState(false);
   const [appli, setAppli] = useState<string | null>(null);
   const [iphone, setIphone] = useState(false);
-
-  // The visitor came back from TikTok, Instagram or Facebook into their own browser
-  // (lienNavigateur): counted once, to see whether that hand-off works at all.
-  useEffect(() => {
-    try {
-      if (new URLSearchParams(window.location.search).get('depuis') !== 'appli') return;
-      if (sessionStorage.getItem('lel-arrivee-comptee')) return;
-      sessionStorage.setItem('lel-arrivee-comptee', '1');
-    } catch {
-      return;
-    }
-    mesurer('invitation_arrivee');
-  }, []);
 
   useEffect(() => {
     if (user) {
@@ -160,12 +126,17 @@ export default function InvitationInscription() {
     <div className='lel-invite' role='dialog' aria-modal='true' aria-labelledby='lel-invite-titre'>
       <style>{STYLES}</style>
       <button type='button' className='lel-invite__fond' aria-label='Fermer' onClick={fermer} />
+      {appli && (
+        <span className='lel-invite__fleche' aria-hidden='true'>
+          ↑
+        </span>
+      )}
       <div className='lel-invite__carte'>
         <button type='button' className='lel-invite__croix' aria-label='Fermer' onClick={fermer}>
           ×
         </button>
         <div className='lel-invite__livres'>
-          <img className='lel-invite__livre' src={COVER} alt='« Ça marche »' draggable={false} />
+          <img className='lel-invite__livre' src={COVER} alt='« It Works »' draggable={false} />
           <img
             className='lel-invite__livre lel-invite__livre--guide'
             src={COVER_GUIDE}
@@ -175,46 +146,46 @@ export default function InvitationInscription() {
         </div>
         <p className='lel-invite__sur'>Cadeau de bienvenue</p>
         <h2 id='lel-invite-titre' className='lel-invite__titre'>
-          Deux livres vous attendent
+          Trois livres vous attendent
         </h2>
         <p className='lel-invite__texte'>
-          « Ça marche », le célèbre petit livre rouge de 1926, et « La formule de Kevin Trudeau », 6
-          ingrédients sur 45. En français. Créez votre compte gratuit : ils arrivent aussitôt dans
-          votre bibliothèque.
+          « It Works », le petit livre de 1926 en anglais, que Lis et Lead vous traduit en français,
+          plus « Ça marche » et « La formule de Kevin Trudeau ». Gratuit : ils arrivent dès votre
+          inscription.
         </p>
-        {/* Inside TikTok, Instagram or Facebook (owner's ask, 29 Nov 2026, after a wave of
-            sign-ups from a TikTok ad: « je ne sais pas du tout quel est leur chemin »).
-            /stats showed the « open in my browser » button tapped three times on Android
-            with nothing after, and Apple left half-way (it asks for the Apple password
-            there). E-mail works in place: it comes first. */}
+        {/* Inside TikTok, Instagram or Facebook (owner's ask, 29 Nov 2026: « rends le chemin
+            simple d'accès »). Tested on his phone: only TikTok's ⋯ menu opens the phone's
+            browser, where Google takes one tap; a link cannot do it. So: the two gestures
+            first, then the e-mail, which works where the visitor is. */}
         {appli && (
           <>
+            <div className='lel-invite__etapes'>
+              <p className='lel-invite__etapes-titre'>
+                Pour vous inscrire en un geste avec Google :
+              </p>
+              <ol>
+                <li>
+                  Touchez <b>⋯</b> en haut à droite de l’écran
+                </li>
+                <li>
+                  Puis <b>« Ouvrir dans le navigateur »</b>
+                </li>
+              </ol>
+            </div>
+            <p className='lel-invite__ou'>ou sans quitter {appli} :</p>
             <a
               className='lel-invite__google'
               href={INSCRIPTION_EMAIL}
               onClick={() => mesurer('invitation_email')}
             >
-              Recevoir mes livres par e-mail
+              Créer mon compte avec mon e-mail
             </a>
             {APPLE && iphone && (
               <button type='button' className='lel-invite__apple' onClick={avecApple}>
                 <FaApple size={20} aria-hidden='true' />
-                Avec mon identifiant Apple
+                Continuer avec Apple
               </button>
             )}
-            <div className='lel-invite__appli'>
-              <p>
-                Vous êtes dans {appli}. Pour vous inscrire avec Google, ouvrez la page dans votre
-                navigateur : touchez ⋯ en haut de l’écran, puis « Ouvrir dans le navigateur ».
-              </p>
-              <a
-                className='lel-invite__navigateur'
-                href={lienNavigateur()}
-                onClick={() => mesurer('invitation_navigateur')}
-              >
-                Essayer d’ouvrir mon navigateur
-              </a>
-            </div>
           </>
         )}
         {APPLE && iphone && !appli && (
@@ -245,7 +216,7 @@ export default function InvitationInscription() {
             href={INSCRIPTION_EMAIL}
             onClick={() => mesurer('invitation_email')}
           >
-            Avec mon adresse e-mail
+            Créer mon compte avec mon e-mail
           </a>
         )}
         <p className='lel-invite__note'>Gratuit, sans carte bancaire</p>
@@ -323,16 +294,23 @@ const STYLES = `
 .lel-invite__google svg {
   background: #fff; border-radius: 999px; padding: 2px; width: 26px; height: 26px;
 }
-.lel-invite__appli {
-  margin-top: 1.1rem; width: 100%; padding: 0.9rem 0.9rem 0.8rem; border-radius: 1.1rem;
-  background: rgba(232, 192, 106, 0.12); border: 1px solid rgba(232, 192, 106, 0.45);
-  font-size: 0.88rem; line-height: 1.4;
+.lel-invite__etapes {
+  margin-top: 1.1rem; width: 100%; padding: 0.85rem 1rem; border-radius: 1.1rem; text-align: left;
+  background: rgba(232, 192, 106, 0.12); border: 1px solid rgba(232, 192, 106, 0.55);
+  font-size: 0.95rem; line-height: 1.45;
 }
-.lel-invite__navigateur {
-  margin-top: 0.55rem; display: inline-block; font-weight: 600; font-size: 0.88rem;
-  color: #f3ecdd; text-decoration: underline; text-underline-offset: 3px;
+.lel-invite__etapes-titre { font-weight: 700; color: #f3d48d; }
+.lel-invite__etapes ol { margin: 0.45rem 0 0; padding-left: 1.3rem; list-style: decimal; }
+.lel-invite__etapes li { margin: 0.2rem 0; }
+.lel-invite__etapes b { color: #fff; }
+.lel-invite__ou { margin-top: 1rem; font-size: 0.85rem; opacity: 0.75; }
+.lel-invite__ou + .lel-invite__google { margin-top: 0.5rem; }
+.lel-invite__fleche {
+  position: absolute; top: 2px; right: 14px; z-index: 2;
+  font-size: 2.4rem; line-height: 1; font-weight: 700; color: #e8c06a;
+  animation: lel-invite-fleche 1.1s ease-in-out infinite;
 }
-.lel-invite__secours { margin-top: 0.55rem; font-size: 0.76rem; opacity: 0.7; }
+@keyframes lel-invite-fleche { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .lel-invite__apple {
   margin-top: 0.7rem; width: 100%; min-height: 3.25rem;
   display: flex; align-items: center; justify-content: center; gap: 0.55rem;

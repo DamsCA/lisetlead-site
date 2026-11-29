@@ -32,6 +32,7 @@ import {
 import { getAppleIdAuth, Scope } from './utils/appleIdAuth';
 import { startGoogleSignIn } from './utils/googleWeb';
 import { startAppleSignIn } from './utils/appleWeb';
+import { appliHote } from '@/utils/appliHote';
 import { authWithCustomTab, authWithSafari } from './utils/nativeAuth';
 import WindowButtons from '@/components/WindowButtons';
 
@@ -123,8 +124,14 @@ export default function AuthPage() {
   const [isMounted, setIsMounted] = useState(false);
   // The welcome page's buttons open the sign-up form directly (?inscription=1).
   const [authView, setAuthView] = useState<'sign_in' | 'sign_up'>('sign_in');
+  // Inside TikTok, Instagram or Facebook: Google asks for the address and the password
+  // there, so its button gives way to the ⋯ gesture (utils/appliHote.ts, 29 Nov 2026).
+  const [appli, setAppli] = useState<string | null>(null);
+  const [iphone, setIphone] = useState(false);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('inscription')) setAuthView('sign_up');
+    setAppli(appliHote());
+    setIphone(/iPhone|iPad|iPod/i.test(navigator.userAgent));
   }, []);
   const isOAuthServerRunning = useRef(false);
   const useCustomeOAuth = useRef(false);
@@ -524,11 +531,20 @@ export default function AuthPage() {
         </h1>
         <p className='text-base-content/70 mt-2 text-sm leading-relaxed'>
           {authView === 'sign_up'
-            ? _('Créez votre compte : « Ça marche » vous attend dans votre bibliothèque.')
+            ? _('Créez votre compte gratuit : vos trois livres offerts vous attendent.')
             : _('Connectez-vous pour retrouver vos livres sur tous vos appareils.')}
         </p>
       </div>
-      {GOOGLE_ON_OUR_DOMAIN && (
+      {appli && (
+        <div className='mb-5 rounded-2xl border border-[#e8c06a] bg-[#e8c06a]/15 px-4 py-3 text-left text-sm leading-relaxed text-base-content'>
+          <p className='font-semibold'>Vous êtes dans {appli}.</p>
+          <p className='mt-1'>
+            Pour vous inscrire en un geste avec Google : touchez <b>⋯</b> en haut à droite, puis{' '}
+            <b>« Ouvrir dans le navigateur »</b>. Ou créez votre compte ici, avec votre e-mail.
+          </p>
+        </div>
+      )}
+      {GOOGLE_ON_OUR_DOMAIN && !appli && (
         <>
           <button
             type='button'
@@ -541,14 +557,18 @@ export default function AuthPage() {
             )}
           >
             <FcGoogle className='h-5 w-5' />
-            <span>{_('Sign in with {{provider}}', { provider: 'Google' })}</span>
+            <span>
+              {authView === 'sign_up'
+                ? 'Continuer avec Google'
+                : _('Sign in with {{provider}}', { provider: 'Google' })}
+            </span>
           </button>
           {!APPLE_ON_OUR_DOMAIN && (
             <div className='divider text-base-content/60 my-4 text-xs'>{_('or')}</div>
           )}
         </>
       )}
-      {APPLE_ON_OUR_DOMAIN && (
+      {APPLE_ON_OUR_DOMAIN && (!appli || iphone) && (
         <>
           <button
             type='button'
@@ -561,7 +581,11 @@ export default function AuthPage() {
             )}
           >
             <FaApple className='h-5 w-5' />
-            <span>{_('Sign in with {{provider}}', { provider: 'Apple' })}</span>
+            <span>
+              {authView === 'sign_up'
+                ? 'Continuer avec Apple'
+                : _('Sign in with {{provider}}', { provider: 'Apple' })}
+            </span>
           </button>
           <div className='divider text-base-content/60 my-4 text-xs'>{_('or')}</div>
         </>
