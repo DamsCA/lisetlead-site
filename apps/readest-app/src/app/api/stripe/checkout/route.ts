@@ -1,3 +1,4 @@
+import type Stripe from 'stripe';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ESSAI_JOURS, etatEssai, getStripe, paysDeLaRequete } from '@/libs/payment/stripe/server';
 import { deviseDuPays, zoneDuPays, zoneDuPrix } from '@/libs/payment/stripe/zones';
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
     let devise: string | null = null;
     if (planType === 'subscription') {
       const choisi = await stripe.prices.retrieve(priceId, { expand: ['currency_options'] });
-      let retenu = choisi;
+      let retenu: Stripe.Price = choisi;
       if (zoneDuPrix(choisi) !== zone) {
         const produit = typeof choisi.product === 'string' ? choisi.product : choisi.product.id;
         const { data } = await stripe.prices.list({
