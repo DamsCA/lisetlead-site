@@ -36,6 +36,11 @@ export default function CgvPage() {
         <li>Plus à l’année : 59,99 € par an.</li>
       </ul>
       <p>
+        En Afrique : 1 990 F CFA par mois ou 16 900 F CFA par an dans les pays du franc CFA, et 2,99
+        € par mois ou 25,99 € par an dans les autres pays d’Afrique. Le prix appliqué est celui du
+        pays depuis lequel vous vous abonnez.
+      </p>
+      <p>
         Les prix sont indiqués en euros, toutes taxes comprises. Le prix affiché au moment de votre
         commande est celui que vous payez pour toute la période choisie. Si le prix change, vous en
         êtes prévenu par e-mail au moins 30 jours avant le renouvellement suivant, et vous pouvez

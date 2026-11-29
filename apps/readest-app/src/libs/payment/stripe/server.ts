@@ -68,6 +68,22 @@ export const getHighestActivePlan = async (
   );
 };
 
+/**
+ * The reader's country as Cloudflare sees it. « ?pays=CI » changes it for the
+ * owner's accounts only (admins_stats), to check the Africa prices from Réunion.
+ */
+export const paysDeLaRequete = async (req: Request, userId?: string | null) => {
+  const reel = req.headers.get('cf-ipcountry')?.toUpperCase() ?? null;
+  const demande = new URL(req.url).searchParams.get('pays')?.trim().toUpperCase();
+  if (!demande || !/^[A-Z]{2}$/.test(demande) || !userId) return reel;
+  const { data } = await createSupabaseAdminClient()
+    .from('admins_stats')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle();
+  return data ? demande : reel;
+};
+
 // The free trial of Plus on the site (owner's « fais ton plan », 29 Nov 2026):
 // 7 days, card taken at the start, first payment at the end unless cancelled.
 export const ESSAI_JOURS = 7;

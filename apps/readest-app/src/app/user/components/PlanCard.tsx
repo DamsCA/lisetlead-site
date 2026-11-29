@@ -1,6 +1,7 @@
 import { IoCheckmark } from 'react-icons/io5';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getLocale } from '@/utils/misc';
+import { formatPrix, moinsDeParJour } from '@/utils/prix';
 import { PlanDetails } from '../utils/plan';
 import { PlanType } from '@/types/quota';
 import PlanActionButton from './PlanActionButton';
@@ -29,19 +30,15 @@ const PlanCard: React.FC<PlanCardProps> = ({
 }) => {
   const _ = useTranslation();
   const { price, currency } = plan;
-  const money = (cents: number) =>
-    new Intl.NumberFormat(getLocale(), {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: Math.round(cents) % 100 === 0 ? 0 : 2,
-    }).format(Math.round(cents) / 100);
+  // Stripe amounts; the CFA francs have no cents (Africa prices, 29 Nov 2026).
+  const money = (amount: number) => formatPrix(amount, currency, getLocale());
   const formattedPrice = money(price);
   // A paid plan reads by the month, and by the day: « 5 €/mois, moins de
   // 17 centimes par jour » weighs less than « 59,99 €/an ».
   const yearly = plan.interval === 'year';
   const shownPrice = yearly ? money(price / 12) : formattedPrice;
   // Always strictly above the real figure, so « moins de » stays true.
-  const perDay = Math.floor(price / (yearly ? 365 : 30)) + 1;
+  const perDay = moinsDeParJour(price, currency, yearly ? 365 : 30);
 
   return (
     <div
@@ -70,11 +67,11 @@ const PlanCard: React.FC<PlanCardProps> = ({
           {plan.plan !== 'purchase' && price > 0 && (
             <p className={`mt-1 text-sm ${plan.hintColor}`}>
               {yearly
-                ? _('{{price}} par an, soit moins de {{cents}} centimes par jour', {
+                ? _('{{price}} par an, soit moins de {{perDay}} par jour', {
                     price: formattedPrice,
-                    cents: perDay,
+                    perDay,
                   })
-                : _('Moins de {{cents}} centimes par jour', { cents: perDay })}
+                : _('Moins de {{perDay}} par jour', { perDay })}
             </p>
           )}
           {plan.pitch && (

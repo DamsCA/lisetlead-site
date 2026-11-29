@@ -13,6 +13,7 @@ import {
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
 import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
+import { formatPrix as prix } from '@/utils/prix';
 
 // The Plus window (utils/offrePlus.ts says when it opens). It sells at the moment
 // the reader wants more, and lets him go on for free with one tap: the reading
@@ -22,14 +23,6 @@ type Formule = { id: string; prix: number; devise: string };
 type Offre = { mois: Formule | null; an: Formule | null; essai: boolean };
 
 const ESSAI_JOURS = 7;
-
-export const prix = (centimes: number, devise = 'eur') =>
-  new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: devise.toUpperCase(),
-    minimumFractionDigits: centimes % 100 ? 2 : 0,
-    maximumFractionDigits: 2,
-  }).format(centimes / 100);
 
 const essaiPossible = async () => {
   try {

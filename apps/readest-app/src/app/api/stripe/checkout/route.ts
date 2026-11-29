@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { ESSAI_JOURS, etatEssai, getStripe } from '@/libs/payment/stripe/server';
+import { ESSAI_JOURS, etatEssai, getStripe, paysDeLaRequete } from '@/libs/payment/stripe/server';
+import { deviseDuPays, zoneDuPays, zoneDuPrix } from '@/libs/payment/stripe/zones';
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 
@@ -53,12 +54,43 @@ export async function POST(request: NextRequest) {
     const essai =
       planType === 'subscription' && (await etatEssai(user.id).catch(() => null))?.essai === true;
     const conditions = `[conditions générales de vente](${origin}/cgv)`;
+    // The price of the reader's zone, whatever the page sent (libs/payment/stripe/
+    // zones.ts): Africa pays the Africa price, in CFA francs where they are used,
+    // and nobody else can.
+    const pays = await paysDeLaRequete(request, user.id);
+    const zone = zoneDuPays(pays);
+    let prixId: string = priceId;
+    let devise: string | null = null;
+    if (planType === 'subscription') {
+      const choisi = await stripe.prices.retrieve(priceId, { expand: ['currency_options'] });
+      let retenu = choisi;
+      if (zoneDuPrix(choisi) !== zone) {
+        const produit = typeof choisi.product === 'string' ? choisi.product : choisi.product.id;
+        const { data } = await stripe.prices.list({
+          product: produit,
+          active: true,
+          limit: 20,
+          expand: ['data.currency_options'],
+        });
+        const equivalent = data.find(
+          (p) => zoneDuPrix(p) === zone && p.recurring?.interval === choisi.recurring?.interval,
+        );
+        if (!equivalent && zone === 'monde') {
+          return NextResponse.json({ error: 'Price not available here' }, { status: 400 });
+        }
+        if (equivalent) retenu = equivalent;
+      }
+      prixId = retenu.id;
+      const cfa = zone === 'afrique' ? deviseDuPays(pays) : null;
+      if (cfa && retenu.currency_options?.[cfa]) devise = cfa;
+    }
     const successUrl = `${request.headers.get('origin')}/user/subscription/success?payment=stripe&session_id={CHECKOUT_SESSION_ID}`;
     const returnUrl = `${request.headers.get('origin')}/user`;
     const session = await stripe.checkout.sessions.create({
       ui_mode: embedded ? 'embedded_page' : 'hosted_page',
       customer: customerId,
       mode: planType === 'subscription' ? 'subscription' : 'payment',
+      ...(devise ? { currency: devise } : {}),
       allow_promotion_codes: true,
       // A 100 % promotion code makes the first payment 0 €: no card is asked for
       // then (Stripe's default asks for one anyway). Paid checkouts still take one.
@@ -96,7 +128,7 @@ export async function POST(request: NextRequest) {
       },
       line_items: [
         {
-          price: priceId,
+          price: prixId,
           quantity: 1,
         },
       ],

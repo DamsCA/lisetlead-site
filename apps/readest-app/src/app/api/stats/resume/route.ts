@@ -41,6 +41,12 @@ const date = (secondes: number | null | undefined) =>
 const idClient = (c: string | Stripe.Customer | Stripe.DeletedCustomer | null) =>
   typeof c === 'string' ? c : (c?.id ?? null);
 
+// A Stripe amount in euros. The CFA francs have no minor unit and a fixed rate
+// to the euro (655,957), so an Africa payment counts for what it is worth.
+const PARITE_CFA = 655.957;
+const enEuros = (montant: number, devise: string) =>
+  ['xof', 'xaf'].includes(devise.toLowerCase()) ? montant / PARITE_CFA : montant / 100;
+
 const argent = async (clients: ClientStripe[], jours: number) => {
   const parClient = new Map(clients.map((c) => [c.stripe_customer_id, c]));
   if (parClient.size === 0) {
@@ -64,8 +70,8 @@ const argent = async (clients: ClientStripe[], jours: number) => {
         vous: client.vous,
         statut: s.status,
         formule: prix?.recurring?.interval === 'year' ? 'annuel' : 'mensuel',
-        montant: (prix?.unit_amount ?? 0) / 100,
-        devise: (prix?.currency ?? 'eur').toUpperCase(),
+        montant: enEuros(prix?.unit_amount ?? 0, prix?.currency ?? 'eur'),
+        devise: 'EUR',
         debut: date(s.start_date),
         fin: date(fin),
         termine: date(s.ended_at),
@@ -93,9 +99,9 @@ const argent = async (clients: ClientStripe[], jours: number) => {
         cree: c.created,
         email: client.email,
         vous: client.vous,
-        montant: c.amount / 100,
-        rembourse: c.amount_refunded / 100,
-        devise: c.currency.toUpperCase(),
+        montant: Math.round(enEuros(c.amount, c.currency) * 100) / 100,
+        rembourse: Math.round(enEuros(c.amount_refunded, c.currency) * 100) / 100,
+        devise: 'EUR',
         statut: c.status,
       };
     });
