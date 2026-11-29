@@ -33,6 +33,8 @@ import {
   lireSonCoupe,
   marquerTutorielVu,
   noterTutorielOuvert,
+  PSEUDO_CHOISI,
+  pseudoEnAttente,
   noterVisiteLecteurAFaire,
   PAGE_LUE,
   type Pose,
@@ -231,11 +233,21 @@ export default function Tutoriel() {
   // up, or a visitor who closed it with « Plus tard » (also after a reload).
   useEffect(() => {
     if (user) {
-      if (tutorielAMontrer(user)) ouvrir(user.id);
+      // The pseudo first (components/PseudoDefi.tsx): PSEUDO_CHOISI brings the tour.
+      if (!pseudoEnAttente() && tutorielAMontrer(user)) ouvrir(user.id);
     } else if (invitationFermee() && tutorielVisiteurAMontrer()) {
       ouvrir(null);
     }
   }, [user, ouvrir]);
+
+  useEffect(() => {
+    const apresPseudo = () => {
+      const u = compte.current;
+      if (u && tutorielAMontrer(u)) ouvrir(u.id);
+    };
+    window.addEventListener(PSEUDO_CHOISI, apresPseudo);
+    return () => window.removeEventListener(PSEUDO_CHOISI, apresPseudo);
+  }, [ouvrir]);
 
   useEffect(() => {
     const apresInvitation = () => {

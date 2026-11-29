@@ -85,6 +85,7 @@ import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
 import LibraryEmptyState from './components/LibraryEmptyState';
 import WelcomeGift from './components/WelcomeGift';
+import PseudoDefi from './components/PseudoDefi';
 import InvitationInscription from './components/InvitationInscription';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import { pageDeverrouillage, telechargerLivre } from '@/libs/ouiread/catalogueClient';
@@ -1673,6 +1674,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         onClose={() => setShowImportFromUrl(false)}
         onSubmit={handleImportBookFromUrl}
       />
+      {/* Before the tour and the gift: their effects find the pseudo awaited. */}
+      <PseudoDefi />
       <WelcomeGift onDiscover={openGift} />
       <InvitationInscription />
       <Tutoriel />

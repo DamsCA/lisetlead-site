@@ -84,7 +84,9 @@ interface Stats {
     | 'catalogue_vu'
     | 'catalogue_verrou'
     | 'catalogue_ajoute'
-    | 'defi_vu',
+    | 'defi_vu'
+    | 'pseudo_vu'
+    | 'pseudo_choisi',
     number
   >;
   tutoriel?: {

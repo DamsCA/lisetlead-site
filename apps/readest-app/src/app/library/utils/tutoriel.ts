@@ -29,6 +29,17 @@ export type FinTutoriel = {
   ailleurs: boolean;
 };
 
+// The pseudo comes first after a sign-up (owner's ask, 29 Nov 2026: « lorsqu'ils
+// s'inscrivent, il faut mettre un pseudo pour le challenge mensuel »): while it is
+// awaited (components/PseudoDefi.tsx), the tour and the gift wait; PSEUDO_CHOISI
+// lets them go on.
+export const PSEUDO_CHOISI = 'lel-pseudo-choisi';
+let pseudoAttendu = false;
+export const pseudoEnAttente = () => pseudoAttendu;
+export const noterPseudoEnAttente = (valeur: boolean) => {
+  pseudoAttendu = valeur;
+};
+
 // While the tour is on screen, the sign-up window waits (InvitationInscription).
 let ouvert = false;
 export const tutorielOuvert = () => ouvert;

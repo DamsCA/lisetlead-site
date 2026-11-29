@@ -10,6 +10,8 @@ import {
   TUTORIEL_FERME,
   tutorielAMontrer,
   tutorielOuvert,
+  PSEUDO_CHOISI,
+  pseudoEnAttente,
 } from '../utils/tutoriel';
 
 // The unwrapping of the welcome book (« It Works », the English text of 1926, first of
@@ -85,7 +87,7 @@ export default function WelcomeGift({ onDiscover }: Props) {
   // account, the gift stays in sessionStorage until the tour's end.
   const tryShow = useCallback(() => {
     if (!sessionStorage.getItem(WELCOME_GIFT_EVENT)) return;
-    if (tutorielOuvert() || tutorielAMontrer(compte.current)) return;
+    if (pseudoEnAttente() || tutorielOuvert() || tutorielAMontrer(compte.current)) return;
     show();
   }, [show]);
 
@@ -98,9 +100,12 @@ export default function WelcomeGift({ onDiscover }: Props) {
     };
     window.addEventListener(WELCOME_GIFT_EVENT, tryShow);
     window.addEventListener(TUTORIEL_FERME, afterTour);
+    // An account that already saw its tour: the gift follows the pseudo.
+    window.addEventListener(PSEUDO_CHOISI, tryShow);
     return () => {
       window.removeEventListener(WELCOME_GIFT_EVENT, tryShow);
       window.removeEventListener(TUTORIEL_FERME, afterTour);
+      window.removeEventListener(PSEUDO_CHOISI, tryShow);
     };
   }, [show, tryShow]);
 
