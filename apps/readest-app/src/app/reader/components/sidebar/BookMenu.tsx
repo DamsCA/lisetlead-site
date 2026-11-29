@@ -18,6 +18,7 @@ import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRu
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import useBooksManager from '../../hooks/useBooksManager';
 import MenuItem from '@/components/MenuItem';
+import { signalerProbleme } from '@/utils/signaler';
 import Menu from '@/components/Menu';
 
 interface BookMenuProps {
@@ -33,7 +34,7 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
   const { getVisibleLibrary } = useLibraryStore();
   const { openParallelView } = useBooksManager();
   const { sideBarBookKey } = useSidebarStore();
-  const { getConfig } = useBookDataStore();
+  const { getConfig, getBookData } = useBookDataStore();
   const { parallelViews, setParallel, unsetParallel } = useParallelViewStore();
   const viewSettings = getViewSettings(sideBarBookKey!);
 
@@ -206,6 +207,15 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
         onClick={handleToggleSortTOC}
       />
       <MenuItem label={_('Reload Page')} shortcut='Shift+R' onClick={handleReloadPage} />
+      <MenuItem
+        label={_('Signaler un problème')}
+        onClick={() => {
+          setIsDropdownOpen?.(false);
+          signalerProbleme({
+            livre: sideBarBookKey ? getBookData(sideBarBookKey)?.book?.title : undefined,
+          });
+        }}
+      />
       <hr aria-hidden='true' className='border-base-200 my-1' />
       <MenuItem
         label={_('About {{name}}', { name: APP_DISPLAY_NAME })}

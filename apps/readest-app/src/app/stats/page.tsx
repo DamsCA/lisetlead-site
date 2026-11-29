@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { CLE_PROPRIETAIRE } from '@/utils/mesure';
 import { supabase } from '@/utils/supabase';
+import RetoursLecteurs from './RetoursLecteurs';
 
 // The owner's dashboard (23-24 Nov 2026: « c'est pas normal de pas savoir s'il
 // y a des visiteurs », then « un dashboard pour suivre qui visite la page, qui
@@ -286,6 +287,7 @@ export default function StatsPage() {
 
       {stats && e && (
         <>
+          <RetoursLecteurs />
           <div className='lel-stats__cartes'>
             <div>
               <strong>{e.visiteurs}</strong>

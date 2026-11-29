@@ -46,6 +46,7 @@ import { selectDirectory } from '@/utils/bridge';
 import dayjs from 'dayjs';
 import UserAvatar from '@/components/UserAvatar';
 import MenuItem from '@/components/MenuItem';
+import { signalerProbleme } from '@/utils/signaler';
 import Quota from '@/components/Quota';
 import Menu from '@/components/Menu';
 import { type AppLockDialogMode, useAppLockStore } from '@/store/appLockStore';
@@ -471,6 +472,13 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
         onClick={cycleThemeMode}
       />
       <MenuItem label={_('Settings')} Icon={IconSettings} onClick={openSettingsDialog} />
+      <MenuItem
+        label={_('Signaler un problème')}
+        onClick={() => {
+          setIsDropdownOpen?.(false);
+          signalerProbleme();
+        }}
+      />
       {isWebAppPlatform() && (
         <MenuItem label={_('Revoir le tutoriel')} Icon={IconBookmark} onClick={revoirTutoriel} />
       )}

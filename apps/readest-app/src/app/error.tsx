@@ -6,6 +6,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { parseWebViewInfo } from '@/utils/ua';
 import { handleGlobalError } from '@/utils/error';
+import { signalerProbleme } from '@/utils/signaler';
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -119,6 +120,17 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           </div>
 
           <div className='border-base-300 mt-8 border-t pt-6'>
+            <button
+              type='button'
+              className='btn btn-primary mb-4 w-full'
+              onClick={() =>
+                signalerProbleme({
+                  erreur: [error.message, error.digest].filter(Boolean).join(' · '),
+                })
+              }
+            >
+              {_('Signaler ce problème')}
+            </button>
             <p className='text-base-content/60 text-sm'>
               {_('Need help?')}{' '}
               <a href='mailto:contact@lisetlead.com' className='link link-primary'>

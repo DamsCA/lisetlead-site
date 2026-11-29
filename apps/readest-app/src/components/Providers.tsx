@@ -11,6 +11,8 @@ import { useEnv } from '@/context/EnvContext';
 import { CSPostHogProvider } from '@/context/PHContext';
 import { SyncProvider } from '@/context/SyncContext';
 import OffrePlus from '@/components/OffrePlus';
+import SignalerProbleme from '@/components/SignalerProbleme';
+import { installerJournalErreurs } from '@/utils/signaler';
 import { initSystemThemeListener, loadDataTheme } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
@@ -127,6 +129,9 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   const [showTelemetryConsent, setShowTelemetryConsent] = useState(false);
   useSafeAreaInsets(); // Initialize safe area insets
   useSettingsSync(); // Adopt global settings broadcast by other windows (#4580)
+
+  // The page's last errors, joined to « Signaler un problème » (utils/signaler.ts).
+  useEffect(() => installerJournalErreurs(), []);
 
   useEffect(() => {
     const handlerLanguageChanged = (lng: string) => {
@@ -261,6 +266,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                   <AtmosphereOverlay />
                   <PassphrasePrompt />
                   <OffrePlus />
+                  <SignalerProbleme />
                 </div>
                 <AppLockDialog />
                 <TelemetryConsentDialog

@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Politique de confidentialité' };
 
 export default function ConfidentialitePage() {
   return (
-    <LegalPage title='Politique de confidentialité' updated='25 novembre 2026'>
+    <LegalPage title='Politique de confidentialité' updated='29 novembre 2026'>
       <h2>Qui est responsable de vos données ?</h2>
       <p>
         Lis et Lead est édité par Damien Aure, responsable du traitement de vos données. Pour toute
@@ -46,6 +46,14 @@ export default function ConfidentialitePage() {
           son identifiant et sa date de fin) pour activer Plus sur votre compte.
         </li>
         <li>
+          <strong>Si vous nous signalez un problème</strong> (« Signaler un problème ») : votre
+          message, la capture d’écran si vous en joignez une, votre adresse e-mail (celle de votre
+          compte, ou celle que vous indiquez) et des informations techniques : la page ouverte, la
+          taille de l’écran, le type d’appareil et de navigateur, le pays de connexion, la langue et
+          les dernières erreurs de la page. Elles servent seulement à trouver et corriger le
+          problème, et à vous répondre.
+        </li>
+        <li>
           <strong>Des journaux techniques</strong> : notre hébergeur enregistre l’adresse IP, le
           type de navigateur et les pages demandées, quelques jours, pour la sécurité et le bon
           fonctionnement du service.
@@ -59,6 +67,10 @@ export default function ConfidentialitePage() {
           service que vous nous demandez.
         </li>
         <li>Protéger le service contre les abus : c’est notre intérêt légitime.</li>
+        <li>
+          Corriger les problèmes que vous nous signalez et vous répondre : c’est le service que vous
+          nous demandez en nous écrivant.
+        </li>
         <li>
           Si vous avez coché la case prévue pour cela : vous envoyer par e-mail les nouveaux livres
           offerts, le classement du défi et nos offres. Vous pouvez retirer votre accord à tout
@@ -116,7 +128,8 @@ export default function ConfidentialitePage() {
         « Supprimer mon compte »), votre compte, votre bibliothèque en ligne et vos fichiers sont
         effacés aussitôt de nos systèmes. Des copies de sauvegarde techniques peuvent subsister
         quelques jours chez nos prestataires avant d’être écrasées. Les journaux techniques
-        s’effacent d’eux-mêmes après quelques jours.
+        s’effacent d’eux-mêmes après quelques jours. Les messages envoyés par « Signaler un problème
+        » sont effacés au plus tard 12 mois après leur envoi.
       </p>
 
       <h2>Vos droits</h2>
