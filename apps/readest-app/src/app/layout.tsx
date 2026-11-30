@@ -5,6 +5,7 @@ import { ViewTransitions } from 'next-view-transitions';
 import { EnvProvider } from '@/context/EnvContext';
 import Providers from '@/components/Providers';
 import MesureAudience from '@/components/MesureAudience';
+import { SONDE_PAGE } from '@/utils/sondePage';
 
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/bricolage-grotesque';
@@ -185,6 +186,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri' ? 'edge-to-edge' : ''}
     >
       <head>
+        {/* First in the page, before any of the site's scripts: where the sign-up breaks
+            inside TikTok's browser (utils/sondePage.ts, 30 Nov 2026). Web only. */}
+        {shouldInjectRuntimeConfig ? (
+          <script dangerouslySetInnerHTML={{ __html: SONDE_PAGE }} />
+        ) : null}
         {shouldInjectRuntimeConfig ? (
           <Script src='/runtime-config.js' strategy='beforeInteractive' />
         ) : null}

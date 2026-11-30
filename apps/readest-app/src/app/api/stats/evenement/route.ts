@@ -92,6 +92,14 @@ const EVENEMENTS = new Set([
   'nouvelles_oui',
   'retour_vu',
   'retour_repris',
+  // Where the sign-up breaks inside TikTok's browser (utils/sondePage.ts, 30 Nov 2026).
+  'page_ouverte',
+  'page_rechargee',
+  'page_retour',
+  'page_quittee_vide',
+  'page_cachee_vide',
+  'erreur_js',
+  'retour_en_ligne',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

@@ -9,6 +9,8 @@ import { mesurer } from '@/utils/mesure';
 export default function MesureAudience() {
   const chemin = usePathname();
   useEffect(() => {
+    // The page is drawn: leaving it now is not « left a white page » (utils/sondePage.ts).
+    (window as Window & { __lelVue?: boolean }).__lelVue = true;
     if (!chemin || chemin.startsWith('/stats')) return;
     mesurer('vue');
   }, [chemin]);
