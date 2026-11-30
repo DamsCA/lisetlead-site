@@ -5,23 +5,25 @@ import { deviseDuPays, zoneDuPays, zoneDuPrix } from '@/libs/payment/stripe/zone
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 
+// The site's address when the request carries none (the links in the terms and
+// the return addresses must never read « null/... »).
+const SITE = 'https://lisetlead.com';
+
 export async function POST(request: NextRequest) {
-  const {
-    priceId,
-    planType = 'subscription',
-    embedded = true,
-    metadata = {},
-  } = await request.json();
+  const { priceId, planType = 'subscription', embedded = true } = await request.json();
 
   const { user, token } = await validateUserAndToken(request.headers.get('authorization'));
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  if (typeof priceId !== 'string' || !priceId) {
+    return NextResponse.json({ error: 'Offre introuvable.' }, { status: 400 });
+  }
 
-  const enhancedMetadata = {
-    ...metadata,
-    userId: user.id,
-  };
+  // Never the page's metadata: a single library book is sold by api/stripe/livre
+  // alone, which stamps the book itself (audit of 30 Nov 2026: a one-time price
+  // of the shared Stripe account plus « livre » in the metadata opened any book).
+  const enhancedMetadata = { userId: user.id };
 
   try {
     const supabase = createSupabaseAdminClient();
@@ -50,7 +52,22 @@ export async function POST(request: NextRequest) {
     }
 
     const stripe = getStripe();
-    const origin = request.headers.get('origin') || '';
+    // Anything but a subscription must be one of Lis et Lead's own one-time
+    // products (metadata plan=purchase), never another price of the account.
+    if (planType !== 'subscription') {
+      const prix = await stripe.prices.retrieve(priceId, { expand: ['product'] });
+      const produit = prix.product as Stripe.Product;
+      if (
+        prix.type !== 'one_time' ||
+        !prix.active ||
+        typeof produit !== 'object' ||
+        produit.active !== true ||
+        produit.metadata?.['plan'] !== 'purchase'
+      ) {
+        return NextResponse.json({ error: 'Cette offre n’est pas disponible.' }, { status: 400 });
+      }
+    }
+    const origin = request.headers.get('origin') || SITE;
     // A first subscriber gets the free trial (decided here, never by the page).
     const essai =
       planType === 'subscription' && (await etatEssai(user.id).catch(() => null))?.essai === true;
@@ -77,7 +94,10 @@ export async function POST(request: NextRequest) {
           (p) => zoneDuPrix(p) === zone && p.recurring?.interval === choisi.recurring?.interval,
         );
         if (!equivalent && zone === 'monde') {
-          return NextResponse.json({ error: 'Price not available here' }, { status: 400 });
+          return NextResponse.json(
+            { error: 'Cette offre n’est pas disponible dans votre pays.' },
+            { status: 400 },
+          );
         }
         if (equivalent) retenu = equivalent;
       }
@@ -85,8 +105,8 @@ export async function POST(request: NextRequest) {
       const cfa = zone === 'afrique' ? deviseDuPays(pays) : null;
       if (cfa && retenu.currency_options?.[cfa]) devise = cfa;
     }
-    const successUrl = `${request.headers.get('origin')}/user/subscription/success?payment=stripe&session_id={CHECKOUT_SESSION_ID}`;
-    const returnUrl = `${request.headers.get('origin')}/user`;
+    const successUrl = `${origin}/user/subscription/success?payment=stripe&session_id={CHECKOUT_SESSION_ID}`;
+    const returnUrl = `${origin}/user`;
     const session = await stripe.checkout.sessions.create({
       ui_mode: embedded ? 'embedded_page' : 'hosted_page',
       customer: customerId,

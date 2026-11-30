@@ -247,10 +247,14 @@ export const createOrUpdatePayment = async (
       product_id: product?.id,
       storage_gb: productMetadata?.storageGB ? parseInt(productMetadata.storageGB) : 0,
       // A single library book carries its id (api/stripe/livre stamps it): that
-      // is what opens the book to its buyer (libs/payment/stripe/livre.ts).
+      // is what opens the book to its buyer (libs/payment/stripe/livre.ts). Only
+      // a payment for the book product itself (metadata achat=livre) counts.
       metadata: {
         ...product?.metadata,
-        ...(session.metadata?.['livre'] ? { livre: session.metadata['livre'] } : {}),
+        ...(session.metadata?.['livre'] &&
+        (productMetadata as Record<string, string> | undefined)?.['achat'] === 'livre'
+          ? { livre: session.metadata['livre'] }
+          : {}),
       },
     };
 
