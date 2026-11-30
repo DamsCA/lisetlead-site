@@ -41,6 +41,7 @@ import PlansComparison from './components/PlansComparison';
 import { PAYMENTS_ENABLED } from '@/services/features';
 import AccountActions from './components/AccountActions';
 import PublicProfile from './components/PublicProfile';
+import NotificationsSection from './components/NotificationsSection';
 import StorageManager from './components/StorageManager';
 import SharedLinksSection from './components/SharedLinksSection';
 import { SyncPassphraseSection } from './components/SyncPassphraseSection';
@@ -329,6 +330,7 @@ const ProfilePage = () => {
                     <>
                       {user?.id && <PublicProfile userId={user.id} onChange={setPublicProfile} />}
                       <UsageStats quotas={quotas} />
+                      <NotificationsSection />
                     </>
                   )}
                 </div>

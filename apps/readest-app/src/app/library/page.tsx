@@ -88,6 +88,7 @@ import WelcomeGift from './components/WelcomeGift';
 import PseudoDefi from './components/PseudoDefi';
 import FinEssai from './components/FinEssai';
 import BonRetour from './components/BonRetour';
+import ProposerNotifications from './components/ProposerNotifications';
 import { offrirPlus } from '@/utils/offrePlus';
 import InvitationInscription from './components/InvitationInscription';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
@@ -1688,6 +1689,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       <PseudoDefi />
       <FinEssai />
       <BonRetour />
+      <ProposerNotifications />
       <WelcomeGift onDiscover={openGift} />
       <InvitationInscription />
       <Tutoriel />

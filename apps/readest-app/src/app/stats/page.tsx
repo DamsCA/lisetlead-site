@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { CLE_PROPRIETAIRE } from '@/utils/mesure';
 import { supabase } from '@/utils/supabase';
 import RetoursLecteurs from './RetoursLecteurs';
+import NotificationsStats, { type ChiffresNotifications } from './NotificationsStats';
 
 // The owner's dashboard (23-24 Nov 2026: « c'est pas normal de pas savoir s'il
 // y a des visiteurs », then « un dashboard pour suivre qui visite la page, qui
@@ -97,9 +98,14 @@ interface Stats {
     | 'offre_plus_refusee'
     | 'nouvelles_oui'
     | 'retour_vu'
-    | 'retour_repris',
+    | 'retour_repris'
+    | 'notif_proposee'
+    | 'notif_acceptee'
+    | 'notif_refusee'
+    | 'notif_ouverte',
     number
   >;
+  notifications?: ChiffresNotifications;
   retours?: { connectes: number; revenus: number };
   lecteurs?: { ontLu: number; revenus: number };
   tutoriel?: {
@@ -501,6 +507,14 @@ export default function StatsPage() {
                 {stats.lecture.livre_achat_reussi ?? 0} l’ont payée.
               </p>
             </>
+          )}
+
+          {stats.lecture && (
+            <NotificationsStats
+              lecture={stats.lecture}
+              chiffres={stats.notifications}
+              periode={periode}
+            />
           )}
 
           {stats.tutoriel && (

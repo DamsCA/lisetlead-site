@@ -106,3 +106,60 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// Lis et Lead's notifications (libs/ouiread/notifications.ts): the server sends
+// { titre, corps, lien }, encrypted for this browser (api/notifications/envoyer).
+type Notif = { titre: string; corps: string; lien: string };
+
+self.addEventListener('push', (event) => {
+  let n: Notif = { titre: 'Lis et Lead', corps: '', lien: '/library' };
+  try {
+    n = { ...n, ...(event.data?.json() as Partial<Notif>) };
+  } catch {
+    // An unreadable message still shows the app's name.
+  }
+  event.waitUntil(
+    self.registration.showNotification(n.titre, {
+      body: n.corps,
+      icon: '/icon-192.png?v=3',
+      badge: '/badge-96.png',
+      lang: 'fr',
+      tag: 'lis-et-lead',
+      data: { lien: n.lien },
+    }),
+  );
+});
+
+// A tap opens the page the notification speaks of, in the reader's open tab if
+// there is one, and counts the opening on /stats.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const voulu = (event.notification.data as { lien?: string } | null)?.lien ?? '/library';
+  let adresse = new URL('/library', self.location.origin);
+  try {
+    const lien = new URL(voulu, self.location.origin);
+    if (lien.origin === self.location.origin) adresse = lien;
+  } catch {
+    // Keep the library.
+  }
+  const compter = fetch('/api/stats/evenement', {
+    method: 'POST',
+    body: JSON.stringify({ e: 'notif_ouverte', p: adresse.pathname }),
+    keepalive: true,
+  }).catch(() => undefined);
+  const ouvrir = (async () => {
+    const fenetres = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const fenetre of fenetres) {
+      if (new URL(fenetre.url).origin !== self.location.origin) continue;
+      try {
+        const arrivee = await fenetre.navigate(adresse.href);
+        await (arrivee ?? fenetre).focus();
+        return;
+      } catch {
+        // A tab this worker does not control: open a new one instead.
+      }
+    }
+    await self.clients.openWindow(adresse.href);
+  })();
+  event.waitUntil(Promise.all([compter, ouvrir]));
+});

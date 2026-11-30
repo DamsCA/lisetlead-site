@@ -47,6 +47,7 @@ export default function FinEssai() {
   return (
     <a
       href='/user'
+      data-lel-carte-bas
       className='fixed inset-x-3 bottom-3 z-40 mx-auto block max-w-md rounded-2xl px-4 py-3 text-center text-sm shadow-lg'
       style={{ background: '#101728', color: '#f3ecdd', border: '1px solid rgba(232,192,106,.45)' }}
     >

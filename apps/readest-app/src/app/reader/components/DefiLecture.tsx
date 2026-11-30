@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useReaderStore } from '@/store/readerStore';
 import { eventDispatcher } from '@/utils/event';
 import { getAccessToken } from '@/utils/access';
+import { CLE_A_LU } from '@/utils/notifications';
 
 // The reading challenge's counter in the web reader (libs/ouiread/defi.ts).
 // Once a minute, if the book is really being read (a page turned in the last
@@ -86,7 +87,18 @@ const DefiLecture = () => {
         document.visibilityState === 'visible' && Date.now() - derniereLecture < LECTURE_ACTIVE_MS;
       if (!ecoute && !lit) return;
       const key = ecoute ?? livreLu;
-      void envoyer('/api/defi/minute', { livre: hashDe(key), mode: ecoute ? 'ecoute' : 'lecture' });
+      void envoyer('/api/defi/minute', {
+        livre: hashDe(key),
+        mode: ecoute ? 'ecoute' : 'lecture',
+      }).then((r) => {
+        // A first counted minute: the library may now offer the daily reminder.
+        if (!r?.['compte']) return;
+        try {
+          localStorage.setItem(CLE_A_LU, '1');
+        } catch {
+          // Private mode: the reminder is simply not offered.
+        }
+      });
     };
 
     verifier();

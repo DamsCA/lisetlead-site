@@ -114,6 +114,13 @@ const EVENEMENTS = new Set([
   'livre_achat_reussi',
   // The challenge band at the top of the library (counted from 30 Nov 2026).
   'defi_bandeau',
+  // The daily reminder (libs/ouiread/notifications.ts, 30 Nov 2026): offered by
+  // our card or the challenge page, accepted or refused, and opened (sent by
+  // the service worker when the notification is tapped).
+  'notif_proposee',
+  'notif_acceptee',
+  'notif_refusee',
+  'notif_ouverte',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

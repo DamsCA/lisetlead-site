@@ -69,6 +69,7 @@ export default function BonRetour() {
 
   return (
     <div
+      data-lel-carte-bas
       className='fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-2xl p-4 shadow-xl'
       style={{ background: '#101728', color: '#f3ecdd', border: '1px solid rgba(232,192,106,.45)' }}
       role='status'

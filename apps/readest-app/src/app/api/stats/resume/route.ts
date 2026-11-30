@@ -183,6 +183,10 @@ export async function GET(req: NextRequest) {
     'nouvelles_oui',
     'retour_vu',
     'retour_repris',
+    'notif_proposee',
+    'notif_acceptee',
+    'notif_refusee',
+    'notif_ouverte',
   ];
   const depuis = new Date(Date.now() - jours * 86_400_000).toISOString();
   const { data: lignes, error: erreurLecture } = await admin
@@ -251,7 +255,37 @@ export async function GET(req: NextRequest) {
     ontLu: joursLus.size,
     revenus: [...joursLus.values()].filter((j) => j.size >= 2).length,
   };
-  const reponse = json({ ...stats, jours, argent: paye, lecture, retours, lecteurs });
+  // The daily reminder (30 Nov 2026): devices that receive it now, and what
+  // went out over the period (public.notif_abonnements, notif_envois). The
+  // owner's accounts are left out.
+  const [{ data: appareils, error: erreurAppareils }, { data: envois, error: erreurEnvois }] =
+    await Promise.all([
+      admin.from('notif_abonnements').select('user_id, type').limit(50000),
+      admin.from('notif_envois').select('user_id').gte('jour', debutJour).limit(50000),
+    ]);
+  if (erreurAppareils) console.error('stats notif_abonnements:', erreurAppareils.message);
+  if (erreurEnvois) console.error('stats notif_envois:', erreurEnvois.message);
+  const autres = ((appareils ?? []) as { user_id: string; type: string }[]).filter(
+    (a) => !proprietaire.has(a.user_id),
+  );
+  const notifications = {
+    lecteurs: new Set(autres.map((a) => a.user_id)).size,
+    web: autres.filter((a) => a.type === 'web').length,
+    appli: autres.filter((a) => a.type === 'expo').length,
+    envois: ((envois ?? []) as { user_id: string }[]).filter((e) => !proprietaire.has(e.user_id))
+      .length,
+    vous: ((appareils ?? []) as { user_id: string }[]).filter((a) => proprietaire.has(a.user_id))
+      .length,
+  };
+  const reponse = json({
+    ...stats,
+    jours,
+    argent: paye,
+    lecture,
+    retours,
+    lecteurs,
+    notifications,
+  });
   // Five years; SameSite=None so the bio page's events (sent from
   // legenieendormi.web.app) carry it too where the browser allows.
   reponse.headers.append(
