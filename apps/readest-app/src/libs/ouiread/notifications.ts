@@ -1,8 +1,9 @@
 // Lis et Lead's notifications (owner's ask, 30 Nov 2026: bring readers back with
 // a notification, on the site first, then in the phone app). One logic on the
 // server for both: a device is a row of public.notif_abonnements — a browser's
-// Web Push subscription, or the phone app's Expo push token — and
-// api/notifications/envoyer sends to them. Rules agreed with the owner:
+// Web Push subscription, or the phone app's own token from Google (Android) or
+// Apple (iPhone), with no paid service in between — and
+// api/notifications/envoyer sends to them (libs/ouiread/pushnatif.ts). Rules agreed with the owner:
 //   - asked on a reader's gesture (after a first reading, or on the challenge
 //     page), never on arrival;
 //   - at most one notification a day per reader (public.notif_envois);
@@ -23,8 +24,11 @@ export const ESSAI: Notification = {
 /** The address VAPID gives push services to reach us. */
 export const SUJET_VAPID = 'mailto:contact@lisetlead.com';
 
-/** The phone app's token, as Expo hands it out. */
-export const JETON_EXPO = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
+/** The Android app's Firebase registration token. */
+export const JETON_FCM = /^[A-Za-z0-9_:-]{32,4096}$/;
+
+/** The iPhone app's APNs device token, in hex. */
+export const JETON_APNS = /^[0-9a-fA-F]{64,200}$/;
 
 /** A notification from a request body, or null. The link stays on our own site. */
 export const lireNotification = (corps: unknown): Notification | null => {

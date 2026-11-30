@@ -12,12 +12,13 @@ import { type Appareil, envoyerAuxAppareils, json, tousLesAppareils } from '../s
 // For everyone, each reader gets at most one notification a day: the reader is
 // written in notif_envois first, and a reader already there today is skipped.
 // A call serves PAR_APPEL devices at most (Cloudflare limits the requests one
-// call may make); « restants » says how many readers are left: call again with
+// call may make: one per device, two for an iPhone tried on Apple's sandbox,
+// one for Google's access, and the database's own); « restants » says how many readers are left: call again with
 // the same text until it is 0.
 
 export const dynamic = 'force-dynamic';
 
-const PAR_APPEL = 30;
+const PAR_APPEL = 20;
 
 export async function POST(req: Request): Promise<Response> {
   const { user } = await validateUserAndToken(req.headers.get('authorization'));

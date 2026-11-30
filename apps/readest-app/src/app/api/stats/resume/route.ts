@@ -271,7 +271,7 @@ export async function GET(req: NextRequest) {
   const notifications = {
     lecteurs: new Set(autres.map((a) => a.user_id)).size,
     web: autres.filter((a) => a.type === 'web').length,
-    appli: autres.filter((a) => a.type === 'expo').length,
+    appli: autres.filter((a) => a.type === 'fcm' || a.type === 'apns').length,
     envois: ((envois ?? []) as { user_id: string }[]).filter((e) => !proprietaire.has(e.user_id))
       .length,
     vous: ((appareils ?? []) as { user_id: string }[]).filter((a) => proprietaire.has(a.user_id))

@@ -1,5 +1,12 @@
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { envoyerWebPush, lireJwk } from '@/libs/ouiread/webpush';
+import {
+  accesFcmPour,
+  envoyerApns,
+  envoyerFcm,
+  lireCleApns,
+  lireCompteFcm,
+} from '@/libs/ouiread/pushnatif';
 import { type Notification, SUJET_VAPID } from '@/libs/ouiread/notifications';
 
 // Shared by the notification routes (api/notifications/*). The devices live in
@@ -12,7 +19,7 @@ export const json = (body: unknown, status = 200) =>
 export type Appareil = {
   id: number;
   user_id: string;
-  type: 'web' | 'expo';
+  type: 'web' | 'fcm' | 'apns';
   adresse: string;
   p256dh: string | null;
   auth: string | null;
@@ -21,14 +28,12 @@ export type Appareil = {
 /** The site's VAPID key pair, set by the owner (npx wrangler secret put VAPID_JWK). */
 export const cleVapid = () => lireJwk(process.env['VAPID_JWK']);
 
-const EXPO = 'https://exp.host/--/api/v2/push/send';
-
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
 
 /**
- * Sends one notification to these devices, browsers through Web Push and phones
- * through Expo's push service (which hands it to Apple and Google). Devices the
- * services say are gone are deleted.
+ * Sends one notification to these devices: browsers through Web Push, the phone
+ * app straight through Google (Android) and Apple (iPhone), libs/ouiread/pushnatif.ts.
+ * Devices the services say are gone are deleted.
  */
 export const envoyerAuxAppareils = async (admin: Admin, appareils: Appareil[], n: Notification) => {
   const jwk = cleVapid();
@@ -55,43 +60,42 @@ export const envoyerAuxAppareils = async (admin: Admin, appareils: Appareil[], n
     }
   }
 
-  const expo = appareils.filter((a) => a.type === 'expo');
-  for (let i = 0; i < expo.length; i += 100) {
-    const lot = expo.slice(i, i + 100);
-    const jeton = process.env['EXPO_ACCESS_TOKEN'];
-    const r = await fetch(EXPO, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}),
-      },
-      body: JSON.stringify(
-        lot.map((a) => ({
-          to: a.adresse,
-          title: n.titre,
-          body: n.corps,
-          data: { lien: n.lien },
-          sound: 'default',
-          priority: 'high',
-        })),
-      ),
-    }).catch(() => null);
-    if (!r?.ok) {
-      erreurs.push(`expo ${r?.status ?? 'réseau'}`);
-      continue;
-    }
-    const d = (await r.json().catch(() => null)) as {
-      data?: { status: string; message?: string; details?: { error?: string } }[];
-    } | null;
-    (d?.data ?? []).forEach((ticket, j) => {
-      if (ticket.status === 'ok') {
-        envoyes++;
-        return;
+  const android = appareils.filter((a) => a.type === 'fcm');
+  if (android.length) {
+    const compte = lireCompteFcm(process.env['FCM_COMPTE']);
+    const acces = compte ? await accesFcmPour(compte) : null;
+    if (!compte) erreurs.push('FCM_COMPTE manquante');
+    else if (!acces) erreurs.push('fcm accès refusé');
+    else {
+      for (const a of android) {
+        const r = await envoyerFcm(compte, acces, a.adresse, n);
+        if (r.ok) envoyes++;
+        else {
+          if (r.expire) morts.push(a.id);
+          erreurs.push(`android ${r.raison ?? r.statut}`);
+        }
       }
-      if (ticket.details?.error === 'DeviceNotRegistered') morts.push(lot[j]!.id);
-      erreurs.push(`expo ${ticket.details?.error ?? ticket.message ?? 'erreur'}`);
-    });
+    }
+  }
+
+  const iphone = appareils.filter((a) => a.type === 'apns');
+  if (iphone.length) {
+    const cle = lireCleApns(
+      process.env['APNS_P8'],
+      process.env['APNS_CLE_ID'],
+      process.env['APPLE_TEAM_ID'],
+    );
+    if (!cle) erreurs.push('APNS_P8 ou APNS_CLE_ID manquante');
+    else {
+      for (const a of iphone) {
+        const r = await envoyerApns(cle, a.adresse, n).catch(() => null);
+        if (r?.ok) envoyes++;
+        else {
+          if (r?.expire) morts.push(a.id);
+          erreurs.push(`iphone ${r?.raison || r?.statut || 'erreur'}`);
+        }
+      }
+    }
   }
 
   if (morts.length) {

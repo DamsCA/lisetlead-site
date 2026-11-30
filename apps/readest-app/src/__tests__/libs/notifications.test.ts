@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { JETON_EXPO, lireNotification } from '@/libs/ouiread/notifications';
+import { JETON_APNS, JETON_FCM, lireNotification } from '@/libs/ouiread/notifications';
 
 vi.mock('@/services/environment', () => ({ isWebAppPlatform: () => true }));
 
@@ -46,11 +46,15 @@ describe('reminders: what may be sent', () => {
     expect(lireNotification(null)).toBeNull();
   });
 
-  it('takes the phone app’s Expo tokens only', () => {
-    expect(JETON_EXPO.test('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]')).toBe(true);
-    expect(JETON_EXPO.test('ExpoPushToken[abcdefghijkl_-123]')).toBe(true);
-    expect(JETON_EXPO.test('https://fcm.googleapis.com/x')).toBe(false);
-    expect(JETON_EXPO.test('ExponentPushToken[]')).toBe(false);
+  it('takes the phone app’s Google and Apple tokens only', () => {
+    const fcm = `dXk3abc_-12:APA91b${'Hx7_-9'.repeat(25)}`;
+    expect(JETON_FCM.test(fcm)).toBe(true);
+    expect(JETON_FCM.test('https://fcm.googleapis.com/x')).toBe(false);
+    expect(JETON_FCM.test('court')).toBe(false);
+    expect(JETON_APNS.test('a1'.repeat(32))).toBe(true);
+    expect(JETON_APNS.test('A1'.repeat(40))).toBe(true);
+    expect(JETON_APNS.test('a1'.repeat(16))).toBe(false);
+    expect(JETON_APNS.test(`${'a1'.repeat(32)}/../x`)).toBe(false);
   });
 });
 

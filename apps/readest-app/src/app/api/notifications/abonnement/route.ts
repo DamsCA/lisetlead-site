@@ -1,13 +1,14 @@
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { adresseValide, depuisBase64url } from '@/libs/ouiread/webpush';
-import { JETON_EXPO } from '@/libs/ouiread/notifications';
+import { JETON_APNS, JETON_FCM } from '@/libs/ouiread/notifications';
 import { appareilDe, json } from '../serveur';
 
 // One device of the signed-in reader starts (POST) or stops (DELETE) receiving
 // the notifications (libs/ouiread/notifications.ts).
 // POST { type: 'web', abonnement: PushSubscriptionJSON }
-// POST { type: 'expo', jeton: 'ExponentPushToken[…]', plateforme: 'ios' | 'android' }
+// POST { type: 'fcm', jeton } — the Android app's Firebase token
+// POST { type: 'apns', jeton } — the iPhone app's Apple device token (hex)
 // DELETE { adresse } — the subscription's endpoint, or the app's token.
 // A device that another account used before follows the account signed in now.
 
@@ -47,15 +48,16 @@ export async function POST(req: Request): Promise<Response> {
         appareil: appareilDe(req.headers.get('user-agent') ?? ''),
       };
     }
-  } else if (body?.['type'] === 'expo') {
-    const jeton = body['jeton'];
-    if (typeof jeton === 'string' && JETON_EXPO.test(jeton)) {
+  } else if (body?.['type'] === 'fcm' || body?.['type'] === 'apns') {
+    const type = body['type'];
+    const jeton = typeof body['jeton'] === 'string' ? body['jeton'] : '';
+    if (type === 'fcm' ? JETON_FCM.test(jeton) : JETON_APNS.test(jeton)) {
       ligne = {
-        type: 'expo',
-        adresse: jeton,
+        type,
+        adresse: type === 'apns' ? jeton.toLowerCase() : jeton,
         p256dh: null,
         auth: null,
-        appareil: body['plateforme'] === 'ios' ? 'iPhone · appli' : 'Android · appli',
+        appareil: type === 'apns' ? 'iPhone · appli' : 'Android · appli',
       };
     }
   }
