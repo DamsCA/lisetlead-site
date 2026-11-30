@@ -177,10 +177,12 @@ export default function SignalerProbleme() {
         ) : (
           <>
             <h2 id='lel-signal-titre' className='lel-signal__titre'>
-              Signaler un problème
+              {detail.avis ? 'Votre avis, vos idées' : 'Signaler un problème'}
             </h2>
             <p className='lel-signal__texte'>
-              Dites-nous ce qui ne marche pas, ou ce qui vous manque. Nous lisons chaque message.
+              {detail.avis
+                ? 'Une idée, une envie, un souci ? Dites-le-nous : nous lisons chaque message.'
+                : 'Dites-nous ce qui ne marche pas, ou ce qui vous manque. Nous lisons chaque message.'}
             </p>
             <div className='lel-signal__types' role='radiogroup' aria-label='Type de message'>
               {TYPES_RETOUR.map((t) => (

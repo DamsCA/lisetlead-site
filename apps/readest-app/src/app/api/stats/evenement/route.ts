@@ -104,6 +104,9 @@ const EVENEMENTS = new Set([
   'liens_web',
   'liens_app_store',
   'liens_play',
+  // The bell with the news, and the opinions and ideas button (30 Nov 2026).
+  'annonces_vues',
+  'avis_ouvert',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

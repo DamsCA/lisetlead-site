@@ -22,6 +22,7 @@ import WindowButtons from '@/components/WindowButtons';
 import Dropdown from '@/components/Dropdown';
 import SettingsMenu from './SettingsMenu';
 import ImportMenu from './ImportMenu';
+import { BoutonAnnonces, BoutonAvis } from '@/components/Annonces';
 
 interface LibraryHeaderProps {
   isSelectMode: boolean;
@@ -38,6 +39,8 @@ interface LibraryHeaderProps {
 
 const ROUND_BUTTON =
   'bg-base-100 text-base-content flex h-11 min-h-11 w-11 items-center justify-center rounded-full border-0 p-0';
+// Shown from the width where the phone's bottom bar goes away (sm).
+const ROUND_BUTTON_LARGE = ROUND_BUTTON.replace(' flex ', ' hidden sm:flex ');
 
 /**
  * The library's top bar: the app's name, then round buttons — search,
@@ -159,6 +162,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 <IconSelect aria-hidden='true' className='h-5 w-5' />
               </button>
             )}
+            {/* On a phone they are in the bottom bar (LibraryTabBar). */}
+            <BoutonAnnonces className={ROUND_BUTTON_LARGE} />
+            <BoutonAvis className={ROUND_BUTTON_LARGE} />
             <Dropdown
               label={_('Settings Menu')}
               className='dropdown-bottom dropdown-end'

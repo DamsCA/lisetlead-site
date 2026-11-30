@@ -11,6 +11,8 @@ export interface DetailSignaler {
   livre?: string;
   /** An error the page already caught (error.tsx). */
   erreur?: string;
+  /** Opened from the opinions and ideas button (components/Annonces.tsx). */
+  avis?: boolean;
 }
 
 export const signalerProbleme = (detail: DetailSignaler = {}) => {

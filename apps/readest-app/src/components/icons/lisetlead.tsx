@@ -7,6 +7,7 @@ import {
   PiArrowSquareOutDuotone,
   PiArrowUUpLeftDuotone,
   PiArrowUUpRightDuotone,
+  PiBellDuotone,
   PiBookBookmarkDuotone,
   PiBookmarkSimpleDuotone,
   PiBookmarkSimpleFill,
@@ -20,6 +21,7 @@ import {
   PiCaretRightDuotone,
   PiCaretUpDuotone,
   PiChatCircleDuotone,
+  PiChatCircleTextDuotone,
   PiCheckBold,
   PiCheckCircleDuotone,
   PiCheckCircleFill,
@@ -201,3 +203,7 @@ export const IconFolderOpen = brand(PiFolderOpenDuotone, 'IconFolderOpen');
 export const IconFolderMinus = brand(PiFolderMinusDuotone, 'IconFolderMinus');
 export const IconFile = brand(PiFileDuotone, 'IconFile');
 export const IconWarning = brand(PiWarningCircleDuotone, 'IconWarning');
+
+// News from Lis et Lead, and the readers' opinions and ideas (30 Nov 2026).
+export const IconNouvelles = brand(PiBellDuotone, 'IconNouvelles');
+export const IconAvis = brand(PiChatCircleTextDuotone, 'IconAvis');
