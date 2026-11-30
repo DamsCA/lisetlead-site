@@ -60,19 +60,16 @@ const DefiBandeau = () => {
     <a
       href='/defi'
       data-lel='defi_bandeau'
-      className='mx-4 mb-1 mt-3 flex items-center gap-3 rounded-2xl bg-[#101728] px-4 py-3 text-[#f3ecdd] sm:mx-5'
+      className='mx-4 mb-1 mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 rounded-2xl bg-[#101728] px-4 py-3 text-[#f3ecdd] sm:mx-5'
     >
+      {/* The whole sentence rather than a cut one on a phone (audit of 30 Nov
+          2026: at 375 px the prize disappeared behind « … »). It runs under the
+          trophy, the title and « Classement », over the band's full width: two
+          lines at 360 and 375 px. */}
       <PiTrophyDuotone className='h-7 w-7 shrink-0 text-[#e8c06a]' aria-hidden />
-      {/* The whole sentence, on two lines, rather than cut on a phone (audit of
-          30 Nov 2026: at 375 px the prize disappeared behind « … »). « Classement »
-          sits on the title's line, so the sentence gets the band's full width. */}
-      <span className='min-w-0 flex-1'>
-        <span className='flex items-baseline justify-between gap-2'>
-          <span className='text-sm font-bold'>Le défi lecture du mois</span>
-          <span className='shrink-0 text-xs font-semibold text-[#e8c06a]'>Classement</span>
-        </span>
-        <span className='mt-0.5 block text-xs leading-snug text-[#f3ecdd]/75'>{detail}</span>
-      </span>
+      <span className='min-w-0 text-sm font-bold'>Le défi lecture du mois</span>
+      <span className='shrink-0 text-xs font-semibold text-[#e8c06a]'>Classement</span>
+      <span className='col-span-3 text-xs leading-snug text-[#f3ecdd]/75'>{detail}</span>
     </a>
   );
 };
