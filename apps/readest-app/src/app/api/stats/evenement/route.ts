@@ -112,6 +112,8 @@ const EVENEMENTS = new Set([
   'livre_achat_vu',
   'livre_achat_choisi',
   'livre_achat_reussi',
+  // The challenge band at the top of the library (counted from 30 Nov 2026).
+  'defi_bandeau',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

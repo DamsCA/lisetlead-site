@@ -59,6 +59,7 @@ const DefiBandeau = () => {
   return (
     <a
       href='/defi'
+      data-lel='defi_bandeau'
       className='mx-4 mb-1 mt-3 flex items-center gap-3 rounded-2xl bg-[#101728] px-4 py-3 text-[#f3ecdd] sm:mx-5'
     >
       <PiTrophyDuotone className='h-7 w-7 shrink-0 text-[#e8c06a]' aria-hidden />

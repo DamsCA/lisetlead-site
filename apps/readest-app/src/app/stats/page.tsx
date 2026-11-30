@@ -86,6 +86,10 @@ interface Stats {
     | 'catalogue_verrou'
     | 'catalogue_ajoute'
     | 'defi_vu'
+    | 'defi_bandeau'
+    | 'livre_achat_vu'
+    | 'livre_achat_choisi'
+    | 'livre_achat_reussi'
     | 'pseudo_vu'
     | 'pseudo_choisi'
     | 'offre_plus_vue'
@@ -97,6 +101,7 @@ interface Stats {
     number
   >;
   retours?: { connectes: number; revenus: number };
+  lecteurs?: { ontLu: number; revenus: number };
   tutoriel?: {
     vu: number;
     traduire: number;
@@ -464,9 +469,11 @@ export default function StatsPage() {
                 {stats.lecture.catalogue_vu} ont vu la bibliothèque Lis et Lead,{' '}
                 {stats.lecture.catalogue_verrou} ont touché un livre réservé à Plus,{' '}
                 {stats.lecture.catalogue_ajoute} en ont ajouté un · {stats.lecture.defi_vu ?? 0} ont
-                vu le défi lecture · {stats.lecture.invitation_appli} invitations ouvertes dans
-                TikTok, Instagram ou Facebook, {stats.lecture.invitation_arrivee ?? 0} arrivées de
-                là dans le navigateur du téléphone (depuis le 29/11). Compté depuis le 28/11.
+                ouvert la page du défi lecture ({stats.lecture.defi_bandeau ?? 0} ont touché son
+                bandeau, compté depuis le 30/11) · {stats.lecture.invitation_appli} invitations
+                ouvertes dans TikTok, Instagram ou Facebook, {stats.lecture.invitation_arrivee ?? 0}{' '}
+                arrivées de là dans le navigateur du téléphone (depuis le 29/11). Compté depuis le
+                28/11.
               </p>
               <p className='lel-stats__petit'>
                 Fenêtre Plus : {stats.lecture.offre_plus_vue ?? 0} l’ont vue,{' '}
@@ -482,6 +489,16 @@ export default function StatsPage() {
                     revenus un autre jour (même navigateur).
                   </>
                 )}
+                {stats.lecteurs && (
+                  <>
+                    {' '}
+                    · Par compte, site et appli : {stats.lecteurs.ontLu} ont lu, dont{' '}
+                    {stats.lecteurs.revenus} sur au moins deux jours différents.
+                  </>
+                )}{' '}
+                · Livre seul (depuis le 30/11) : {stats.lecture.livre_achat_vu ?? 0} ont vu l’offre,{' '}
+                {stats.lecture.livre_achat_choisi ?? 0} l’ont choisie,{' '}
+                {stats.lecture.livre_achat_reussi ?? 0} l’ont payée.
               </p>
             </>
           )}

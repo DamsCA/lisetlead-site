@@ -4,6 +4,7 @@ import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { getStripe } from '@/libs/payment/stripe/server';
 import { COOKIE_PROPRIETAIRE, empreinteReseau } from '@/utils/empreinte';
+import { TYPE_MINUTES } from '@/libs/ouiread/defi';
 
 // The owner's dashboard (/stats), for the accounts listed in public.admins_stats
 // only. Audience and sign-ups come from the database (stats_visites,
@@ -170,6 +171,10 @@ export async function GET(req: NextRequest) {
     'catalogue_verrou',
     'catalogue_ajoute',
     'defi_vu',
+    'defi_bandeau',
+    'livre_achat_vu',
+    'livre_achat_choisi',
+    'livre_achat_reussi',
     'pseudo_vu',
     'pseudo_choisi',
     'offre_plus_vue',
@@ -218,7 +223,35 @@ export async function GET(req: NextRequest) {
     connectes: joursParLecteur.size,
     revenus: [...joursParLecteur.values()].filter((j) => j.size >= 2).length,
   };
-  const reponse = json({ ...stats, jours, argent: paye, lecture, retours });
+  // Per account (30 Nov 2026): the reading minutes of the challenge, sent once a
+  // minute by the site and the phone app while a book is open (usage_stats). An
+  // account that read on two different days came back, whatever the browser or
+  // phone. The owner's accounts (admins_stats) are left out.
+  const debutJour = depuis.slice(0, 10);
+  const [{ data: minutes, error: erreurMinutes }, { data: admins }] = await Promise.all([
+    admin
+      .from('usage_stats')
+      .select('user_id, usage_date')
+      .eq('usage_type', TYPE_MINUTES)
+      .gte('usage_date', debutJour)
+      .gt('count', 0)
+      .limit(50000),
+    admin.from('admins_stats').select('user_id'),
+  ]);
+  if (erreurMinutes) console.error('stats minutes:', erreurMinutes.message);
+  const proprietaire = new Set(((admins ?? []) as { user_id: string }[]).map((a) => a.user_id));
+  const joursLus = new Map<string, Set<string>>();
+  for (const m of (minutes ?? []) as { user_id: string; usage_date: string }[]) {
+    if (proprietaire.has(m.user_id)) continue;
+    const lus = joursLus.get(m.user_id) ?? new Set<string>();
+    lus.add(m.usage_date);
+    joursLus.set(m.user_id, lus);
+  }
+  const lecteurs = {
+    ontLu: joursLus.size,
+    revenus: [...joursLus.values()].filter((j) => j.size >= 2).length,
+  };
+  const reponse = json({ ...stats, jours, argent: paye, lecture, retours, lecteurs });
   // Five years; SameSite=None so the bio page's events (sent from
   // legenieendormi.web.app) carry it too where the browser allows.
   reponse.headers.append(
