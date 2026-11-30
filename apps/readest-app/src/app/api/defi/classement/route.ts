@@ -12,11 +12,14 @@ import {
   serie,
 } from '@/libs/ouiread/defi';
 import { exclus, joursParLecteur, json, lignesDeLaManche, mancheDemandee } from '../serveur';
+import { baseDuClassement, ordre, type Profil, type Score } from '../cache';
 
 // GET [?manche=YYYY-MM] -> the leaderboard of the reading challenge: the first
 // TOP readers (pseudo, photo, points) and, when the request carries the
 // reader's token, their own rank and figures. Public: lisetlead.com/defi and
 // the app show it. Only pseudos and photos are shown, never names or e-mails.
+// The leaderboard itself is computed at most every 45 seconds (../cache.ts);
+// the reader's own figures are read fresh.
 export const dynamic = 'force-dynamic';
 
 const TOP = 20;
@@ -26,29 +29,31 @@ export async function GET(req: Request): Promise<Response> {
   const jour = aujourdhui();
   const manche = mancheDemandee(url.searchParams.get('manche'), jour);
   const { user } = await validateUserAndToken(req.headers.get('authorization'));
-
-  let lignes;
-  try {
-    lignes = await lignesDeLaManche(manche);
-  } catch (e) {
-    return json({ error: (e as Error).message }, 500);
-  }
   const horsConcours = exclus();
-  const scores = [...joursParLecteur(lignes)]
-    .map(([id, jours]) => ({ id, jours, ...compter(jours) }))
-    .filter((s) => s.points > 0 && (!horsConcours.has(s.id) || s.id === user?.id))
-    .sort((a, b) => b.points - a.points || b.joursLus - a.joursLus);
-  const enCompetition = scores.filter((s) => !horsConcours.has(s.id));
 
+  let base;
+  try {
+    base = await baseDuClassement(manche, (scores) =>
+      scores
+        .filter((s) => !horsConcours.has(s.id))
+        .slice(0, TOP)
+        .map((s) => s.id),
+    );
+  } catch (e) {
+    console.error('defi/classement:', (e as Error).message);
+    return json({ error: 'Le classement ne répond pas. Réessayez dans un instant.' }, 503);
+  }
+  const enCompetition = base.scores.filter((s) => !horsConcours.has(s.id));
   const top = enCompetition.slice(0, TOP);
-  const ids = [...new Set([...top.map((s) => s.id), ...(user ? [user.id] : [])])];
-  const profils = new Map<string, { pseudo: string | null; avatar_version: number | null }>();
-  if (ids.length) {
+
+  const profils = new Map<string, Profil>(Object.entries(base.profils));
+  if (user && !profils.has(user.id)) {
     const { data } = await createSupabaseAdminClient()
       .from('profiles')
-      .select('user_id, pseudo, avatar_version')
-      .in('user_id', ids);
-    for (const p of data ?? []) profils.set(p.user_id, p);
+      .select('pseudo, avatar_version')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (data) profils.set(user.id, data as Profil);
   }
   const vitrine = (id: string) => {
     const p = profils.get(id);
@@ -61,12 +66,23 @@ export async function GET(req: Request): Promise<Response> {
   const enCours = jour >= manche.debut && jour <= manche.fin;
   let moi = null;
   if (user) {
-    const s = scores.find((x) => x.id === user.id);
-    const rang = enCompetition.findIndex((x) => x.id === user.id);
+    // The reader's own rows, read now: their points and minutes are never stale.
+    let s: Score | undefined;
+    try {
+      const jours = joursParLecteur(await lignesDeLaManche(manche, user.id)).get(user.id) ?? [];
+      s = { id: user.id, jours, ...compter(jours) };
+    } catch {
+      s = base.scores.find((x) => x.id === user.id);
+    }
+    const hors = horsConcours.has(user.id);
+    const rang =
+      !hors && s && s.points > 0
+        ? enCompetition.filter((x) => x.id !== user.id && ordre(x, s) < 0).length + 1
+        : null;
     moi = {
       ...vitrine(user.id),
-      rang: rang >= 0 ? rang + 1 : null,
-      horsConcours: horsConcours.has(user.id),
+      rang,
+      horsConcours: hors,
       points: s?.points ?? 0,
       minutes: s?.minutes ?? 0,
       joursLus: s?.joursLus ?? 0,
@@ -87,13 +103,13 @@ export async function GET(req: Request): Promise<Response> {
       gagnants: GAGNANTS,
     },
     participants: enCompetition.length,
-    classement: top.map((s, i) => ({
+    classement: top.map((x, i) => ({
       rang: i + 1,
-      ...vitrine(s.id),
-      points: s.points,
-      joursLus: s.joursLus,
-      livres: s.livres,
-      moi: s.id === user?.id || undefined,
+      ...vitrine(x.id),
+      points: x.points,
+      joursLus: x.joursLus,
+      livres: x.livres,
+      moi: x.id === user?.id || undefined,
     })),
     moi,
   });
