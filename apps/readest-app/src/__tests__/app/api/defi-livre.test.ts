@@ -41,16 +41,19 @@ vi.mock('@/utils/supabase', () => ({
             error: null,
           };
         }
-        return { data: lignes, error: null };
+        return { data: [], error: null };
       };
+      // The round's rows: range(), then maybe eq('user_id'), then awaited.
+      const lignesDuDefi = (): Promise<unknown> & { eq: () => unknown } =>
+        Object.assign(Promise.resolve({ data: lignes, error: null }), { eq: lignesDuDefi });
       const q: Record<string, unknown> = {
         select: () => q,
         in: () => q,
         gte: () => q,
         lte: () => q,
         order: () => q,
-        range: () => q,
-        limit: () => q,
+        range: lignesDuDefi,
+        limit: async () => resultat(),
         eq: (colonne: string, valeur: unknown) => {
           filtres[colonne] = valeur;
           return q;
@@ -59,8 +62,6 @@ vi.mock('@/utils/supabase', () => ({
           ajouts.push(ligne);
           return { error: null };
         },
-        then: (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) =>
-          Promise.resolve(resultat()).then(ok, ko),
       };
       return q;
     },
