@@ -3,6 +3,7 @@ import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import { livreAchete, prixLivre } from '@/libs/payment/stripe/livre';
 import { clientStripe, getStripe } from '@/libs/payment/stripe/server';
 import { validateUserAndToken } from '@/utils/access';
+import { origineDuSite } from '@/libs/payment/stripe/site';
 
 // One book of the Lis et Lead library, bought on its own (libs/payment/stripe/
 // livre.ts). GET: its price, or null while none is set in Stripe (then the site
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'ALREADY_BOUGHT' }, { status: 409 });
     }
 
-    const origin = request.headers.get('origin') || '';
+    const origin = origineDuSite(request);
     const conditions = `[conditions générales de vente](${origin}/cgv)`;
     const session = await getStripe().checkout.sessions.create({
       ui_mode: 'hosted_page',

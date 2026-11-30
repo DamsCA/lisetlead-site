@@ -4,10 +4,7 @@ import { ESSAI_JOURS, etatEssai, getStripe, paysDeLaRequete } from '@/libs/payme
 import { deviseDuPays, zoneDuPays, zoneDuPrix } from '@/libs/payment/stripe/zones';
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
-
-// The site's address when the request carries none (the links in the terms and
-// the return addresses must never read « null/... »).
-const SITE = 'https://lisetlead.com';
+import { origineDuSite } from '@/libs/payment/stripe/site';
 
 export async function POST(request: NextRequest) {
   const { priceId, planType = 'subscription', embedded = true } = await request.json();
@@ -67,7 +64,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Cette offre n’est pas disponible.' }, { status: 400 });
       }
     }
-    const origin = request.headers.get('origin') || SITE;
+    const origin = origineDuSite(request);
     // A first subscriber gets the free trial (decided here, never by the page).
     const essai =
       planType === 'subscription' && (await etatEssai(user.id).catch(() => null))?.essai === true;

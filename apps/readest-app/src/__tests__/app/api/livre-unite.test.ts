@@ -91,6 +91,28 @@ describe('POST /api/stripe/livre', () => {
     expect(createSession).not.toHaveBeenCalled();
   });
 
+  it('builds its addresses on lisetlead.com without an Origin, or with a foreign one', async () => {
+    for (const origine of [null, 'https://ailleurs.example']) {
+      createSession.mockClear();
+      const res = await acheter(
+        new Request('https://lisetlead.com/api/stripe/livre', {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer jeton',
+            'content-type': 'application/json',
+            ...(origine ? { origin: origine } : {}),
+          },
+          body: JSON.stringify({ id: 'le-fonceur' }),
+        }) as never,
+      );
+      expect(res.status).toBe(200);
+      const session = createSession.mock.calls[0]![0];
+      expect(session.success_url).toMatch(/^https:\/\/lisetlead\.com\/user\/subscription\/success/);
+      expect(session.cancel_url).toBe('https://lisetlead.com/library');
+      expect(session.custom_text.submit.message).toContain('(https://lisetlead.com/cgv)');
+    }
+  });
+
   it('never sells the same book twice to a reader', async () => {
     livreAcheteMock.mockResolvedValue(true);
     const res = await acheter(requete('https://x/api/stripe/livre', { id: 'le-fonceur' }) as never);

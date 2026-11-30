@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe } from '@/libs/payment/stripe/server';
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
+import { origineDuSite, SITE } from '@/libs/payment/stripe/site';
 
 // The Stripe account also serves another business, whose default portal
 // settings must stay as they are: Lis et Lead has its own configuration
 // (tagged metadata.app = lisetlead), created the first time it is needed.
-// Cancelling keeps Plus until the end of the paid period (CGV §4).
+// Cancelling keeps Plus until the end of the paid period (CGV §4). Its legal
+// links always point at the site itself, never at the caller's Origin.
 const PORTAL_APP = 'lisetlead';
 let portalConfigurationId: string | null = null;
-const getPortalConfiguration = async (origin: string) => {
+const getPortalConfiguration = async () => {
   if (portalConfigurationId) return portalConfigurationId;
   const stripe = getStripe();
   const existing = await stripe.billingPortal.configurations.list({ active: true, limit: 50 });
@@ -23,10 +25,10 @@ const getPortalConfiguration = async (origin: string) => {
     metadata: { app: PORTAL_APP },
     business_profile: {
       headline: 'Lis et Lead : gérez votre abonnement Plus',
-      privacy_policy_url: `${origin}/confidentialite`,
-      terms_of_service_url: `${origin}/cgv`,
+      privacy_policy_url: `${SITE}/confidentialite`,
+      terms_of_service_url: `${SITE}/cgv`,
     },
-    default_return_url: `${origin}/user`,
+    default_return_url: `${SITE}/user`,
     features: {
       customer_update: { enabled: true, allowed_updates: ['email', 'address'] },
       invoice_history: { enabled: true },
@@ -64,10 +66,10 @@ export async function POST(request: NextRequest) {
     }
 
     const stripe = getStripe();
-    const origin = request.headers.get('origin') || '';
+    const origin = origineDuSite(request);
     const session = await stripe.billingPortal.sessions.create({
       customer: customerData.stripe_customer_id,
-      configuration: await getPortalConfiguration(origin),
+      configuration: await getPortalConfiguration(),
       return_url: `${origin}/user`,
     });
 
