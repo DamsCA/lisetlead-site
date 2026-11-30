@@ -63,11 +63,16 @@ const DefiBandeau = () => {
       className='mx-4 mb-1 mt-3 flex items-center gap-3 rounded-2xl bg-[#101728] px-4 py-3 text-[#f3ecdd] sm:mx-5'
     >
       <PiTrophyDuotone className='h-7 w-7 shrink-0 text-[#e8c06a]' aria-hidden />
+      {/* The whole sentence, on two lines, rather than cut on a phone (audit of
+          30 Nov 2026: at 375 px the prize disappeared behind « … »). « Classement »
+          sits on the title's line, so the sentence gets the band's full width. */}
       <span className='min-w-0 flex-1'>
-        <span className='block text-sm font-bold'>Le défi lecture du mois</span>
-        <span className='block truncate text-xs text-[#f3ecdd]/75'>{detail}</span>
+        <span className='flex items-baseline justify-between gap-2'>
+          <span className='text-sm font-bold'>Le défi lecture du mois</span>
+          <span className='shrink-0 text-xs font-semibold text-[#e8c06a]'>Classement</span>
+        </span>
+        <span className='mt-0.5 block text-xs leading-snug text-[#f3ecdd]/75'>{detail}</span>
       </span>
-      <span className='shrink-0 text-xs font-semibold text-[#e8c06a]'>Classement</span>
     </a>
   );
 };

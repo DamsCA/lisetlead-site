@@ -271,8 +271,8 @@ export default function DecouvrirPage() {
           Le livre que vous voulez lire n’existe pas en français ?
         </h2>
         <p className='mt-4 max-w-2xl text-lg leading-relaxed text-[#101728]/75'>
-          Beaucoup de grands livres ne sont jamais traduits. Avec Lis et Lead, vous n’attendez plus
-           : vous les lisez maintenant, dans votre langue.
+          Beaucoup de grands livres ne sont jamais traduits. Avec Lis et Lead, vous n’attendez
+          plus : vous les lisez maintenant, dans votre langue.
         </p>
         <div className='mt-10 grid gap-5 md:grid-cols-3'>
           {[
@@ -301,7 +301,37 @@ export default function DecouvrirPage() {
         <h2 className='font-serif text-3xl font-bold sm:text-4xl'>
           Lire un livre écrit en anglais : trois façons
         </h2>
-        <div className='mt-8 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-[#101728]/5'>
+        {/* On a phone the table would scroll sideways and cut its columns (audit of
+            30 Nov 2026): one card per criterion instead, the same words. */}
+        <div className='mt-8 space-y-3 md:hidden'>
+          {FACONS.map(({ critere, attendre, coller, nous }) => (
+            <div
+              key={critere}
+              className='rounded-2xl bg-white p-4 shadow-sm ring-1 ring-[#101728]/5'
+            >
+              <h3 className='text-[15px] font-bold'>{critere}</h3>
+              <dl className='mt-3 space-y-2 text-[15px]'>
+                <div className='rounded-xl bg-[#101728] px-3 py-2 text-[#f3ecdd]'>
+                  <dt className='text-xs font-semibold opacity-75'>Lis et Lead</dt>
+                  <dd className='font-semibold'>{nous}</dd>
+                </div>
+                <div className='px-3'>
+                  <dt className='text-xs font-semibold text-[#101728]/55'>
+                    Un traducteur en ligne
+                  </dt>
+                  <dd className='text-[#101728]/70'>{coller}</dd>
+                </div>
+                <div className='px-3'>
+                  <dt className='text-xs font-semibold text-[#101728]/55'>
+                    Attendre une traduction
+                  </dt>
+                  <dd className='text-[#101728]/70'>{attendre}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+        <div className='mt-8 hidden overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-[#101728]/5 md:block'>
           <table className='w-full min-w-[600px] text-left text-[15px]'>
             <thead>
               <tr className='border-b border-[#101728]/10'>

@@ -1,0 +1,12 @@
+# Headers for the static files Cloudflare serves itself (Workers static assets).
+# These files are answered before the worker runs, so they never get the headers
+# src/middleware.ts sets on pages.
+#
+# The pages are cross-origin isolated (Cross-Origin-Embedder-Policy: require-corp,
+# for the Turso WASM thread pool). A dedicated worker started by such a page must
+# carry a compatible Cross-Origin-Embedder-Policy itself, or Chrome refuses it
+# with net::ERR_BLOCKED_BY_RESPONSE: that was the service worker helper
+# /swe-worker-<hash>.js (audit of 30 Nov 2026), started by next-pwa on every page.
+/swe-worker-*
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin

@@ -1,17 +1,45 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 // The link at the bottom of each letter (libs/ouiread/lettre.ts) leads here: one
 // tap stops the news by e-mail (api/nouvelles/desinscrire). The page itself does
-// nothing on opening, so that a mail scanner opening the link changes nothing.
+// nothing on opening, so that a mail scanner opening the link changes nothing;
+// it only asks the server whether the link is good (GET, which changes nothing)
+// and shows the button for a good link alone (audit of 30 Nov 2026).
 
 const Desinscription = () => {
   const params = useSearchParams();
   const u = params?.get('u') ?? '';
   const s = params?.get('s') ?? '';
-  const [etat, setEtat] = useState<'attente' | 'envoi' | 'fait' | 'erreur'>('attente');
+  const [etat, setEtat] = useState<
+    'verification' | 'invalide' | 'attente' | 'envoi' | 'fait' | 'erreur'
+  >('verification');
+
+  useEffect(() => {
+    if (!u || !s) {
+      setEtat('invalide');
+      return;
+    }
+    let annule = false;
+    void (async () => {
+      try {
+        const r = await fetch(
+          `/api/nouvelles/desinscrire?u=${encodeURIComponent(u)}&s=${encodeURIComponent(s)}`,
+          { cache: 'no-store' },
+        );
+        const d = (await r.json().catch(() => ({}))) as { valide?: boolean };
+        if (!annule) setEtat(r.ok && d.valide ? 'attente' : 'invalide');
+      } catch {
+        // No answer: the button stays, the server checks the link anyway.
+        if (!annule) setEtat('attente');
+      }
+    })();
+    return () => {
+      annule = true;
+    };
+  }, [u, s]);
 
   const arreter = async () => {
     setEtat('envoi');
@@ -31,7 +59,17 @@ const Desinscription = () => {
     <main className='flex min-h-screen items-center justify-center bg-[#faf6ee] px-5 text-[#101728]'>
       <div className='w-full max-w-md rounded-3xl bg-white p-7 text-center shadow-sm ring-1 ring-[#101728]/5'>
         <p className='text-sm font-bold'>Lis et Lead</p>
-        {etat === 'fait' ? (
+        {etat === 'verification' ? (
+          <p className='mt-4 text-[15px] text-[#101728]/60'>Un instant…</p>
+        ) : etat === 'invalide' ? (
+          <>
+            <h1 className='mt-4 font-serif text-2xl font-bold'>Ce lien n’est pas valide</h1>
+            <p className='mt-3 text-[15px] leading-relaxed text-[#101728]/75'>
+              Il est peut-être incomplet. Utilisez le lien en bas de la dernière lettre reçue, ou
+              écrivez-nous à contact@lisetlead.com et nous vous retirons de la liste.
+            </p>
+          </>
+        ) : etat === 'fait' ? (
           <>
             <h1 className='mt-4 font-serif text-2xl font-bold'>C’est fait</h1>
             <p className='mt-3 text-[15px] leading-relaxed text-[#101728]/75'>

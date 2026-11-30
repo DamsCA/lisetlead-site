@@ -590,19 +590,31 @@ export default function AuthPage() {
           <div className='divider text-base-content/60 my-4 text-xs'>{_('or')}</div>
         </>
       )}
-      <Auth
-        key={authView}
-        view={authView}
-        supabaseClient={supabase}
-        appearance={{ theme: ThemeSupa, variables: BRAND_AUTH }}
-        theme={isDarkMode ? 'dark' : 'light'}
-        // E-mails serve the forgotten password only (22 Nov 2026): sign-in stays
-        // Google or e-mail + password, without a one-time link.
-        magicLink={false}
-        providers={WEB_FORM_PROVIDERS}
-        redirectTo={getWebRedirectTo()}
-        localization={getAuthLocalization()}
-      />
+      {/* The form's own « Connectez-vous » / « Inscrivez-vous » links switch its
+          view inside the module: the headline above follows them (audit of
+          30 Nov 2026: /auth?inscription=1 kept « Créez votre compte » on sign-in). */}
+      <div
+        onClickCapture={(e) => {
+          const lien = (e.target as Element | null)?.closest?.('a[href^="#auth-"]');
+          const vers = lien?.getAttribute('href');
+          if (vers === '#auth-sign-in') setAuthView('sign_in');
+          else if (vers === '#auth-sign-up') setAuthView('sign_up');
+        }}
+      >
+        <Auth
+          key={authView}
+          view={authView}
+          supabaseClient={supabase}
+          appearance={{ theme: ThemeSupa, variables: BRAND_AUTH }}
+          theme={isDarkMode ? 'dark' : 'light'}
+          // E-mails serve the forgotten password only (22 Nov 2026): sign-in stays
+          // Google or e-mail + password, without a one-time link.
+          magicLink={false}
+          providers={WEB_FORM_PROVIDERS}
+          redirectTo={getWebRedirectTo()}
+          localization={getAuthLocalization()}
+        />
+      </div>
       <p className='text-base-content/70 mt-6 text-center text-xs leading-relaxed'>
         {_('By creating an account, you accept our')}{' '}
         <a href='/cgu' className='underline'>

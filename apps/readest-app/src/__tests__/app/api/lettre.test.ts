@@ -48,7 +48,7 @@ import {
   signerDesinscription,
   verifierDesinscription,
 } from '@/libs/ouiread/lettre';
-import { POST as desinscrire } from '@/app/api/nouvelles/desinscrire/route';
+import { GET as lienValide, POST as desinscrire } from '@/app/api/nouvelles/desinscrire/route';
 import { POST as envoyer } from '@/app/api/nouvelles/envoyer/route';
 
 const envois: Array<{ to: string[]; html: string; headers: Record<string, string> }> = [];
@@ -123,6 +123,21 @@ describe('lettre', () => {
       desinscription: 'L',
     });
     expect(piege).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+});
+
+describe('GET /api/nouvelles/desinscrire', () => {
+  it('tells the page whether the link is good, and changes nothing', async () => {
+    const s = await signerDesinscription('u-oui', 'secret-de-test');
+    const bon = await lienValide(new Request(`https://x/api/nouvelles/desinscrire?u=u-oui&s=${s}`));
+    expect(await bon.json()).toEqual({ valide: true });
+    const faux = await lienValide(
+      new Request('https://x/api/nouvelles/desinscrire?u=u-non&s=' + s),
+    );
+    expect(await faux.json()).toEqual({ valide: false });
+    const vide = await lienValide(new Request('https://x/api/nouvelles/desinscrire'));
+    expect(await vide.json()).toEqual({ valide: false });
+    expect(updateUserById).not.toHaveBeenCalled();
   });
 });
 

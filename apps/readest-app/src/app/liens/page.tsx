@@ -15,12 +15,39 @@ import type { Metadata } from 'next';
 // script at the top of every page (utils/sondePage.ts, data-lel): liens_livre,
 // liens_web, liens_app_store, liens_play; the page itself by MesureAudience.
 
+const TITRE = 'Lis et Lead — « Ça marche », offert en français';
+const DESCRIPTION =
+  '« Ça marche », le petit livre rouge que Kevin Trudeau conseille, offert en français dans Lis et Lead. Sur le web, sur iPhone, et bientôt sur Android.';
+const ICI = 'https://lisetlead.com/liens';
+const APERCU = '/og-ouiread.png';
+
 export const metadata: Metadata = {
   // A page for the bio link, not for search results (/ and /decouvrir are those).
   robots: { index: false, follow: true },
-  title: { absolute: 'Lis et Lead — « Ça marche », offert en français' },
-  description:
-    '« Ça marche », le petit livre rouge que Kevin Trudeau conseille, offert en français dans Lis et Lead. Sur le web, sur iPhone, et bientôt sur Android.',
+  title: { absolute: TITRE },
+  description: DESCRIPTION,
+  // Shared on TikTok, WhatsApp…, the card shows this page, not the home page's
+  // (audit of 30 Nov 2026): its own title, description and address.
+  openGraph: {
+    type: 'website',
+    url: ICI,
+    title: TITRE,
+    description: DESCRIPTION,
+    locale: 'fr_FR',
+    siteName: 'Lis et Lead',
+    images: [{ url: APERCU, width: 1200, height: 630, alt: 'Lis et Lead' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITRE,
+    description: DESCRIPTION,
+    images: [APERCU],
+  },
+  other: {
+    'apple-mobile-web-app-capable': 'yes',
+    'twitter:domain': 'lisetlead.com',
+    'twitter:url': ICI,
+  },
 };
 
 // Live since 29 Nov 2026 (itunes lookup id 6839031055, checked 30 Nov in 8 countries).

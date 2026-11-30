@@ -10,6 +10,18 @@ import { createSupabaseAdminClient } from '@/utils/supabase';
 
 export const dynamic = 'force-dynamic';
 
+// GET ?u=&s= -> { valide }: whether the link is good, so the page shows its
+// button only for a real link (audit of 30 Nov 2026). Changes nothing.
+export async function GET(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const valide = await verifierDesinscription(
+    url.searchParams.get('u') ?? '',
+    url.searchParams.get('s') ?? '',
+    secretLettre(),
+  );
+  return Response.json({ valide }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 export async function POST(req: Request): Promise<Response> {
   const url = new URL(req.url);
   let u = url.searchParams.get('u') ?? '';
@@ -36,6 +48,12 @@ export async function POST(req: Request): Promise<Response> {
       },
     },
   });
-  if (erreur) return Response.json({ error: erreur.message }, { status: 500 });
+  if (erreur) {
+    console.error('nouvelles/desinscrire', erreur.message);
+    return Response.json(
+      { error: 'Votre choix n’a pas pu être enregistré. Réessayez dans un instant.' },
+      { status: 500 },
+    );
+  }
   return Response.json({ oui: false });
 }
