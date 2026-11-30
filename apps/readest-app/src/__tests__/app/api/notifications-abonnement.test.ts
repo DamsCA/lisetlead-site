@@ -53,7 +53,7 @@ vi.mock('@/utils/supabase', () => ({
           ecrits.push(ligne);
           const avant = lignes.find((l) => l.adresse === ligne['adresse']);
           if (avant) Object.assign(avant, ligne);
-          else lignes.push({ ...(ligne as never), id: lignes.length + 100 });
+          else lignes.push({ ...(ligne as (typeof lignes)[number]), id: lignes.length + 100 });
           return { error: null };
         },
         delete: () => ({
