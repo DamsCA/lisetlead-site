@@ -32,11 +32,13 @@ export async function POST(req: Request): Promise<Response> {
     s = typeof body?.s === 'string' ? body.s : '';
   }
   if (!(await verifierDesinscription(u, s, secretLettre()))) {
-    return Response.json({ error: 'LIEN_INVALIDE' }, { status: 400 });
+    return Response.json({ error: 'Ce lien n’est pas valide.' }, { status: 400 });
   }
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.auth.admin.getUserById(u);
-  if (error || !data?.user) return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
+  if (error || !data?.user) {
+    return Response.json({ error: 'Ce compte n’existe plus.' }, { status: 404 });
+  }
   const { error: erreur } = await admin.auth.admin.updateUserById(u, {
     app_metadata: {
       ...(data.user.app_metadata ?? {}),
