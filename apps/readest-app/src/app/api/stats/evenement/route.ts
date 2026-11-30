@@ -100,6 +100,10 @@ const EVENEMENTS = new Set([
   'page_cachee_vide',
   'erreur_js',
   'retour_en_ligne',
+  // The TikTok bio link page (app/liens, 30 Nov 2026): its three buttons.
+  'liens_web',
+  'liens_app_store',
+  'liens_play',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

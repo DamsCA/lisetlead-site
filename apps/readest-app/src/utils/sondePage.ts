@@ -38,6 +38,8 @@ export const SONDE_PAGE = `(function () {
         if (window.fetch) fetch('/api/stats/evenement', { method: 'POST', body: corps, keepalive: true })['catch'](function () {});
       } catch (e) {}
     };
+    // For pages drawn on the server that count a tap before their JavaScript runs (app/liens).
+    window.__lelEnvoyer = envoyer;
     var sorte = 'navigate';
     try {
       var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
