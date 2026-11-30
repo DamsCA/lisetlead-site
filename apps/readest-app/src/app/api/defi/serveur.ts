@@ -1,4 +1,7 @@
+import { getSubscriptionPlan } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
+import { CATALOGUE } from '@/libs/ouiread/catalogue';
+import { livreAchete } from '@/libs/payment/stripe/livre';
 import { Jour, Manche, mancheDu, TYPE_LIVRES, TYPE_MINUTES } from '@/libs/ouiread/defi';
 
 // Shared by the challenge routes (api/defi/*). Rows live in public.usage_stats.
@@ -72,3 +75,37 @@ export const exclus = () =>
   );
 
 export const HASH = /^[0-9a-z_-]{6,80}$/i;
+
+/**
+ * Whether a finished book is one the reader really has (api/defi/livre), so an
+ * invented fingerprint earns nothing (audit of 30 Nov 2026). A book reaches the
+ * account in three ways, all found here:
+ * - the website pushes every book of the library to `books` once signed in
+ *   (hooks/useBooksSync, every few seconds), sent to the cloud or not;
+ * - the phone app sends the file first (/api/storage/upload writes `files`),
+ *   then writes `books` (lisetlead-app src/lib/books.ts uploadBook);
+ * - the welcome books are written to `books` by the server itself
+ *   (libs/ouiread/welcomeGift.ts); a book removed later keeps its row
+ *   (deleted_at), so it still counts.
+ * A book of the Lis et Lead library (catalogue, its fingerprint in
+ * public/catalogue/liste.json) also counts for a reader allowed to open it
+ * (Plus, or bought on its own): on the phone it may not have reached the
+ * account yet. Throws on a database error (the caller asks to try again).
+ */
+export const livreDuLecteur = async (
+  userId: string,
+  token: string,
+  hash: string,
+): Promise<boolean> => {
+  const supabase = createSupabaseAdminClient();
+  const [livres, fichiers] = await Promise.all([
+    supabase.from('books').select('book_hash').eq('user_id', userId).eq('book_hash', hash).limit(1),
+    supabase.from('files').select('book_hash').eq('user_id', userId).eq('book_hash', hash).limit(1),
+  ]);
+  if (livres.error) throw new Error(livres.error.message);
+  if (fichiers.error) throw new Error(fichiers.error.message);
+  if (livres.data?.length || fichiers.data?.length) return true;
+  const duCatalogue = CATALOGUE.find((l) => l.hash === hash);
+  if (!duCatalogue) return false;
+  return getSubscriptionPlan(token) !== 'free' || (await livreAchete(userId, duCatalogue.id));
+};

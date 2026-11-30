@@ -17,6 +17,7 @@ const TOUR_MS = 60_000;
 const VERIFICATION_MS = 10_000;
 const LECTURE_ACTIVE_MS = 3 * 60_000;
 const FIN_DU_LIVRE = 0.95;
+const DEMANDER_ENCORE = ['trop_court', 'reessayer', 'inconnu'];
 
 const hashDe = (bookKey: string) => bookKey.split('-')[0] ?? '';
 
@@ -69,7 +70,9 @@ const DefiLecture = () => {
         ) {
           finis.set(hash, Date.now());
           void envoyer('/api/defi/livre', { livre: hash }).then((r) => {
-            if (r?.['raison'] !== 'trop_court' && r?.['raison'] !== 'reessayer') finis.set(hash, 0);
+            // Asked again five minutes later when too short, when the server
+            // was busy, or when the book had not reached the account yet.
+            if (!DEMANDER_ENCORE.includes(String(r?.['raison']))) finis.set(hash, 0);
             if (r?.['compte']) {
               eventDispatcher.dispatch('toast', {
                 type: 'success',

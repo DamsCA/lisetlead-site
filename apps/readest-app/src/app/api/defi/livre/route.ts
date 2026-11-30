@@ -7,12 +7,14 @@ import {
   TYPE_LIVRES,
   TYPE_MINUTES,
 } from '@/libs/ouiread/defi';
-import { HASH, json, lignesDeLaManche } from '../serveur';
+import { HASH, json, lignesDeLaManche, livreDuLecteur } from '../serveur';
 
 // POST { livre } -> the reader reached the end of this book: BONUS_LIVRE points
 // (libs/ouiread/defi.ts). A book counts once per round, LIVRES_MAX_PAR_JOUR a
-// day, and only after MINUTES_SUR_LE_LIVRE minutes really read on it in the
-// round (so jumping to the last page of fifty books earns nothing).
+// day, only after MINUTES_SUR_LE_LIVRE minutes really read on it in the round
+// (so jumping to the last page of fifty books earns nothing), and only when it
+// is a book the reader has: in their library, or a Lis et Lead book they may
+// open (serveur.ts livreDuLecteur; an invented fingerprint gets « inconnu »).
 export const dynamic = 'force-dynamic';
 
 const MINUTES_SUR_LE_LIVRE = 5;
@@ -32,8 +34,8 @@ export async function POST(req: Request): Promise<Response> {
   let lignes;
   try {
     lignes = await lignesDeLaManche(manche, user.id);
-  } catch (e) {
-    return json({ error: (e as Error).message }, 500);
+  } catch {
+    return json({ compte: false, raison: 'reessayer' }, 409);
   }
 
   const dejaFinis = lignes
@@ -57,6 +59,14 @@ export async function POST(req: Request): Promise<Response> {
   const ligne = lignes.find((l) => l.usage_type === TYPE_LIVRES && l.usage_date === jour);
   const avant = Number(ligne?.count ?? 0);
   if (avant >= LIVRES_MAX_PAR_JOUR) return json({ compte: false, raison: 'plafond' });
+
+  let connu: boolean;
+  try {
+    connu = await livreDuLecteur(user.id, token, livre);
+  } catch {
+    return json({ compte: false, raison: 'reessayer' }, 409);
+  }
+  if (!connu) return json({ compte: false, raison: 'inconnu' });
   const livres = [...(((ligne?.metadata ?? {}) as MetaLivres).livres ?? []), livre];
 
   const supabase = createSupabaseAdminClient();
@@ -79,7 +89,7 @@ export async function POST(req: Request): Promise<Response> {
     .eq('usage_date', jour)
     .eq('count', avant)
     .select('count');
-  if (error) return json({ error: error.message }, 500);
+  if (error) return json({ compte: false, raison: 'reessayer' }, 409);
   if (!maj?.length) return json({ compte: false, raison: 'reessayer' }, 409);
   return json({ compte: true });
 }
