@@ -59,17 +59,38 @@ const abonnementActuel = async () => {
   return sw ? sw.pushManager.getSubscription() : null;
 };
 
+/**
+ * Whether the server sends the reminders to this browser for the account signed
+ * in now (api/notifications/etat). Null when it cannot tell (no account, no
+ * answer).
+ */
+const confirmeParLeServeur = async (adresse: string): Promise<boolean | null> => {
+  const jeton = await getAccessToken().catch(() => null);
+  if (!jeton) return null;
+  const r = await fetch('/api/notifications/etat', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ adresse }),
+  }).catch(() => null);
+  if (!r?.ok) return null;
+  const d = (await r.json().catch(() => null)) as { actif?: boolean } | null;
+  return typeof d?.actif === 'boolean' ? d.actif : null;
+};
+
 export const etatNotifications = async (): Promise<EtatNotifications> => {
   if (typeof window === 'undefined' || !isWebAppPlatform() || appliHote()) return 'indisponible';
   if (appleMobile() && !surEcranAccueil()) return 'appli';
   if (!pushPossible()) return 'indisponible';
   if (Notification.permission === 'denied') return 'bloquees';
-  if (Notification.permission === 'granted' && (await abonnementActuel())) return 'actives';
+  // « actives » only when the server confirms it sends here for this account
+  // (audit of 30 Nov 2026): the browser's own subscription is not enough.
+  const abonnement = Notification.permission === 'granted' ? await abonnementActuel() : null;
+  if (abonnement && (await confirmeParLeServeur(abonnement.endpoint))) return 'actives';
   return (await cleDuSite()) ? 'a_proposer' : 'indisponible';
 };
 
-const appeler = async (methode: 'POST' | 'DELETE', corps: unknown) => {
-  const jeton = await getAccessToken();
+const appeler = async (methode: 'POST' | 'DELETE', corps: unknown, jetonDonne?: string) => {
+  const jeton = jetonDonne ?? (await getAccessToken());
   if (!jeton) return false;
   const r = await fetch('/api/notifications/abonnement', {
     method: methode,
@@ -103,12 +124,40 @@ export const activerNotifications = async (): Promise<'actives' | 'refusees' | '
   }
 };
 
+// The account this page already sent the subscription for (Supabase also says
+// SIGNED_IN when a tab comes back to the front).
+let renvoyePour: string | null = null;
+
+/**
+ * After a sign-in (context/AuthContext): a browser that already takes the
+ * reminders sends its subscription again, so they follow the account signed in
+ * now. Does nothing where the reader never said yes.
+ */
+export const renvoyerAbonnement = async (jeton: string, compte: string) => {
+  if (renvoyePour === compte) return false;
+  renvoyePour = compte;
+  try {
+    if (typeof window === 'undefined' || !isWebAppPlatform() || appliHote()) return false;
+    if (!pushPossible() || Notification.permission !== 'granted') return false;
+    const abonnement = await abonnementActuel();
+    if (!abonnement) return false;
+    return await appeler('POST', { type: 'web', abonnement: abonnement.toJSON() }, jeton);
+  } catch {
+    return false;
+  }
+};
+
 /** Stops them on this device: the browser forgets the subscription, and so does the server. */
 export const couperNotifications = async () => {
   try {
     const abonnement = await abonnementActuel();
     if (!abonnement) return true;
-    const ok = await appeler('DELETE', { adresse: abonnement.endpoint });
+    // The secret auth key proves this browser holds the subscription, whatever
+    // account it was given to.
+    const ok = await appeler('DELETE', {
+      adresse: abonnement.endpoint,
+      auth: abonnement.toJSON().keys?.['auth'],
+    });
     await abonnement.unsubscribe().catch(() => false);
     return ok;
   } catch {

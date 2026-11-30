@@ -11,6 +11,9 @@
 
 export type Notification = { titre: string; corps: string; lien: string };
 
+/** The devices one account keeps at most (the most recently seen ones). */
+export const APPAREILS_MAX = 5;
+
 export const TITRE_MAX = 60;
 export const CORPS_MAX = 180;
 

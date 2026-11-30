@@ -12,6 +12,7 @@ import {
 import { User } from '@supabase/supabase-js';
 import { supabase } from '@/utils/supabase';
 import posthog from 'posthog-js';
+import { renvoyerAbonnement } from '@/utils/notifications';
 
 interface AuthContextType {
   token: string | null;
@@ -67,8 +68,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     };
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_, session) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((evenement, session) => {
       syncSession(session);
+      // A browser that takes the reading reminders gives them to the account
+      // that just signed in (audit of 30 Nov 2026). Outside the callback: Supabase
+      // must not be called from inside it.
+      if (evenement === 'SIGNED_IN' && session) {
+        const { access_token: jeton, user: compte } = session;
+        setTimeout(() => void renvoyerAbonnement(jeton, compte.id), 0);
+      }
     });
 
     refreshSession();
