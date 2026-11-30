@@ -46,6 +46,17 @@ export const secretLettre = () => process.env['SUPABASE_ADMIN_KEY'] ?? '';
 export const lienDesinscription = async (site: string, userId: string, secret: string) =>
   `${site}/nouvelles/desinscription?u=${encodeURIComponent(userId)}&s=${await signerDesinscription(userId, secret)}`;
 
+/**
+ * A letter's id when the owner gives none: a fingerprint of its subject and
+ * body, so the same letter sent again is recognised (api/nouvelles/envoyer).
+ */
+export const idDeLettre = async (objet: string, corps: string) => {
+  const empreinte = await crypto.subtle.digest('SHA-256', encodeur.encode(`${objet}\n${corps}`));
+  return Array.from(new Uint8Array(empreinte).slice(0, 8), (o) =>
+    o.toString(16).padStart(2, '0'),
+  ).join('');
+};
+
 const echapper = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

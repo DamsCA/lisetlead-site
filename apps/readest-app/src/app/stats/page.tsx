@@ -6,6 +6,7 @@ import { CLE_PROPRIETAIRE } from '@/utils/mesure';
 import { supabase } from '@/utils/supabase';
 import RetoursLecteurs from './RetoursLecteurs';
 import NotificationsStats, { type ChiffresNotifications } from './NotificationsStats';
+import LettreStats from './LettreStats';
 
 // The owner's dashboard (23-24 Nov 2026: « c'est pas normal de pas savoir s'il
 // y a des visiteurs », then « un dashboard pour suivre qui visite la page, qui
@@ -263,27 +264,33 @@ export default function StatsPage() {
         <div>
           <h1>Tableau de bord</h1>
           <p>
-            Lis et Lead · {maj ? `mis à jour à ${maj}` : 'chargement…'}
-            {maj && ' · vos visites ne sont pas comptées'}
+            Lis et Lead
+            {etat === 'charge' && ' · chargement…'}
+            {etat === 'ok' && maj && ` · mis à jour à ${maj} · vos visites ne sont pas comptées`}
           </p>
         </div>
-        <button type='button' onClick={() => void charger()}>
-          Actualiser
-        </button>
+        {/* Logged out or refused, these buttons would do nothing (audit of 30 Nov 2026). */}
+        {(etat === 'ok' || etat === 'erreur') && (
+          <button type='button' onClick={() => void charger()}>
+            Actualiser
+          </button>
+        )}
       </header>
 
-      <nav className='lel-stats__periodes' aria-label='Période'>
-        {PERIODES.map((p) => (
-          <button
-            key={p.jours}
-            type='button'
-            className={p.jours === jours ? 'actif' : ''}
-            onClick={() => setJours(p.jours)}
-          >
-            {p.nom}
-          </button>
-        ))}
-      </nav>
+      {etat === 'ok' && (
+        <nav className='lel-stats__periodes' aria-label='Période'>
+          {PERIODES.map((p) => (
+            <button
+              key={p.jours}
+              type='button'
+              className={p.jours === jours ? 'actif' : ''}
+              onClick={() => setJours(p.jours)}
+            >
+              {p.nom}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {etat === 'connexion' && (
         <p className='lel-stats__info'>
@@ -517,6 +524,8 @@ export default function StatsPage() {
             />
           )}
 
+          <LettreStats />
+
           {stats.tutoriel && (
             <>
               <h2>Tutoriel de l’appli · {periode}</h2>
@@ -625,6 +634,14 @@ html, body { background: #101728; }
 .lel-stats__periodes button.actif { background: #e8c06a; color: #101728; }
 .lel-stats__info { margin-top: 1.5rem; padding: 1rem; border-radius: 1rem; background: rgba(243,236,221,0.06); }
 .lel-stats__info a { color: #e8c06a; text-decoration: underline; }
+.lel-stats__lettre { display: flex; flex-direction: column; gap: 0.5rem; }
+.lel-stats__lettre input, .lel-stats__lettre textarea { width: 100%; padding: 0.6rem 0.8rem; border-radius: 0.8rem;
+  background: rgba(243,236,221,0.07); color: #f3ecdd; font-size: 0.9rem; border: 1px solid rgba(243,236,221,0.12); }
+.lel-stats__lettre div { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lel-stats__lettre button { padding: 0.5rem 0.9rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+  background: rgba(243,236,221,0.1); }
+.lel-stats__lettre button:last-child { background: #e8c06a; color: #101728; }
+.lel-stats__lettre button:disabled { opacity: 0.45; }
 .lel-stats__cartes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 @media (min-width: 640px) { .lel-stats__cartes { grid-template-columns: repeat(4, 1fr); } }
 .lel-stats__cartes div { padding: 0.9rem; border-radius: 1rem; background: rgba(243,236,221,0.07);

@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const validateUserAndTokenMock = vi.fn();
 const updateUserById = vi.fn();
-let utilisateurs: Array<{ id: string; email: string; app_metadata: Record<string, unknown> }> = [];
+let utilisateurs: Array<{
+  id: string;
+  email: string;
+  email_confirmed_at?: string | null;
+  app_metadata: Record<string, unknown>;
+}> = [];
 let admin = true;
 
 vi.mock('@/utils/access', () => ({
@@ -39,6 +44,7 @@ vi.mock('@/utils/supabase', () => ({
 
 import {
   habillerLettre,
+  idDeLettre,
   signerDesinscription,
   verifierDesinscription,
 } from '@/libs/ouiread/lettre';
@@ -56,10 +62,28 @@ beforeEach(() => {
   validateUserAndTokenMock
     .mockReset()
     .mockResolvedValue({ user: { id: 'moi', email: 'moi@x.fr' } });
+  const confirme = '2026-11-20T10:00:00Z';
   utilisateurs = [
-    { id: 'u-oui', email: 'oui@x.fr', app_metadata: { nouvelles_email: { oui: true } } },
-    { id: 'u-non', email: 'non@x.fr', app_metadata: { nouvelles_email: { oui: false } } },
-    { id: 'u-rien', email: 'rien@x.fr', app_metadata: {} },
+    {
+      id: 'u-oui',
+      email: 'oui@x.fr',
+      email_confirmed_at: confirme,
+      app_metadata: { nouvelles_email: { oui: true } },
+    },
+    {
+      id: 'u-non',
+      email: 'non@x.fr',
+      email_confirmed_at: confirme,
+      app_metadata: { nouvelles_email: { oui: false } },
+    },
+    { id: 'u-rien', email: 'rien@x.fr', email_confirmed_at: confirme, app_metadata: {} },
+    // Said yes, but never confirmed the address: nothing is sent.
+    {
+      id: 'u-pas-confirme',
+      email: 'pas@x.fr',
+      email_confirmed_at: null,
+      app_metadata: { nouvelles_email: { oui: true } },
+    },
   ];
   vi.stubGlobal(
     'fetch',
@@ -150,12 +174,82 @@ describe('POST /api/nouvelles/envoyer', () => {
     const r = await envoyer(
       requete({ objet: 'Objet', corps: '<p>Bonjour {pseudo},</p>', essai: false }),
     );
-    expect(await r.json()).toMatchObject({ essai: false, destinataires: 1, envoyes: 1 });
+    expect(await r.json()).toMatchObject({
+      essai: false,
+      destinataires: 1,
+      envoyes: 1,
+      restants: 0,
+    });
     expect(envois.map((e) => e.to[0])).toEqual(['oui@x.fr']);
     expect(envois[0]!.html).toContain('Bonjour Didine,');
     expect(envois[0]!.headers['List-Unsubscribe']).toContain(
       '/api/nouvelles/desinscrire?u=u-oui&s=',
     );
     expect(envois[0]!.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+  });
+
+  it('notes the letter on each reader before sending, and never sends it twice', async () => {
+    const corps = '<p>Bonjour {pseudo},</p>';
+    const id = await idDeLettre('Objet', corps);
+    // The reader got this very letter already (an earlier call).
+    utilisateurs[0]!.app_metadata['lettre_recue'] = { id, le: '2026-12-06T08:00:00Z' };
+    const r = await envoyer(requete({ objet: 'Objet', corps, essai: false }));
+    expect(await r.json()).toMatchObject({ lettre: id, destinataires: 0, envoyes: 0, restants: 0 });
+    expect(envois).toHaveLength(0);
+
+    // Another letter (another text) goes to them, and is noted first.
+    utilisateurs[0]!.app_metadata['lettre_recue'] = { id: 'ancienne' };
+    await envoyer(requete({ objet: 'Objet', corps: '<p>Autre</p>', essai: false }));
+    expect(envois).toHaveLength(1);
+    const [qui, maj] = updateUserById.mock.calls[0]!;
+    expect(qui).toBe('u-oui');
+    expect(maj.app_metadata.lettre_recue.id).toBe(await idDeLettre('Objet', '<p>Autre</p>'));
+    // The consent is kept next to it.
+    expect(maj.app_metadata.nouvelles_email).toEqual({ oui: true });
+  });
+
+  it('sends by batches of 20, and says how many are left until none', async () => {
+    utilisateurs = Array.from({ length: 25 }, (_, i) => ({
+      id: `lecteur-${i}`,
+      email: `l${i}@x.fr`,
+      email_confirmed_at: '2026-11-20T10:00:00Z',
+      app_metadata: { nouvelles_email: { oui: true } } as Record<string, unknown>,
+    }));
+    updateUserById.mockImplementation(
+      async (id: string, maj: { app_metadata: Record<string, unknown> }) => {
+        const u = utilisateurs.find((x) => x.id === id);
+        if (u) u.app_metadata = maj.app_metadata;
+        return { error: null };
+      },
+    );
+    const tot = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void) => {
+      fn();
+      return 0;
+    }) as never);
+    try {
+      const corps = { objet: 'Objet', corps: '<p>Lot</p>', essai: false };
+      const premier = await (await envoyer(requete(corps))).json();
+      expect(premier).toMatchObject({ destinataires: 20, envoyes: 20, restants: 5 });
+      const second = await (await envoyer(requete(corps))).json();
+      expect(second).toMatchObject({ destinataires: 5, envoyes: 5, restants: 0 });
+      const troisieme = await (await envoyer(requete(corps))).json();
+      expect(troisieme).toMatchObject({ destinataires: 0, envoyes: 0, restants: 0 });
+    } finally {
+      tot.mockRestore();
+    }
+    expect(envois).toHaveLength(25);
+    expect(new Set(envois.map((e) => e.to[0])).size).toBe(25);
+  });
+
+  it('a letter Resend refused stays to send, and the reader is not marked', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"message":"busy"}', { status: 429 })),
+    );
+    const r = await envoyer(requete({ objet: 'Objet', corps: '<p>x</p>', essai: false }));
+    expect(await r.json()).toMatchObject({ envoyes: 0, restants: 1 });
+    // Noted, then the note taken back.
+    expect(updateUserById).toHaveBeenCalledTimes(2);
+    expect(updateUserById.mock.calls[1]![1].app_metadata.lettre_recue).toBeNull();
   });
 });
