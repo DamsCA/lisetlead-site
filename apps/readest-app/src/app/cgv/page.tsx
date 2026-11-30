@@ -5,13 +5,15 @@ export const metadata: Metadata = { title: 'Conditions générales de vente' };
 
 // The prices, quotas and renewal rules below are those of the app (Stripe
 // prices of 22 Nov 2026, api/ai/translate and api/fishaudio/tts quotas, the
-// Stripe customer portal that cancels at the end of the period).
+// Stripe customer portal that cancels at the end of the period). § 6: a book of
+// the library bought on its own (api/stripe/livre, 30 Nov 2026).
 export default function CgvPage() {
   return (
-    <LegalPage title='Conditions générales de vente' updated='22 novembre 2026'>
+    <LegalPage title='Conditions générales de vente' updated='30 novembre 2026'>
       <p>
-        Ces conditions s’appliquent à l’abonnement Lis et Lead Plus, vendu en ligne par l’éditeur de
-        Lis et Lead (voir les <a href='/mentions-legales'>mentions légales</a>). En vous abonnant,
+        Ces conditions s’appliquent à l’abonnement Lis et Lead Plus et à l’achat d’un livre de la
+        bibliothèque Lis et Lead, vendus en ligne par l’éditeur de Lis et Lead (voir les{' '}
+        <a href='/mentions-legales'>mentions légales</a>). En vous abonnant ou en achetant un livre,
         vous les acceptez.
       </p>
 
@@ -87,7 +89,23 @@ export default function CgvPage() {
         [date]. » Le remboursement est fait sous 14 jours, sur le moyen de paiement utilisé.
       </p>
 
-      <h2>6. Disponibilité du service</h2>
+      <h2>6. Achat d’un livre à l’unité</h2>
+      <p>
+        Sur le site, vous pouvez aussi acheter un seul livre de la bibliothèque Lis et Lead, sans
+        abonnement. Son prix est affiché avant le paiement, toutes taxes comprises, et vous le payez
+        une seule fois, par l’intermédiaire de Stripe. Le livre s’ajoute aussitôt à votre
+        bibliothèque Lis et Lead et y reste, tant que votre compte existe : vous le lisez dans la
+        liseuse, qui peut aussi vous le lire à voix haute avec les voix standard. Les voix premium
+        et la traduction IA restent incluses dans Plus.
+      </p>
+      <p>
+        Le livre est un contenu numérique fourni tout de suite : en payant, vous demandez à le
+        recevoir immédiatement et vous renoncez à votre droit de rétractation pour ce livre. S’il ne
+        s’ouvre pas, écrivez à <a href='mailto:contact@lisetlead.com'>contact@lisetlead.com</a> :
+        nous réglons le problème ou nous vous remboursons.
+      </p>
+
+      <h2>7. Disponibilité du service</h2>
       <p>
         Nous faisons de notre mieux pour que Lis et Lead soit disponible à tout moment, mais des
         interruptions peuvent arriver (maintenance, panne d’un prestataire). Si une voix premium ou
@@ -96,7 +114,7 @@ export default function CgvPage() {
         commercial : écrivez-nous.
       </p>
 
-      <h2>7. Vos livres</h2>
+      <h2>8. Vos livres</h2>
       <p>
         Vous n’importez que des livres que vous avez le droit de lire. Les traductions et les voix
         sont produites automatiquement, pour votre lecture personnelle : elles peuvent contenir des
@@ -104,12 +122,12 @@ export default function CgvPage() {
         décrit dans les <a href='/cgu'>conditions générales d’utilisation</a>.
       </p>
 
-      <h2>8. Données personnelles</h2>
+      <h2>9. Données personnelles</h2>
       <p>
         Voir la <a href='/confidentialite'>politique de confidentialité</a>.
       </p>
 
-      <h2>9. Réclamations et droit applicable</h2>
+      <h2>10. Réclamations et droit applicable</h2>
       <p>
         Pour toute question ou réclamation, écrivez à{' '}
         <a href='mailto:contact@lisetlead.com'>contact@lisetlead.com</a> : nous répondons sous 7

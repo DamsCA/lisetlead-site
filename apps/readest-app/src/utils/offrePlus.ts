@@ -17,6 +17,8 @@ export interface DetailOffre {
   voix?: string;
   /** Title of the book reserved to Plus. */
   livre?: string;
+  /** Its id in the library (libs/ouiread/catalogue.ts), to sell it on its own. */
+  id?: string;
 }
 
 /** The window comes back at most once a day for the same reason: never a nag. */

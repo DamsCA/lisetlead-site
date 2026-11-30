@@ -12,15 +12,18 @@ import {
   fetchStripePlans,
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
+import { acheterLivre, prixLivreUnite, type PrixUnite } from '@/libs/ouiread/catalogueClient';
 import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
 import { formatPrix as prix } from '@/utils/prix';
 
 // The Plus window (utils/offrePlus.ts says when it opens). It sells at the moment
 // the reader wants more, and lets him go on for free with one tap: the reading
 // never stops for it. A first subscriber gets 7 free days (api/stripe/checkout).
+// For a book of the library, a second way under Plus: that book alone, bought
+// once (api/stripe/livre, 30 Nov 2026), shown only when a price is set in Stripe.
 
 type Formule = { id: string; prix: number; devise: string };
-type Offre = { mois: Formule | null; an: Formule | null; essai: boolean };
+type Offre = { mois: Formule | null; an: Formule | null; essai: boolean; unite: PrixUnite | null };
 
 const ESSAI_JOURS = 7;
 
@@ -39,8 +42,12 @@ const essaiPossible = async () => {
   }
 };
 
-const chargerOffre = async (): Promise<Offre> => {
-  const [plans, essai] = await Promise.all([fetchStripePlans().catch(() => []), essaiPossible()]);
+const chargerOffre = async (d: DetailOffre): Promise<Offre> => {
+  const [plans, essai, unite] = await Promise.all([
+    fetchStripePlans().catch(() => []),
+    essaiPossible(),
+    d.raison === 'livre' && d.id ? prixLivreUnite() : Promise.resolve(null),
+  ]);
   const formule = (intervalle: 'month' | 'year'): Formule | null => {
     const p = (
       plans as Array<{
@@ -55,7 +62,7 @@ const chargerOffre = async (): Promise<Offre> => {
       ? { id: p.productId, prix: p.price, devise: p.currency || 'eur' }
       : null;
   };
-  return { mois: formule('month'), an: formule('year'), essai };
+  return { mois: formule('month'), an: formule('year'), essai, unite };
 };
 
 const textes = (d: DetailOffre) => {
@@ -76,9 +83,9 @@ const textes = (d: DetailOffre) => {
     };
   }
   return {
-    titre: d.livre ? `« ${d.livre} » est réservé à Plus` : 'Ce livre est réservé à Plus',
+    titre: d.livre ? `Lire « ${d.livre} »` : 'Lire ce livre',
     texte:
-      'Avec Plus, ajoutez tous les livres de la bibliothèque Lis et Lead, lisez-les en traduction IA et écoutez-les avec une voix premium.',
+      'Ce livre fait partie de la bibliothèque Lis et Lead, incluse dans Plus. Avec Plus, ajoutez tous ses livres, lisez-les en traduction IA et écoutez-les avec une voix premium.',
     non: 'Plus tard',
   };
 };
@@ -97,7 +104,10 @@ export default function OffrePlus() {
       setOffre(null);
       setEnvoi(false);
       mesurer('offre_plus_vue');
-      void chargerOffre().then(setOffre);
+      void chargerOffre(d).then((o) => {
+        setOffre(o);
+        if (o.unite) mesurer('livre_achat_vu');
+      });
     };
     window.addEventListener(OFFRE_PLUS, ouvrir);
     return () => window.removeEventListener(OFFRE_PLUS, ouvrir);
@@ -132,8 +142,22 @@ export default function OffrePlus() {
     }
   };
 
+  const acheter = async () => {
+    if (envoi || !detail.id) return;
+    mesurer('livre_achat_choisi');
+    setEnvoi(true);
+    if (!(await acheterLivre(detail.id))) {
+      setEnvoi(false);
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: 'Le paiement n’a pas pu s’ouvrir. Réessayez dans un instant.',
+      });
+    }
+  };
+
   const mois = offre?.mois;
   const an = offre?.an;
+  const unite = detail.raison === 'livre' && detail.id ? offre?.unite : null;
 
   return createPortal(
     <div
@@ -182,6 +206,22 @@ export default function OffrePlus() {
             {prix(Math.round(an.prix / 12), an.devise)} par mois
           </button>
         )}
+        {unite && (
+          <div className='lel-offre__unite'>
+            <p className='lel-offre__ou'>ou</p>
+            <button
+              type='button'
+              className='lel-offre__livre'
+              disabled={envoi}
+              onClick={() => void acheter()}
+            >
+              Acheter seulement ce livre : {prix(unite.montant, unite.devise)}
+            </button>
+            <p className='lel-offre__prix'>
+              Paiement unique, sans abonnement. Le livre reste dans votre bibliothèque.
+            </p>
+          </div>
+        )}
         <button type='button' className='lel-offre__non' onClick={fermer}>
           {t.non}
         </button>
@@ -226,6 +266,20 @@ const STYLES = `
   margin-top: 0.7rem; font-size: 0.88rem; font-weight: 600; color: #f3d48d;
   text-decoration: underline; text-underline-offset: 3px;
 }
+.lel-offre__unite { width: 100%; margin-top: 1rem; display: flex; flex-direction: column; align-items: center; }
+.lel-offre__ou {
+  display: flex; align-items: center; gap: 0.75rem; width: 100%;
+  font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.14em; opacity: 0.55;
+}
+.lel-offre__ou::before, .lel-offre__ou::after {
+  content: ''; flex: 1; height: 1px; background: rgba(243, 236, 221, 0.25);
+}
+.lel-offre__livre {
+  margin-top: 0.8rem; width: 100%; min-height: 3rem; border-radius: 999px;
+  border: 1.5px solid rgba(232, 192, 106, 0.75); color: #f3d48d;
+  font-size: 0.95rem; font-weight: 700;
+}
+.lel-offre__livre:disabled { opacity: 0.6; }
 .lel-offre__non {
   margin-top: 0.9rem; min-height: 2.75rem; padding: 0 1rem; font-size: 0.9rem; opacity: 0.75;
 }

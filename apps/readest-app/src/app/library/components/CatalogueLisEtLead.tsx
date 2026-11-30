@@ -6,6 +6,7 @@ import { useAppRouter } from '@/hooks/useAppRouter';
 import { useLibraryStore } from '@/store/libraryStore';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import {
+  livresAchetes,
   pageDeverrouillage,
   statutLecteur,
   telechargerLivre,
@@ -19,16 +20,21 @@ import { navigateToReader } from '@/utils/nav';
 // Under the reader's books: the Lis et Lead library (libs/ouiread/catalogue.ts),
 // classics of personal development translated into French, for Plus readers.
 // Everyone sees the covers; a Plus reader adds a book in one touch and it opens;
-// the others are taken to the sign-up, then to the Plus offer (28 Nov 2026).
+// the others are taken to the sign-up, then to the Plus offer (28 Nov 2026). A
+// book a free reader bought on its own opens like a Plus one (30 Nov 2026).
 const CatalogueLisEtLead = () => {
   const router = useAppRouter();
   const library = useLibraryStore((state) => state.library);
   const [statut, setStatut] = useState<StatutLecteur | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
+  const [achetes, setAchetes] = useState<Set<string>>(new Set());
   const compte = useRef(false);
 
   useEffect(() => {
-    statutLecteur().then(setStatut);
+    statutLecteur().then((s) => {
+      setStatut(s);
+      if (s === 'gratuit') void livresAchetes().then(setAchetes);
+    });
   }, []);
 
   const restants = useMemo(() => {
@@ -48,12 +54,12 @@ const CatalogueLisEtLead = () => {
   const ouvrir = async (id: string, hash: string) => {
     if (enCours) return;
     const actuel = statut ?? (await statutLecteur());
-    if (actuel !== 'plus') {
+    if (actuel !== 'plus' && !achetes.has(id)) {
       mesurer('catalogue_verrou');
       // A free reader gets the Plus window on the spot (29 Nov 2026); a visitor
       // without an account still goes to the sign-up.
       const titre = CATALOGUE.find((l) => l.id === id)?.title;
-      if (actuel === 'gratuit' && offrirPlus({ raison: 'livre', livre: titre })) return;
+      if (actuel === 'gratuit' && offrirPlus({ raison: 'livre', livre: titre, id })) return;
       router.push(pageDeverrouillage(actuel, id));
       return;
     }
@@ -68,7 +74,9 @@ const CatalogueLisEtLead = () => {
         });
       } else {
         const titre = CATALOGUE.find((l) => l.id === id)?.title;
-        if (resultat.raison === 'plus' && offrirPlus({ raison: 'livre', livre: titre })) return;
+        if (resultat.raison === 'plus' && offrirPlus({ raison: 'livre', livre: titre, id })) {
+          return;
+        }
         router.push(
           pageDeverrouillage(resultat.raison === 'connexion' ? 'anonyme' : 'gratuit', id),
         );
@@ -116,7 +124,7 @@ const CatalogueLisEtLead = () => {
                 loading='lazy'
                 className='aspect-[5/8] w-full rounded-xl object-cover shadow-md'
               />
-              {!plus && (
+              {!plus && !achetes.has(livre.id) && (
                 <span className='absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-[#e8c06a]'>
                   <PiLockSimpleDuotone size={16} aria-hidden='true' />
                 </span>
@@ -126,7 +134,11 @@ const CatalogueLisEtLead = () => {
               {livre.title}
             </span>
             <span className='lel-accent-text mt-0.5 block text-xs font-medium'>
-              {enCours === livre.id ? 'Ajout…' : plus ? 'Ajouter' : 'Avec Plus'}
+              {enCours === livre.id
+                ? 'Ajout…'
+                : plus || achetes.has(livre.id)
+                  ? 'Ajouter'
+                  : 'Avec Plus'}
             </span>
           </button>
         ))}

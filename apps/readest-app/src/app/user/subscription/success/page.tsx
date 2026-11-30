@@ -10,6 +10,7 @@ import { PlanType } from '@/types/quota';
 import { VerifiedIAP } from '@/libs/payment/iap/types';
 import Spinner from '@/components/Spinner';
 import { mesurer } from '@/utils/mesure';
+import { CATALOGUE } from '@/libs/ouiread/catalogue';
 
 const STRIPE_CHECK_URL = `${getAPIBaseUrl()}/stripe/check`;
 const APPLE_IAP_VERIFY_URL = `${getNodeAPIBaseUrl()}/apple/iap-verify`;
@@ -39,6 +40,9 @@ const SuccessPageWithSearchParams = () => {
   const payment = searchParams?.get('payment');
   const platform = searchParams?.get('platform');
   const sessionId = searchParams?.get('session_id');
+  // A book of the library bought on its own (api/stripe/livre, 30 Nov 2026).
+  const livreId = searchParams?.get('livre');
+  const livre = livreId ? CATALOGUE.find((l) => l.id === livreId) : undefined;
 
   // iOS parameters
   const transactionId = searchParams?.get('transaction_id');
@@ -269,6 +273,10 @@ const SuccessPageWithSearchParams = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionStatus.status, retryCount]);
 
+  useEffect(() => {
+    if (livre && sessionStatus.status === 'completed') mesurer('livre_achat_reussi');
+  }, [livre, sessionStatus.status]);
+
   if (!mounted) {
     return null;
   }
@@ -357,6 +365,38 @@ const SuccessPageWithSearchParams = () => {
               {_('Back to Profile')}
             </button>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // A single book: it is the reader's, one tap opens it (library/page.tsx adds it
+  // from ?livre=<id>, the server now letting it through).
+  if (livre) {
+    return (
+      <div className='flex min-h-screen items-center justify-center bg-[#faf6ee] px-5 text-[#101728]'>
+        <div className='w-full max-w-md text-center'>
+          <img
+            src={livre.cover}
+            alt={`Couverture de ${livre.title}`}
+            width={300}
+            height={480}
+            className='mx-auto aspect-[5/8] w-32 rounded-xl object-cover shadow-lg'
+          />
+          <h1 className='mt-6 font-serif text-3xl font-bold leading-tight'>
+            « {livre.title} » est à vous
+          </h1>
+          <p className='mt-3 text-[15px] leading-relaxed text-[#101728]/75'>
+            Merci pour votre achat. Le livre vous attend dans votre bibliothèque Lis et Lead :
+            lisez-le, ou laissez la liseuse vous le lire à voix haute.
+          </p>
+          <button
+            type='button'
+            onClick={() => window.location.assign(`/library?livre=${encodeURIComponent(livre.id)}`)}
+            className='mt-7 w-full rounded-full bg-[#101728] px-6 py-3.5 text-base font-bold text-[#f3ecdd]'
+          >
+            Ouvrir mon livre
+          </button>
         </div>
       </div>
     );

@@ -23,6 +23,13 @@ vi.mock('@/libs/payment/stripe/client', () => ({
   redirectToStripeCheckout: (url?: string) => redirection(url),
 }));
 
+let prixUnite: { montant: number; devise: string } | null = null;
+const achat = vi.fn(async (_id: string) => true);
+vi.mock('@/libs/ouiread/catalogueClient', () => ({
+  prixLivreUnite: async () => prixUnite,
+  acheterLivre: (id: string) => achat(id),
+}));
+
 import OffrePlus from '@/components/OffrePlus';
 import { offrirPlus, peutOffrirPlus, prenomVoix } from '@/utils/offrePlus';
 
@@ -39,6 +46,8 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', stockage);
   mesures.length = 0;
   essai = true;
+  prixUnite = null;
+  achat.mockClear();
   paiement.mockClear();
   redirection.mockClear();
   useAuthMock.mockReturnValue({ user: { id: 'u1' } });
@@ -107,11 +116,48 @@ describe('OffrePlus', () => {
     act(() => {
       offrirPlus({ raison: 'livre', livre: 'The Science of Getting Rich' });
     });
-    expect(screen.getByText('« The Science of Getting Rich » est réservé à Plus')).toBeTruthy();
+    expect(screen.getByText('Lire « The Science of Getting Rich »')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(mesures).toContain('offre_plus_refusee');
     expect(paiement).not.toHaveBeenCalled();
+  });
+
+  it('a book can be bought on its own, under Plus, once a price is set', async () => {
+    prixUnite = { montant: 299, devise: 'eur' };
+    render(<OffrePlus />);
+    act(() => {
+      offrirPlus({ raison: 'livre', livre: 'Le Fonceur', id: 'le-fonceur' });
+    });
+    const seul = await screen.findByRole('button', {
+      name: /^Acheter seulement ce livre : 2,99\s€$/,
+    });
+    // Plus stays the first offer.
+    expect(screen.getByRole('button', { name: 'Essayer Plus gratuitement 7 jours' })).toBeTruthy();
+    expect(mesures).toContain('livre_achat_vu');
+    await act(async () => {
+      fireEvent.click(seul);
+    });
+    expect(achat).toHaveBeenCalledWith('le-fonceur');
+    expect(mesures).toContain('livre_achat_choisi');
+    expect(paiement).not.toHaveBeenCalled();
+  });
+
+  it('no single-book offer while no price is set, nor for another reason', async () => {
+    render(<OffrePlus />);
+    act(() => {
+      offrirPlus({ raison: 'livre', livre: 'Le Fonceur', id: 'le-fonceur' });
+    });
+    await screen.findByRole('button', { name: 'Essayer Plus gratuitement 7 jours' });
+    expect(screen.queryByRole('button', { name: /Acheter seulement/ })).toBeNull();
+    cleanup();
+    prixUnite = { montant: 299, devise: 'eur' };
+    render(<OffrePlus />);
+    act(() => {
+      offrirPlus({ raison: 'voix', voix: 'Claire' });
+    });
+    await screen.findByRole('button', { name: 'Essayer Plus gratuitement 7 jours' });
+    expect(screen.queryByRole('button', { name: /Acheter seulement/ })).toBeNull();
   });
 
   it('never opens for a visitor without an account', () => {

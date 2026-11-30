@@ -84,6 +84,23 @@ export const paysDeLaRequete = async (req: Request, userId?: string | null) => {
   return data ? demande : reel;
 };
 
+/** The reader's Stripe customer, created at the first payment. */
+export const clientStripe = async (user: { id: string; email?: string | null }) => {
+  const supabase = createSupabaseAdminClient();
+  const { data } = await supabase
+    .from('customers')
+    .select('stripe_customer_id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (data?.stripe_customer_id) return data.stripe_customer_id as string;
+  const customer = await getStripe().customers.create({
+    email: user.email ?? undefined,
+    metadata: { userId: user.id },
+  });
+  await supabase.from('customers').insert({ user_id: user.id, stripe_customer_id: customer.id });
+  return customer.id;
+};
+
 // The free trial of Plus on the site (owner's « fais ton plan », 29 Nov 2026):
 // 7 days, card taken at the start, first payment at the end unless cancelled.
 export const ESSAI_JOURS = 7;
@@ -229,7 +246,12 @@ export const createOrUpdatePayment = async (
       payment_method: paymentIntent.payment_method as string | null,
       product_id: product?.id,
       storage_gb: productMetadata?.storageGB ? parseInt(productMetadata.storageGB) : 0,
-      metadata: product?.metadata,
+      // A single library book carries its id (api/stripe/livre stamps it): that
+      // is what opens the book to its buyer (libs/payment/stripe/livre.ts).
+      metadata: {
+        ...product?.metadata,
+        ...(session.metadata?.['livre'] ? { livre: session.metadata['livre'] } : {}),
+      },
     };
 
     const { error } = await supabase.from('payments').upsert(paymentData, {

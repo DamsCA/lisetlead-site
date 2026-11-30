@@ -1043,7 +1043,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           if (resultat.raison !== 'reseau') {
             mesurer('catalogue_verrou');
             // A free reader gets the Plus window here (29 Nov 2026).
-            if (resultat.raison === 'plus' && offrirPlus({ raison: 'livre', livre: livre.title })) {
+            if (
+              resultat.raison === 'plus' &&
+              offrirPlus({ raison: 'livre', livre: livre.title, id: livre.id })
+            ) {
               return;
             }
             // A full navigation: a router push made while the library is still

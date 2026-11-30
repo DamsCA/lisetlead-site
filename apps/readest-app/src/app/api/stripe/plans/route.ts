@@ -16,9 +16,12 @@ export async function GET(req: NextRequest) {
     const zone = zoneDuPays(pays);
     const devise = zone === 'afrique' ? deviseDuPays(pays) : null;
 
+    // Stripe gives 10 prices by default: the account's other prices (the single
+    // book, another business) must never push a Plus price out of the list.
     const prices = await stripe.prices.list({
       expand: ['data.product', 'data.currency_options'],
       active: true,
+      limit: 100,
     });
 
     const plans = prices.data

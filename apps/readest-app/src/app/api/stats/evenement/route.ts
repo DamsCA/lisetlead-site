@@ -108,6 +108,10 @@ const EVENEMENTS = new Set([
   // The bell with the news, and the opinions and ideas button (30 Nov 2026).
   'annonces_vues',
   'avis_ouvert',
+  // A book of the library bought on its own (api/stripe/livre, 30 Nov 2026).
+  'livre_achat_vu',
+  'livre_achat_choisi',
+  'livre_achat_reussi',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own
