@@ -1,6 +1,11 @@
 import posthog from 'posthog-js';
 import Stripe from 'stripe';
-import { loadStripe, Stripe as StripeClient } from '@stripe/stripe-js';
+// « pure »: Stripe.js loads only when a payment needs it (the embedded checkout
+// of the desktop app), not on every page. On the site the plain import added it
+// to every page, where the cross-origin isolation (COEP) blocked it: the most
+// frequent error of the night of 30 Nov 2026, one failing request per page.
+import type { Stripe as StripeClient } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import { getAPIBaseUrl, isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { getAccessToken } from '@/utils/access';
