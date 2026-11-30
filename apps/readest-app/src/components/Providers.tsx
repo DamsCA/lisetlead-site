@@ -112,6 +112,8 @@ const PAGES_DE_TEXTE = new Set([
   '/bibliotheque',
   '/defi',
   '/defi/reglement',
+  // The letter's unsubscribe page (libs/ouiread/lettre.ts): a plain page, no app windows.
+  '/nouvelles/desinscription',
 ]);
 
 const Providers = ({ children }: { children: React.ReactNode }) => {
