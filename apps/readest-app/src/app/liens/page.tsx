@@ -9,7 +9,7 @@ import type { Metadata } from 'next';
 //
 // Drawn on the server with no script of its own, so it shows at once even where
 // the site's JavaScript is slow (TikTok's browser). The taps are counted by the
-// script at the top of every page (utils/sondePage.ts, __lelEnvoyer): liens_web,
+// script at the top of every page (utils/sondePage.ts, data-lel): liens_web,
 // liens_app_store, liens_play; the page itself by MesureAudience (« vue », /liens).
 
 export const metadata: Metadata = {
@@ -23,14 +23,6 @@ export const metadata: Metadata = {
 // Live since 29 Nov 2026 (itunes lookup id 6839031055, checked 30 Nov in 8 countries).
 // No country in the address: the App Store opens the reader's own.
 const APP_STORE = 'https://apps.apple.com/app/lis-et-lead/id6839031055';
-
-// Counts a tap (sondePage.ts sets __lelEnvoyer, except on the owner's devices).
-const COMPTER_LES_TOUCHES = `document.addEventListener('click', function (e) {
-  try {
-    var b = e.target && e.target.closest ? e.target.closest('[data-lel]') : null;
-    if (b && window.__lelEnvoyer) window.__lelEnvoyer(b.getAttribute('data-lel'));
-  } catch (x) {}
-}, true);`;
 
 const Livre = () => (
   <svg viewBox='0 0 24 24' width='26' height='26' aria-hidden='true' fill='none'>
@@ -123,7 +115,6 @@ export default function LiensPage() {
 
         <p className='mt-auto pt-12 text-xs text-[#f3ecdd]/45'>lisetlead.com</p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: COMPTER_LES_TOUCHES }} />
     </main>
   );
 }

@@ -38,8 +38,14 @@ export const SONDE_PAGE = `(function () {
         if (window.fetch) fetch('/api/stats/evenement', { method: 'POST', body: corps, keepalive: true })['catch'](function () {});
       } catch (e) {}
     };
-    // For pages drawn on the server that count a tap before their JavaScript runs (app/liens).
-    window.__lelEnvoyer = envoyer;
+    // A tap on anything marked data-lel="<event>" (app/liens): counted from here, because a
+    // script written inside a page's own content does not run (seen on 30 Nov 2026).
+    document.addEventListener('click', function (ev) {
+      try {
+        var b = ev.target && ev.target.closest ? ev.target.closest('[data-lel]') : null;
+        if (b) envoyer(b.getAttribute('data-lel'));
+      } catch (e) {}
+    }, true);
     var sorte = 'navigate';
     try {
       var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
