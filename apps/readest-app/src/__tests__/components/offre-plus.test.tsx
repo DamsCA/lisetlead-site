@@ -107,8 +107,14 @@ describe('OffrePlus', () => {
       offrirPlus({ raison: 'traduction' });
     });
     expect(screen.getByText('Continuer en traduction IA ?')).toBeTruthy();
-    await screen.findByRole('button', { name: 'Passer à Plus' });
-    expect(screen.getByText(/^6,99\s€ par mois, résiliable à tout moment\.$/)).toBeTruthy();
+    // While the offer is still loading, the (disabled) button already reads
+    // « Passer à Plus », so waiting for that label returned before the load and
+    // the price was only there if the load beat the next line (flaky under the
+    // full suite's load). The price line appears only once the offer is loaded.
+    expect(await screen.findByText(/^6,99\s€ par mois, résiliable à tout moment\.$/)).toBeTruthy();
+    const oui = screen.getByRole('button', { name: 'Passer à Plus' }) as HTMLButtonElement;
+    expect(oui.disabled).toBe(false);
+    expect(screen.queryByText(/Gratuit pendant/)).toBeNull();
   });
 
   it('the reader goes on for free with one tap', async () => {

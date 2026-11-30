@@ -9,9 +9,12 @@ let parsedMarks: Array<{ name: string; text: string; language: string }> = [];
 vi.mock('@/utils/ssml', () => ({
   parseSSMLMarks: vi.fn(() => ({ marks: parsedMarks })),
 }));
-vi.mock('@/utils/misc', () => ({
-  getUserLocale: vi.fn((lang: string) => lang),
-}));
+// Partial mock: the client now reaches @/utils/access, whose import chain
+// (@/services/constants) needs the real stubTranslation from this module.
+vi.mock('@/utils/misc', async (importActual) => {
+  const actual = await importActual<typeof import('@/utils/misc')>();
+  return { ...actual, getUserLocale: vi.fn((lang: string) => lang) };
+});
 vi.mock('@/services/tts/TTSUtils', () => ({
   TTSUtils: {
     getPreferredVoice: vi.fn(() => null),

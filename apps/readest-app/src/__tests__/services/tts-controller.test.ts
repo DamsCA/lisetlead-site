@@ -394,6 +394,10 @@ describe('TTSController', () => {
   });
 
   describe('getVoices', () => {
+    // Groups of the engines the fork adds (real clients, not mocked here), in
+    // the order getVoices lists them: Kokoro first, then Gemini, then Fish.
+    const FORK_VOICE_GROUP_IDS = ['kokoro-tts', 'gemini-tts', 'fish-audio'];
+
     test('aggregates voices from all clients', async () => {
       const edgeVoices: TTSVoicesGroup[] = [
         { id: 'eg', name: 'Edge', voices: [{ id: 'e1', name: 'E1', lang: 'en-US' }] },
@@ -405,11 +409,11 @@ describe('TTSController', () => {
       vi.mocked(controller.ttsWebClient.getVoices).mockResolvedValue(webVoices);
 
       const result = await controller.getVoices('en');
-      // The fork registers the Fish (Claire) client too; its group is listed
-      // alongside the mocked engines. Assert on the mocked ones + its presence.
-      const nonFish = result.filter((g) => g.id !== 'fish-audio');
-      expect(nonFish).toEqual([...edgeVoices, ...webVoices]);
-      expect(result.some((g) => g.id === 'fish-audio')).toBe(true);
+      // The fork's own engines (Kokoro, Gemini, Fish) are not mocked: their
+      // groups lead the menu, in that order, ahead of the mocked engines.
+      expect(result.map((g) => g.id)).toEqual([...FORK_VOICE_GROUP_IDS, 'eg', 'wg']);
+      const mocked = result.filter((g) => !FORK_VOICE_GROUP_IDS.includes(g.id));
+      expect(mocked).toEqual([...edgeVoices, ...webVoices]);
     });
 
     test('includes native voices when available', async () => {
@@ -425,7 +429,8 @@ describe('TTSController', () => {
       vi.mocked(c.ttsWebClient.getVoices).mockResolvedValue([]);
 
       const result = await c.getVoices('en');
-      expect(result.filter((g) => g.id !== 'fish-audio')).toEqual(nativeVoices);
+      expect(result.map((g) => g.id)).toEqual([...FORK_VOICE_GROUP_IDS, 'ng']);
+      expect(result.filter((g) => !FORK_VOICE_GROUP_IDS.includes(g.id))).toEqual(nativeVoices);
     });
   });
 

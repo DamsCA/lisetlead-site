@@ -47,8 +47,11 @@ describe('AI translator (relay /v1/translate)', () => {
     vi.useRealTimers();
   });
 
-  it('is offered when the relay is configured', () => {
-    expect(aiProvider.disabled).toBe(false);
+  it('is offered when the relay is configured, with no account needed', () => {
+    // Never disabled any more (without the relay it goes through the app's
+    // server instead); through the relay it needs no account.
+    expect(aiProvider.disabled).toBeUndefined();
+    expect(aiProvider.authRequired).toBe(false);
   });
 
   it('sends each paragraph to the relay with its token and languages', async () => {

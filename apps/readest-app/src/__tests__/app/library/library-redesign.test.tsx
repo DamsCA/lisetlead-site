@@ -110,11 +110,14 @@ describe('LibraryTabBar', () => {
     expect(reading.disabled).toBe(true);
   });
 
-  it('grows by the phone safe area at the bottom', () => {
+  it('floats 12px above the phone safe area at the bottom', () => {
     themeState.safeAreaInsets.bottom = 20;
     render(<LibraryTabBar onOpenReading={null} onOpenSettings={vi.fn()} />);
     const nav = screen.getByRole('navigation', { name: 'Main Navigation' });
-    expect(nav.style.height).toBe(`${LIBRARY_TAB_BAR_HEIGHT + 20}px`);
-    expect(nav.style.paddingBottom).toBe('20px');
+    // A floating pill: the same height on every phone, lifted above the safe
+    // area instead of growing into it.
+    expect(nav.style.height).toBe(`${LIBRARY_TAB_BAR_HEIGHT - 16}px`);
+    expect(nav.style.bottom).toBe('32px');
+    expect(nav.style.paddingBottom).toBe('');
   });
 });
