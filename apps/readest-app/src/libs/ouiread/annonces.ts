@@ -18,6 +18,13 @@ export interface Annonce {
 
 export const ANNONCES: Annonce[] = [
   {
+    id: '2026-11-30-defi',
+    le: '2026-11-30',
+    titre: 'Le défi lecture de décembre',
+    texte:
+      'Chaque minute de lecture ou d’écoute vous rapporte un point, et 20 de plus les jours où vous lisez au moins 15 minutes. Les 3 premiers du mois gagnent un livre conseillé par Kevin Trudeau. Touchez « Classement » pour voir votre place.',
+  },
+  {
     id: '2026-11-30-google-play',
     le: '2026-11-30',
     titre: 'Bientôt sur Google Play',
