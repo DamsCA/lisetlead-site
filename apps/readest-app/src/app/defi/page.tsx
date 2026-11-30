@@ -96,7 +96,7 @@ export default function DefiPage() {
         <ul className='mt-5 grid gap-4 sm:grid-cols-3'>
           {points.map(([n, quand, detail]) => (
             <li key={quand} className='rounded-3xl bg-white p-5 ring-1 ring-[#101728]/5'>
-              <p className='font-serif text-3xl font-bold text-[#354e89]'>{n}</p>
+              <p className='font-serif text-3xl font-bold text-[#b8862b]'>{n}</p>
               <p className='mt-1 font-semibold'>{quand}</p>
               <p className='mt-1 text-[15px] leading-relaxed text-[#101728]/70'>{detail}</p>
             </li>
