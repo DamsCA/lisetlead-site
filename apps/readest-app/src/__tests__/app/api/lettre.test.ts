@@ -12,6 +12,8 @@ let utilisateurs: Array<{
   app_metadata: Record<string, unknown>;
 }> = [];
 let admin = true;
+// What getUserById sees when it differs from the list (a reader who changed his mind meanwhile).
+let maintenant: Record<string, Record<string, unknown>> = {};
 
 vi.mock('@/utils/access', () => ({
   validateUserAndToken: (...a: unknown[]) => validateUserAndTokenMock(...a),
@@ -21,7 +23,11 @@ vi.mock('@/utils/supabase', () => ({
     auth: {
       admin: {
         getUserById: async (id: string) => ({
-          data: { user: utilisateurs.find((u) => u.id === id) ?? null },
+          data: {
+            user: maintenant[id]
+              ? { ...utilisateurs.find((u) => u.id === id), app_metadata: maintenant[id] }
+              : (utilisateurs.find((u) => u.id === id) ?? null),
+          },
           error: null,
         }),
         updateUserById: (...a: unknown[]) => updateUserById(...a),
@@ -57,6 +63,7 @@ beforeEach(() => {
   process.env['SUPABASE_ADMIN_KEY'] = 'secret-de-test';
   process.env['RESEND_API_KEY'] = 're_test';
   admin = true;
+  maintenant = {};
   envois.length = 0;
   updateUserById.mockReset().mockResolvedValue({ error: null });
   validateUserAndTokenMock
@@ -254,6 +261,14 @@ describe('POST /api/nouvelles/envoyer', () => {
     }
     expect(envois).toHaveLength(25);
     expect(new Set(envois.map((e) => e.to[0])).size).toBe(25);
+  });
+
+  it('a reader who said no a moment ago gets nothing, and his no stays', async () => {
+    maintenant = { 'u-oui': { nouvelles_email: { oui: false } } };
+    const r = await envoyer(requete({ objet: 'Objet', corps: '<p>x</p>', essai: false }));
+    expect(await r.json()).toMatchObject({ envoyes: 0, restants: 0 });
+    expect(envois).toHaveLength(0);
+    expect(updateUserById).not.toHaveBeenCalled();
   });
 
   it('a letter Resend refused stays to send, and the reader is not marked', async () => {

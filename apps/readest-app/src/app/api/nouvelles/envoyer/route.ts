@@ -121,9 +121,23 @@ export async function POST(req: Request): Promise<Response> {
     });
 
   let envoyes = 0;
+  let ecartes = 0;
   const erreurs: string[] = [];
   for (const d of lot) {
     if (!d.email) continue;
+    if (!essai) {
+      // The account read again just before: a reader who said no a moment ago
+      // gets nothing, and the note never writes back an older consent.
+      const { data: frais } = await admin.auth.admin.getUserById(d.id);
+      const meta = frais?.user?.app_metadata as
+        | { nouvelles_email?: { oui?: boolean }; lettre_recue?: Recue }
+        | undefined;
+      if (!meta || meta.nouvelles_email?.oui !== true || meta.lettre_recue?.id === lettre) {
+        ecartes++;
+        continue;
+      }
+      d.app_metadata = meta;
+    }
     const avant = (d.app_metadata['lettre_recue'] ?? undefined) as Recue | undefined;
     if (!essai) {
       // Noted first: a second call running meanwhile skips this reader.
@@ -165,7 +179,7 @@ export async function POST(req: Request): Promise<Response> {
     lettre,
     destinataires: lot.length,
     envoyes,
-    restants: essai ? 0 : tous.length - envoyes,
+    restants: essai ? 0 : tous.length - envoyes - ecartes,
     erreurs,
   });
 }
