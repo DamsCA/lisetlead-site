@@ -3,6 +3,7 @@ import { createSupabaseAdminClient } from '@/utils/supabase';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import { livreAchete } from '@/libs/payment/stripe/livre';
 import { Jour, Manche, mancheDu, TYPE_LIVRES, TYPE_MINUTES } from '@/libs/ouiread/defi';
+import { toutesLesLignes } from '@/libs/ouiread/pages';
 
 // Shared by the challenge routes (api/defi/*). Rows live in public.usage_stats.
 
@@ -30,9 +31,8 @@ export const lignesDeLaManche = async (
   types = [TYPE_MINUTES, TYPE_LIVRES],
 ) => {
   const supabase = createSupabaseAdminClient();
-  const lignes: Ligne[] = [];
-  for (let page = 0; page < 50; page++) {
-    let q = supabase
+  return toutesLesLignes<Ligne>((de, a) => {
+    const q = supabase
       .from('usage_stats')
       .select('user_id, usage_type, usage_date, count, metadata')
       .in('usage_type', types)
@@ -41,14 +41,9 @@ export const lignesDeLaManche = async (
       .order('user_id')
       .order('usage_date')
       .order('usage_type')
-      .range(page * 1000, page * 1000 + 999);
-    if (userId) q = q.eq('user_id', userId);
-    const { data, error } = await q;
-    if (error) throw new Error(error.message);
-    lignes.push(...((data ?? []) as Ligne[]));
-    if (!data || data.length < 1000) break;
-  }
-  return lignes;
+      .range(de, a);
+    return userId ? q.eq('user_id', userId) : q;
+  });
 };
 
 /** Rows grouped per reader, then per day. */

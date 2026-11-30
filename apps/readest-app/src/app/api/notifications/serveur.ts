@@ -8,6 +8,7 @@ import {
   lireCompteFcm,
 } from '@/libs/ouiread/pushnatif';
 import { type Notification, SUJET_VAPID } from '@/libs/ouiread/notifications';
+import { toutesLesLignes } from '@/libs/ouiread/pages';
 
 // Shared by the notification routes (api/notifications/*). The devices live in
 // public.notif_abonnements, the day's sendings in public.notif_envois
@@ -106,20 +107,14 @@ export const envoyerAuxAppareils = async (admin: Admin, appareils: Appareil[], n
 };
 
 /** Every device, page by page. */
-export const tousLesAppareils = async (admin: Admin) => {
-  const tous: Appareil[] = [];
-  for (let page = 0; page < 20; page++) {
-    const { data, error } = await admin
+export const tousLesAppareils = (admin: Admin) =>
+  toutesLesLignes<Appareil>((de, a) =>
+    admin
       .from('notif_abonnements')
       .select('id, user_id, type, adresse, p256dh, auth')
       .order('id')
-      .range(page * 1000, page * 1000 + 999);
-    if (error) throw new Error(error.message);
-    tous.push(...((data ?? []) as Appareil[]));
-    if (!data || data.length < 1000) break;
-  }
-  return tous;
-};
+      .range(de, a),
+  );
 
 /** The kind of device a subscription comes from, for /stats. */
 export const appareilDe = (navigateur: string) =>

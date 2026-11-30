@@ -2,6 +2,7 @@ import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { aujourdhui } from '@/libs/ouiread/defi';
 import { lireNotification } from '@/libs/ouiread/notifications';
+import { toutesLesLignes } from '@/libs/ouiread/pages';
 import { type Appareil, envoyerAuxAppareils, json, tousLesAppareils } from '../serveur';
 
 // Sends one notification. Owner's accounts only (admins_stats), and sending to
@@ -52,18 +53,17 @@ export async function POST(req: Request): Promise<Response> {
 
   const jour = aujourdhui();
   let appareils: Appareil[];
+  let deja: { user_id: string }[];
   try {
     appareils = await tousLesAppareils(admin);
+    // Every reader already served today, page by page (Supabase answers 1,000 rows at most).
+    deja = await toutesLesLignes<{ user_id: string }>((de, a) =>
+      admin.from('notif_envois').select('user_id').eq('jour', jour).order('user_id').range(de, a),
+    );
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
   }
-  const { data: deja, error: erreurDeja } = await admin
-    .from('notif_envois')
-    .select('user_id')
-    .eq('jour', jour)
-    .limit(50000);
-  if (erreurDeja) return json({ error: erreurDeja.message }, 500);
-  const servis = new Set(((deja ?? []) as { user_id: string }[]).map((d) => d.user_id));
+  const servis = new Set(deja.map((d) => d.user_id));
 
   const parLecteur = new Map<string, Appareil[]>();
   for (const a of appareils) {

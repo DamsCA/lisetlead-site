@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from '@/utils/supabase';
 import { getStripe } from '@/libs/payment/stripe/server';
 import { COOKIE_PROPRIETAIRE, empreinteReseau } from '@/utils/empreinte';
 import { TYPE_MINUTES } from '@/libs/ouiread/defi';
+import { toutesLesLignes } from '@/libs/ouiread/pages';
 
 // The owner's dashboard (/stats), for the accounts listed in public.admins_stats
 // only. Audience and sign-ups come from the database (stats_visites,
@@ -48,6 +49,11 @@ const PARITE_CFA = 655.957;
 const enEuros = (montant: number, devise: string) =>
   ['xof', 'xaf'].includes(devise.toLowerCase()) ? montant / PARITE_CFA : montant / 100;
 
+// Up to this many Lis et Lead customers, Stripe is asked customer by customer.
+const CLIENTS_UN_PAR_UN = 25;
+// A ceiling on what one list may bring back (100 per Stripe request).
+const OBJETS_MAX = 5000;
+
 const argent = async (clients: ClientStripe[], jours: number) => {
   const parClient = new Map(clients.map((c) => [c.stripe_customer_id, c]));
   if (parClient.size === 0) {
@@ -55,9 +61,39 @@ const argent = async (clients: ClientStripe[], jours: number) => {
   }
   const stripe = getStripe();
   const maintenant = Math.floor(Date.now() / 1000);
+  const depuis90 = maintenant - 90 * 86400;
 
-  const subs = await stripe.subscriptions.list({ status: 'all', limit: 100 });
-  const abonnements = subs.data
+  // Every page (audit of 30 Nov 2026: only the shared account's latest 100 were
+  // read, so older Lis et Lead subscriptions and payments went missing). With
+  // few Lis et Lead customers, each one is asked for its own; with many, the
+  // whole account is read and Lis et Lead's are kept.
+  const clientIds = [...parClient.keys()];
+  const parClientSeul = clientIds.length <= CLIENTS_UN_PAR_UN;
+  const [subs, charges] = await Promise.all([
+    parClientSeul
+      ? Promise.all(
+          clientIds.map((customer) =>
+            stripe.subscriptions
+              .list({ customer, status: 'all', limit: 100 })
+              .autoPagingToArray({ limit: OBJETS_MAX }),
+          ),
+        ).then((l) => l.flat())
+      : stripe.subscriptions
+          .list({ status: 'all', limit: 100 })
+          .autoPagingToArray({ limit: OBJETS_MAX }),
+    parClientSeul
+      ? Promise.all(
+          clientIds.map((customer) =>
+            stripe.charges
+              .list({ customer, limit: 100, created: { gte: depuis90 } })
+              .autoPagingToArray({ limit: OBJETS_MAX }),
+          ),
+        ).then((l) => l.flat())
+      : stripe.charges
+          .list({ limit: 100, created: { gte: depuis90 } })
+          .autoPagingToArray({ limit: OBJETS_MAX }),
+  ]);
+  const abonnements = subs
     .filter((s) => parClient.has(idClient(s.customer) ?? ''))
     .map((s) => {
       const client = parClient.get(idClient(s.customer) ?? '')!;
@@ -87,11 +123,7 @@ const argent = async (clients: ClientStripe[], jours: number) => {
     0,
   );
 
-  const charges = await stripe.charges.list({
-    limit: 100,
-    created: { gte: maintenant - 90 * 86400 },
-  });
-  const paiements = charges.data
+  const paiements = charges
     .filter((c) => parClient.has(idClient(c.customer) ?? ''))
     .map((c) => {
       const client = parClient.get(idClient(c.customer) ?? '')!;
@@ -189,16 +221,32 @@ export async function GET(req: NextRequest) {
     'notif_ouverte',
   ];
   const depuis = new Date(Date.now() - jours * 86_400_000).toISOString();
-  const { data: lignes, error: erreurLecture } = await admin
-    .from('visites')
-    .select('evenement, visiteur')
-    .in('evenement', LECTURE)
-    .gte('at', depuis)
-    .limit(20000);
-  if (erreurLecture) console.error('stats lecture:', erreurLecture.message);
+  // Supabase answers 1,000 rows at most per request: every query below is read
+  // page by page (libs/ouiread/pages.ts). A failed one counts nothing and says so
+  // in the logs, the rest of the page still shows.
+  const lire = async <T>(
+    nom: string,
+    page: Parameters<typeof toutesLesLignes<T>>[0],
+  ): Promise<T[]> => {
+    try {
+      return await toutesLesLignes(page);
+    } catch (e) {
+      console.error(`stats ${nom}:`, (e as Error).message);
+      return [];
+    }
+  };
+  const lignes = await lire<{ evenement: string; visiteur: string | null }>('lecture', (de, a) =>
+    admin
+      .from('visites')
+      .select('id, evenement, visiteur')
+      .in('evenement', LECTURE)
+      .gte('at', depuis)
+      .order('id')
+      .range(de, a),
+  );
   const lecture: Record<string, number> = Object.fromEntries(LECTURE.map((e) => [e, 0]));
   const vus = new Set<string>();
-  for (const l of (lignes ?? []) as { evenement: string; visiteur: string | null }[]) {
+  for (const l of lignes) {
     const cle = `${l.evenement}|${l.visiteur ?? Math.random()}`;
     if (vus.has(cle)) continue;
     vus.add(cle);
@@ -208,16 +256,18 @@ export async function GET(req: NextRequest) {
   // coming back with his session still open never changes: counted instead from
   // the signed-in visits. One browser seen signed in on two different days
   // (Réunion time) is a reader who came back.
-  const { data: connexions, error: erreurRetours } = await admin
-    .from('visites')
-    .select('visiteur, at')
-    .eq('connecte', true)
-    .not('visiteur', 'is', null)
-    .gte('at', depuis)
-    .limit(50000);
-  if (erreurRetours) console.error('stats retours:', erreurRetours.message);
+  const connexions = await lire<{ visiteur: string; at: string }>('retours', (de, a) =>
+    admin
+      .from('visites')
+      .select('id, visiteur, at')
+      .eq('connecte', true)
+      .not('visiteur', 'is', null)
+      .gte('at', depuis)
+      .order('id')
+      .range(de, a),
+  );
   const joursParLecteur = new Map<string, Set<string>>();
-  for (const c of (connexions ?? []) as { visiteur: string; at: string }[]) {
+  for (const c of connexions) {
     const jour = new Date(new Date(c.at).getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
     const vusCeJour = joursParLecteur.get(c.visiteur) ?? new Set<string>();
     vusCeJour.add(jour);
@@ -232,20 +282,23 @@ export async function GET(req: NextRequest) {
   // account that read on two different days came back, whatever the browser or
   // phone. The owner's accounts (admins_stats) are left out.
   const debutJour = depuis.slice(0, 10);
-  const [{ data: minutes, error: erreurMinutes }, { data: admins }] = await Promise.all([
-    admin
-      .from('usage_stats')
-      .select('user_id, usage_date')
-      .eq('usage_type', TYPE_MINUTES)
-      .gte('usage_date', debutJour)
-      .gt('count', 0)
-      .limit(50000),
+  const [minutes, { data: admins }] = await Promise.all([
+    lire<{ user_id: string; usage_date: string }>('minutes', (de, a) =>
+      admin
+        .from('usage_stats')
+        .select('user_id, usage_date')
+        .eq('usage_type', TYPE_MINUTES)
+        .gte('usage_date', debutJour)
+        .gt('count', 0)
+        .order('user_id')
+        .order('usage_date')
+        .range(de, a),
+    ),
     admin.from('admins_stats').select('user_id'),
   ]);
-  if (erreurMinutes) console.error('stats minutes:', erreurMinutes.message);
   const proprietaire = new Set(((admins ?? []) as { user_id: string }[]).map((a) => a.user_id));
   const joursLus = new Map<string, Set<string>>();
-  for (const m of (minutes ?? []) as { user_id: string; usage_date: string }[]) {
+  for (const m of minutes) {
     if (proprietaire.has(m.user_id)) continue;
     const lus = joursLus.get(m.user_id) ?? new Set<string>();
     lus.add(m.usage_date);
@@ -258,24 +311,27 @@ export async function GET(req: NextRequest) {
   // The daily reminder (30 Nov 2026): devices that receive it now, and what
   // went out over the period (public.notif_abonnements, notif_envois). The
   // owner's accounts are left out.
-  const [{ data: appareils, error: erreurAppareils }, { data: envois, error: erreurEnvois }] =
-    await Promise.all([
-      admin.from('notif_abonnements').select('user_id, type').limit(50000),
-      admin.from('notif_envois').select('user_id').gte('jour', debutJour).limit(50000),
-    ]);
-  if (erreurAppareils) console.error('stats notif_abonnements:', erreurAppareils.message);
-  if (erreurEnvois) console.error('stats notif_envois:', erreurEnvois.message);
-  const autres = ((appareils ?? []) as { user_id: string; type: string }[]).filter(
-    (a) => !proprietaire.has(a.user_id),
-  );
+  const [appareils, envois] = await Promise.all([
+    lire<{ user_id: string; type: string }>('notif_abonnements', (de, a) =>
+      admin.from('notif_abonnements').select('id, user_id, type').order('id').range(de, a),
+    ),
+    lire<{ user_id: string }>('notif_envois', (de, a) =>
+      admin
+        .from('notif_envois')
+        .select('user_id, jour')
+        .gte('jour', debutJour)
+        .order('jour')
+        .order('user_id')
+        .range(de, a),
+    ),
+  ]);
+  const autres = appareils.filter((a) => !proprietaire.has(a.user_id));
   const notifications = {
     lecteurs: new Set(autres.map((a) => a.user_id)).size,
     web: autres.filter((a) => a.type === 'web').length,
     appli: autres.filter((a) => a.type === 'fcm' || a.type === 'apns').length,
-    envois: ((envois ?? []) as { user_id: string }[]).filter((e) => !proprietaire.has(e.user_id))
-      .length,
-    vous: ((appareils ?? []) as { user_id: string }[]).filter((a) => proprietaire.has(a.user_id))
-      .length,
+    envois: envois.filter((e) => !proprietaire.has(e.user_id)).length,
+    vous: appareils.filter((a) => proprietaire.has(a.user_id)).length,
   };
   const reponse = json({
     ...stats,
