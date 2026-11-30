@@ -4,20 +4,23 @@ import type { Metadata } from 'next';
 // 2026: « je veux que ce lien, lorsque la personne clique, il peut rester dans
 // TikTok et il va pas être redirigé sur le navigateur »). TikTok opens it in its
 // own browser, inside the app; nothing here sends the reader out to the phone's
-// browser. Three buttons, in his order: the web app, the App Store, and Google
-// Play, not out yet (the Android app is still in closed testing).
+// browser. Its shiny object is the gift book (owner's ask, same day: « une belle
+// page liens avec l'objet brillant, Ça marche, conseillé par Kevin Trudeau »):
+// Kevin calls « It Works » « the famous little red book » in his videos
+// (memory: reference-kevin-parle-de-it-works-28-11). Then three buttons, in his
+// order: the web app, the App Store, and Google Play, not out yet.
 //
 // Drawn on the server with no script of its own, so it shows at once even where
 // the site's JavaScript is slow (TikTok's browser). The taps are counted by the
-// script at the top of every page (utils/sondePage.ts, data-lel): liens_web,
-// liens_app_store, liens_play; the page itself by MesureAudience (« vue », /liens).
+// script at the top of every page (utils/sondePage.ts, data-lel): liens_livre,
+// liens_web, liens_app_store, liens_play; the page itself by MesureAudience.
 
 export const metadata: Metadata = {
   // A page for the bio link, not for search results (/ and /decouvrir are those).
   robots: { index: false, follow: true },
-  title: { absolute: 'Lis et Lead — le site et l’appli' },
+  title: { absolute: 'Lis et Lead — « Ça marche », offert en français' },
   description:
-    'Lis et Lead traduit vos livres en français et vous les lit à voix haute. Sur le web, sur iPhone, et bientôt sur Android.',
+    '« Ça marche », le petit livre rouge que Kevin Trudeau conseille, offert en français dans Lis et Lead. Sur le web, sur iPhone, et bientôt sur Android.',
 };
 
 // Live since 29 Nov 2026 (itunes lookup id 6839031055, checked 30 Nov in 8 countries).
@@ -48,31 +51,97 @@ const GooglePlay = () => (
   </svg>
 );
 
+// The shine on the book: a warm halo that breathes, a band of light that sweeps
+// the cover, and a few twinkling stars. Still for readers who ask for less motion.
+const STYLES = `
+.lel-liens-scene { position: relative; display: flex; justify-content: center; padding: 1.4rem 0 0.4rem; }
+.lel-liens-halo { position: absolute; left: 50%; top: 52%; width: 19rem; height: 19rem; transform: translate(-50%, -50%);
+  border-radius: 999px; pointer-events: none;
+  background: radial-gradient(circle, rgba(242, 193, 78, 0.55) 0%, rgba(200, 40, 50, 0.28) 38%, rgba(16, 23, 40, 0) 70%);
+  animation: lel-liens-souffle 3.6s ease-in-out infinite; }
+.lel-liens-livre { position: relative; display: block; width: 11.5rem; border-radius: 0.6rem; overflow: hidden;
+  transform: rotate(-3deg);
+  box-shadow: 0 26px 50px -18px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(232, 192, 106, 0.55), 0 0 42px rgba(242, 193, 78, 0.35);
+  animation: lel-liens-flotte 5s ease-in-out infinite; }
+.lel-liens-livre img { display: block; width: 100%; height: auto; }
+.lel-liens-livre::after { content: ''; position: absolute; inset: -40% -60%; pointer-events: none;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 42%, rgba(255, 244, 214, 0.55) 50%, rgba(255, 255, 255, 0) 58%);
+  transform: translateX(-60%); animation: lel-liens-reflet 3.8s ease-in-out infinite; }
+.lel-liens-offert { position: absolute; top: 0.9rem; right: -2.3rem; z-index: 2; width: 8.5rem; padding: 0.3rem 0;
+  transform: rotate(45deg); text-align: center; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.16em;
+  color: #101728; background: linear-gradient(90deg, #f3d48d, #e8c06a, #f3d48d);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
+.lel-liens-etoile { position: absolute; color: #f3d48d; pointer-events: none; text-shadow: 0 0 10px rgba(242, 193, 78, 0.9);
+  animation: lel-liens-scintille 2.4s ease-in-out infinite; }
+@keyframes lel-liens-souffle { 0%, 100% { opacity: 0.75; transform: translate(-50%, -50%) scale(0.94); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } }
+@keyframes lel-liens-flotte { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(-2deg) translateY(-6px); } }
+@keyframes lel-liens-reflet { 0%, 55% { transform: translateX(-60%); } 100% { transform: translateX(60%); } }
+@keyframes lel-liens-scintille { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .lel-liens-halo, .lel-liens-livre, .lel-liens-livre::after, .lel-liens-etoile { animation: none; }
+}
+`;
+
+const ETOILES = [
+  { top: '8%', left: '14%', taille: '1.1rem', delai: '0s' },
+  { top: '22%', left: '82%', taille: '0.8rem', delai: '0.7s' },
+  { top: '62%', left: '9%', taille: '0.7rem', delai: '1.3s' },
+  { top: '78%', left: '86%', taille: '1rem', delai: '0.35s' },
+  { top: '2%', left: '64%', taille: '0.65rem', delai: '1.8s' },
+];
+
 const bouton =
   'flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition active:scale-[0.98]';
 
 export default function LiensPage() {
   return (
     <main className='h-screen overflow-y-auto bg-[radial-gradient(120%_70%_at_50%_0%,#223b78_0%,#101728_60%,#0b1120_100%)] text-[#f3ecdd] antialiased'>
-      <div className='mx-auto flex min-h-full max-w-md flex-col items-center px-6 pb-10 pt-14 text-center'>
-        <img
-          src='/icon.png'
-          alt=''
-          width={88}
-          height={88}
-          className='rounded-[1.4rem] shadow-[0_18px_40px_-14px_rgba(0,0,0,0.7)] ring-1 ring-[#e8c06a]/40'
-        />
-        <h1
-          className='mt-5 text-[2rem] font-extrabold leading-tight tracking-tight text-[#f3d48d]'
-          style={{ fontFamily: "'Bricolage Grotesque Variable', 'DM Sans Variable', sans-serif" }}
-        >
+      <style>{STYLES}</style>
+      <div className='mx-auto flex min-h-full max-w-md flex-col items-center px-6 pb-10 pt-8 text-center'>
+        <p className='flex items-center gap-2 text-sm font-bold tracking-tight text-[#f3ecdd]/90'>
+          <img src='/icon.png' alt='' width={26} height={26} className='rounded-lg' />
           Lis et Lead
-        </h1>
-        <p className='mt-2 text-[15px] leading-relaxed text-[#f3ecdd]/85'>
-          La liseuse qui traduit vos livres en français et vous les lit à voix haute.
         </p>
 
-        <nav className='mt-9 flex w-full flex-col gap-3.5' aria-label='Lis et Lead'>
+        <div className='lel-liens-scene w-full'>
+          <span className='lel-liens-halo' aria-hidden='true' />
+          {ETOILES.map((e) => (
+            <span
+              key={`${e.top}-${e.left}`}
+              className='lel-liens-etoile'
+              aria-hidden='true'
+              style={{ top: e.top, left: e.left, fontSize: e.taille, animationDelay: e.delai }}
+            >
+              ✦
+            </span>
+          ))}
+          <a href='/' data-lel='liens_livre' className='lel-liens-livre'>
+            <span className='lel-liens-offert'>OFFERT</span>
+            <img
+              src='/images/ca-marche-couverture.webp'
+              alt='« Ça marche », de R. H. Jarrett'
+              width={184}
+              height={294}
+            />
+          </a>
+        </div>
+
+        <p className='mt-6 text-[13px] font-bold uppercase tracking-[0.16em] text-[#e8c06a]'>
+          Conseillé par Kevin Trudeau
+        </p>
+        <h1
+          className='mt-1.5 text-[2.4rem] font-extrabold leading-none tracking-tight text-[#f3d48d]'
+          style={{ fontFamily: "'Bricolage Grotesque Variable', 'DM Sans Variable', sans-serif" }}
+        >
+          Ça marche
+        </h1>
+        <p className='mt-3 text-[15px] leading-relaxed text-[#f3ecdd]/85'>
+          Le célèbre petit livre rouge de 1926, offert en français dans Lis et Lead. À lire, ou à
+          écouter à voix haute.
+        </p>
+
+        <nav className='mt-7 flex w-full flex-col gap-3.5' aria-label='Lis et Lead'>
           <a
             href='/'
             data-lel='liens_web'
@@ -80,9 +149,9 @@ export default function LiensPage() {
           >
             <Livre />
             <span>
-              <span className='block text-[17px] font-bold'>Application web</span>
+              <span className='block text-[17px] font-bold'>Recevoir mon livre offert</span>
               <span className='block text-[13px] font-medium opacity-75'>
-                Lire tout de suite, sans rien installer
+                Dans l’application web, sans rien installer
               </span>
             </span>
           </a>
@@ -113,7 +182,10 @@ export default function LiensPage() {
           </button>
         </nav>
 
-        <p className='mt-auto pt-12 text-xs text-[#f3ecdd]/45'>lisetlead.com</p>
+        <p className='mt-4 text-[13px] text-[#f3ecdd]/60'>
+          Inscription gratuite, sans carte bancaire
+        </p>
+        <p className='mt-auto pt-10 text-xs text-[#f3ecdd]/45'>lisetlead.com</p>
       </div>
     </main>
   );

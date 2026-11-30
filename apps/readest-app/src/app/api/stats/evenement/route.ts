@@ -101,6 +101,7 @@ const EVENEMENTS = new Set([
   'erreur_js',
   'retour_en_ligne',
   // The TikTok bio link page (app/liens, 30 Nov 2026): its three buttons.
+  'liens_livre',
   'liens_web',
   'liens_app_store',
   'liens_play',
