@@ -39,14 +39,21 @@ type Captures = {
   appleSubUpserts: Array<Record<string, unknown>>;
   planUpdates: Array<Record<string, unknown>>;
   paymentUpdates: Array<Record<string, unknown>>;
+  storeUpdates: Array<Record<string, unknown>>;
 };
 
 function createSupabaseMock(state: {
   appleSubRow?: unknown;
   paymentRow?: unknown;
   completedPayments?: Array<{ storage_gb: number }>;
+  storeRow?: { id: number; user_id: string; checked_at: string | null } | null;
 }) {
-  const captures: Captures = { appleSubUpserts: [], planUpdates: [], paymentUpdates: [] };
+  const captures: Captures = {
+    appleSubUpserts: [],
+    planUpdates: [],
+    paymentUpdates: [],
+    storeUpdates: [],
+  };
   const client = {
     from(table: string) {
       switch (table) {
@@ -80,6 +87,23 @@ function createSupabaseMock(state: {
             update: (obj: Record<string, unknown>) => ({
               eq: () => {
                 captures.paymentUpdates.push(obj);
+                return Promise.resolve({ data: null, error: null });
+              },
+            }),
+          };
+        // Lis et Lead's own purchases (/api/store/verify), looked up first.
+        case 'store_subscriptions':
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: () => Promise.resolve({ data: state.storeRow ?? null, error: null }),
+                }),
+              }),
+            }),
+            update: (obj: Record<string, unknown>) => ({
+              eq: () => {
+                captures.storeUpdates.push(obj);
                 return Promise.resolve({ data: null, error: null });
               },
             }),
@@ -273,5 +297,102 @@ describe('handleAppleNotification — one-time purchases', () => {
     expect(res).toMatchObject({ handled: true });
     expect(sb.captures.paymentUpdates.at(-1)).toMatchObject({ status: 'refunded' });
     expect(sb.captures.planUpdates.at(-1)).toMatchObject({ storage_purchased_bytes: 0 });
+  });
+});
+
+describe('handleAppleNotification — Lis et Lead (store_subscriptions)', () => {
+  const ligne = { id: 3, user_id: 'lecteur-1', checked_at: '2026-11-01T00:00:00.000Z' };
+  const notification = (
+    notificationType: NotificationType,
+    subtype?: NotificationSubtype,
+    signedDate = Date.now(),
+  ) =>
+    appleMocks.decodeNotificationPayload.mockResolvedValue({
+      notificationType,
+      subtype,
+      signedDate,
+      data: {
+        bundleId: 'com.lisetlead.app',
+        environment: 'Production',
+        signedTransactionInfo: 'SIGNED_TX',
+        signedRenewalInfo: 'SIGNED_RENEWAL',
+      },
+    });
+
+  it('a renewal moves the end date, upstream tables untouched', async () => {
+    const fin = Date.now() + 30 * 86_400_000;
+    notification(NotificationType.DidRenew);
+    appleMocks.decodeTransaction.mockResolvedValue(
+      buildTransaction({ bundleId: 'com.lisetlead.app', expiresDate: fin }),
+    );
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleAppleNotification('payload');
+
+    expect(res).toMatchObject({ handled: true, status: 'active' });
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({
+      status: 'active',
+      expires_at: new Date(fin).toISOString(),
+    });
+    expect(sb.captures.appleSubUpserts).toHaveLength(0);
+    expect(sb.captures.planUpdates).toHaveLength(0);
+  });
+
+  it('a refund ends Plus at once', async () => {
+    notification(NotificationType.Refund);
+    appleMocks.decodeTransaction.mockResolvedValue(
+      buildTransaction({ bundleId: 'com.lisetlead.app', revocationDate: Date.now() }),
+    );
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleAppleNotification('payload');
+
+    expect(res).toMatchObject({ handled: true, status: 'revoked' });
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({ status: 'revoked' });
+  });
+
+  it('the grace period keeps Plus until it ends', async () => {
+    const finGrace = Date.now() + 6 * 86_400_000;
+    notification(NotificationType.DidFailToRenew, NotificationSubtype.GracePeriod);
+    appleMocks.decodeRenewalInfo.mockResolvedValue({
+      autoRenewStatus: AutoRenewStatus.On,
+      gracePeriodExpiresDate: finGrace,
+    });
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    await handleAppleNotification('payload');
+
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({
+      status: 'active',
+      expires_at: new Date(finGrace).toISOString(),
+    });
+  });
+
+  it('an expiry ends Plus, even with an upstream bundle set', async () => {
+    notification(NotificationType.Expired);
+    appleMocks.decodeTransaction.mockResolvedValue(
+      buildTransaction({ bundleId: 'com.lisetlead.app', expiresDate: Date.now() - 1000 }),
+    );
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleAppleNotification('payload');
+
+    expect(res).toMatchObject({ handled: true, status: 'expired' });
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({ status: 'expired' });
+  });
+
+  it('a notification signed before the last check changes nothing (Apple retry)', async () => {
+    notification(NotificationType.DidRenew, undefined, Date.parse('2026-10-01T00:00:00Z'));
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleAppleNotification('payload');
+
+    expect(res).toMatchObject({ handled: false, reason: 'stale_notification' });
+    expect(sb.captures.storeUpdates).toHaveLength(0);
   });
 });

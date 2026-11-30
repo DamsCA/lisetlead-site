@@ -2,6 +2,13 @@ import { createSupabaseAdminClient } from '@/utils/supabase';
 import { IAPStatus } from '../types';
 import { mapProductIdToProductName } from '../utils';
 import { markPaymentRefunded } from '../payments';
+import {
+  BUNDLE_ID,
+  ligneBoutique,
+  majLigneBoutique,
+  statutDeLErreur,
+  verifyGoogle,
+} from '../boutique';
 import { VerifyPurchaseParams, getGoogleIAPVerifier } from './verifier';
 import { VerifiedPurchase, createOrUpdateSubscription, processPurchaseData } from './server';
 
@@ -105,11 +112,61 @@ const buildFallbackPurchase = (
   autoRenewing: false,
 });
 
+/**
+ * Lis et Lead Plus bought in the app is recorded by /api/store/verify in
+ * store_subscriptions, keyed by the purchase token (audit of 30 Nov 2026: a
+ * refund left Plus on until the end of the period, a renewal was only seen
+ * when the app opened). Terminal events end Plus; any other event (renewal,
+ * recovery, cancellation that runs to the end of the period, grace period…)
+ * asks Google for the subscription's own state and end date. Null when the
+ * token is not a Lis et Lead purchase.
+ */
+async function handleLisEtLeadSubscription(
+  notificationType: number,
+  purchaseToken: string,
+  quand: Date,
+): Promise<GoogleNotificationResult | null> {
+  const ligne = await ligneBoutique('android', purchaseToken);
+  if (!ligne) return null;
+  const terminal = overrideStatus('active', notificationType);
+  if (terminal === 'revoked' || terminal === 'expired') {
+    const applique = await majLigneBoutique(ligne, { status: terminal, quand });
+    return applique
+      ? { handled: true, status: terminal, notificationType }
+      : { handled: false, reason: 'stale_notification', status: terminal, notificationType };
+  }
+  let verifie;
+  try {
+    verifie = await verifyGoogle(purchaseToken);
+  } catch (e) {
+    const code = String((e as Error)?.message || e);
+    // Google out of reach: answer 500 so Pub/Sub delivers the notification again.
+    if (statutDeLErreur(code) === 503) throw e;
+    return { handled: false, reason: code, notificationType };
+  }
+  const status = verifie.active ? 'active' : 'expired';
+  // Google's answer is its state now: newer than any earlier check.
+  await majLigneBoutique(ligne, { status, expiresAt: verifie.expiresAt, quand: new Date() });
+  return { handled: true, status, notificationType };
+}
+
+const quandDe = (eventTimeMillis: string | undefined) => {
+  const ms = Number(eventTimeMillis);
+  return new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now());
+};
+
 async function handleSubscriptionNotification(
   notification: SubscriptionNotification,
   packageName: string | undefined,
+  eventTimeMillis?: string,
 ): Promise<GoogleNotificationResult> {
   const { notificationType, purchaseToken, subscriptionId } = notification;
+  const lisEtLead = await handleLisEtLeadSubscription(
+    notificationType,
+    purchaseToken,
+    quandDe(eventTimeMillis),
+  );
+  if (lisEtLead) return lisEtLead;
   const supabase = createSupabaseAdminClient();
 
   const { data: row } = await supabase
@@ -153,11 +210,23 @@ async function handleSubscriptionNotification(
 
 async function handleVoidedPurchase(
   notification: VoidedPurchaseNotification,
+  eventTimeMillis?: string,
 ): Promise<GoogleNotificationResult> {
   const { purchaseToken, productType } = notification;
   const supabase = createSupabaseAdminClient();
 
   if (productType === VOIDED_PRODUCT_TYPE_SUBSCRIPTION) {
+    // A refunded Lis et Lead subscription: Plus ends now.
+    const ligne = await ligneBoutique('android', purchaseToken);
+    if (ligne) {
+      const applique = await majLigneBoutique(ligne, {
+        status: 'revoked',
+        quand: quandDe(eventTimeMillis),
+      });
+      return applique
+        ? { handled: true, status: 'revoked' }
+        : { handled: false, reason: 'stale_notification', status: 'revoked' };
+    }
     const { data: row } = await supabase
       .from('google_iap_subscriptions')
       .select('user_id, product_id, order_id, package_name')
@@ -206,19 +275,30 @@ export async function handleGoogleNotification(
     return { handled: false, reason: 'test_notification' };
   }
 
+  // The Lis et Lead app (com.lisetlead.app) is always expected, whatever the
+  // upstream package set in GOOGLE_IAP_PACKAGE_NAME.
   const expectedPackage = process.env['GOOGLE_IAP_PACKAGE_NAME'];
-  if (expectedPackage && notification.packageName && notification.packageName !== expectedPackage) {
+  if (
+    expectedPackage &&
+    notification.packageName &&
+    notification.packageName !== expectedPackage &&
+    notification.packageName !== BUNDLE_ID
+  ) {
     throw new Error(`Unexpected package name: ${notification.packageName}`);
   }
 
   if (notification.voidedPurchaseNotification) {
-    return handleVoidedPurchase(notification.voidedPurchaseNotification);
+    return handleVoidedPurchase(
+      notification.voidedPurchaseNotification,
+      notification.eventTimeMillis,
+    );
   }
 
   if (notification.subscriptionNotification) {
     return handleSubscriptionNotification(
       notification.subscriptionNotification,
       notification.packageName,
+      notification.eventTimeMillis,
     );
   }
 

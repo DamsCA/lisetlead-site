@@ -15,6 +15,7 @@ import { createSupabaseAdminClient } from '@/utils/supabase';
 import { IAPStatus } from '../types';
 import { mapProductIdToProductName } from '../utils';
 import { markPaymentRefunded } from '../payments';
+import { BUNDLE_ID, ligneBoutique, majLigneBoutique, type StatutBoutique } from '../boutique';
 import { VerifiedPurchase, createOrUpdateSubscription } from './server';
 
 export interface AppleNotificationResult {
@@ -74,8 +75,14 @@ export async function handleAppleNotification(
     return { handled: false, reason: 'summary_notification' };
   }
 
+  // The Lis et Lead app (com.lisetlead.app) is always expected, whatever the
+  // upstream bundle set in APPLE_IAP_BUNDLE_ID.
   const expectedBundleId = process.env['APPLE_IAP_BUNDLE_ID'];
-  if (expectedBundleId && payload.data.bundleId !== expectedBundleId) {
+  if (
+    expectedBundleId &&
+    payload.data.bundleId !== expectedBundleId &&
+    payload.data.bundleId !== BUNDLE_ID
+  ) {
     throw new Error(`Unexpected bundle id: ${payload.data.bundleId}`);
   }
 
@@ -119,6 +126,34 @@ export async function handleAppleNotification(
       transaction.originalTransactionId,
     );
     return { handled: true, status: 'revoked', notificationType };
+  }
+
+  // Lis et Lead Plus bought in the app is recorded by /api/store/verify in
+  // store_subscriptions (audit of 30 Nov 2026: a refund left Plus on until the
+  // end of the period, a renewal was only seen when the app opened).
+  const ligne = await ligneBoutique('ios', transaction.originalTransactionId);
+  if (ligne) {
+    const status = deriveSubscriptionStatus(notificationType, payload.subtype, transaction);
+    // In the grace period Apple keeps the subscriber's access: Plus stays on
+    // until the grace period ends.
+    const fin =
+      status === 'in_grace_period'
+        ? (renewalInfo?.gracePeriodExpiresDate ?? transaction.expiresDate)
+        : transaction.expiresDate;
+    const statut: StatutBoutique =
+      status === 'active' || status === 'in_grace_period'
+        ? 'active'
+        : status === 'revoked'
+          ? 'revoked'
+          : 'expired';
+    const applique = await majLigneBoutique(ligne, {
+      status: statut,
+      expiresAt: fin ? new Date(fin) : null,
+      quand: new Date(payload.signedDate || Date.now()),
+    });
+    return applique
+      ? { handled: true, status, notificationType }
+      : { handled: false, reason: 'stale_notification', status, notificationType };
   }
 
   const { data: subRow } = await supabase

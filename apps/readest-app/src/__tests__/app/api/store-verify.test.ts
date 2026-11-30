@@ -96,7 +96,64 @@ describe('a TestFlight purchase', () => {
 
   it('still fails loudly when Apple refuses everywhere', async () => {
     vi.stubGlobal('fetch', apple(moi, 401));
-    expect(await (await demande()).json()).toMatchObject({ error: 'APPLE_401' });
+    const res = await demande();
+    // Apple refusing our own key is not a refused payment.
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: 'APPLE_401' });
+  });
+});
+
+describe('Apple or Google out of reach (audit of 30 Nov 2026)', () => {
+  it('answers 503, not 402, when Apple is down', async () => {
+    vi.stubGlobal('fetch', apple(moi, 503));
+    const res = await demande();
+    expect(res.status).toBe(503);
+    expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 when the network fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      }),
+    );
+    const res = await demande();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: 'APPLE_UNREACHABLE' });
+  });
+
+  it('answers 503 when Google cannot be reached', async () => {
+    const rsa = await crypto.subtle.generateKey(
+      {
+        name: 'RSASSA-PKCS1-v1_5',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['sign'],
+    );
+    const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rsa.privateKey));
+    let bin = '';
+    for (const b of der) bin += String.fromCharCode(b);
+    process.env['GOOGLE_PLAY_SERVICE_ACCOUNT'] = JSON.stringify({
+      client_email: 'x@y',
+      private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(bin)}\n-----END PRIVATE KEY-----`,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 500 })),
+    );
+    const res = await POST(
+      new Request('https://lisetlead.com/api/store/verify', {
+        method: 'POST',
+        headers: { authorization: 'Bearer x' },
+        body: JSON.stringify({ platform: 'android', purchaseToken: 'jeton' }),
+      }),
+    );
+    expect(res.status).toBe(503);
+    delete process.env['GOOGLE_PLAY_SERVICE_ACCOUNT'];
   });
 });
 

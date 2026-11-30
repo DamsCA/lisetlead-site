@@ -8,6 +8,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const googleMocks = vi.hoisted(() => ({
   verifyPurchase: vi.fn(),
+  verifyGoogle: vi.fn(),
+}));
+
+// Lis et Lead's own check of a purchase token (GOOGLE_PLAY_SERVICE_ACCOUNT).
+vi.mock('@/libs/payment/iap/boutique', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/payment/iap/boutique')>()),
+  verifyGoogle: googleMocks.verifyGoogle,
 }));
 
 vi.mock('@/libs/payment/iap/google/verifier', () => ({
@@ -26,14 +33,21 @@ type Captures = {
   googleSubUpserts: Array<Record<string, unknown>>;
   planUpdates: Array<Record<string, unknown>>;
   paymentUpdates: Array<Record<string, unknown>>;
+  storeUpdates: Array<Record<string, unknown>>;
 };
 
 function createSupabaseMock(state: {
   googleSubRow?: unknown;
   paymentRow?: unknown;
   completedPayments?: Array<{ storage_gb: number }>;
+  storeRow?: { id: number; user_id: string; checked_at: string | null } | null;
 }) {
-  const captures: Captures = { googleSubUpserts: [], planUpdates: [], paymentUpdates: [] };
+  const captures: Captures = {
+    googleSubUpserts: [],
+    planUpdates: [],
+    paymentUpdates: [],
+    storeUpdates: [],
+  };
   const client = {
     from(table: string) {
       switch (table) {
@@ -67,6 +81,23 @@ function createSupabaseMock(state: {
             update: (obj: Record<string, unknown>) => ({
               eq: () => {
                 captures.paymentUpdates.push(obj);
+                return Promise.resolve({ data: null, error: null });
+              },
+            }),
+          };
+        // Lis et Lead's own purchases (/api/store/verify), looked up first.
+        case 'store_subscriptions':
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: () => Promise.resolve({ data: state.storeRow ?? null, error: null }),
+                }),
+              }),
+            }),
+            update: (obj: Record<string, unknown>) => ({
+              eq: () => {
+                captures.storeUpdates.push(obj);
                 return Promise.resolve({ data: null, error: null });
               },
             }),
@@ -240,5 +271,91 @@ describe('handleGoogleNotification — other', () => {
     const res = await handleGoogleNotification(encode({ testNotification: { version: '1.0' } }));
 
     expect(res).toMatchObject({ handled: false, reason: 'test_notification' });
+  });
+});
+
+describe('handleGoogleNotification — Lis et Lead (store_subscriptions)', () => {
+  const ligne = { id: 7, user_id: 'lecteur-1', checked_at: '2023-11-14T00:00:00.000Z' };
+  const message = (notificationType: number, eventTimeMillis = '1700000000000') =>
+    encode({
+      version: '1.0',
+      packageName: 'com.lisetlead.app',
+      eventTimeMillis,
+      subscriptionNotification: {
+        version: '1.0',
+        notificationType,
+        purchaseToken: TOKEN,
+        subscriptionId: 'lisetlead_plus',
+      },
+    });
+
+  beforeEach(() => {
+    googleMocks.verifyGoogle.mockReset();
+    googleMocks.verifyPurchase.mockReset();
+    process.env['GOOGLE_IAP_PACKAGE_NAME'] = PACKAGE;
+  });
+
+  it('a renewal moves the end date to the one Google gives', async () => {
+    const fin = new Date(Date.now() + 30 * 86_400_000);
+    googleMocks.verifyGoogle.mockResolvedValue({ active: true, expiresAt: fin });
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleGoogleNotification(message(2)); // SUBSCRIPTION_RENEWED
+
+    expect(res).toMatchObject({ handled: true, status: 'active' });
+    expect(googleMocks.verifyGoogle).toHaveBeenCalledWith(TOKEN);
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({
+      status: 'active',
+      expires_at: fin.toISOString(),
+    });
+    // The upstream tables are left alone.
+    expect(sb.captures.googleSubUpserts).toHaveLength(0);
+    expect(googleMocks.verifyPurchase).not.toHaveBeenCalled();
+  });
+
+  it('a revocation ends Plus at once, without asking Google', async () => {
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleGoogleNotification(message(12)); // SUBSCRIPTION_REVOKED
+
+    expect(res).toMatchObject({ handled: true, status: 'revoked' });
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({ status: 'revoked' });
+    expect(googleMocks.verifyGoogle).not.toHaveBeenCalled();
+  });
+
+  it('a refund (voided purchase) ends Plus', async () => {
+    const sb = createSupabaseMock({ storeRow: ligne });
+    h.supabase = sb;
+
+    const res = await handleGoogleNotification(
+      encode({
+        version: '1.0',
+        packageName: 'com.lisetlead.app',
+        eventTimeMillis: '1700000000000',
+        voidedPurchaseNotification: { purchaseToken: TOKEN, orderId: 'GPA.1', productType: 1 },
+      }),
+    );
+
+    expect(res).toMatchObject({ handled: true, status: 'revoked' });
+    expect(sb.captures.storeUpdates.at(-1)).toMatchObject({ status: 'revoked' });
+  });
+
+  it('a notification older than the last check changes nothing', async () => {
+    const sb = createSupabaseMock({ storeRow: { ...ligne, checked_at: '2030-01-01T00:00:00Z' } });
+    h.supabase = sb;
+
+    const res = await handleGoogleNotification(message(13)); // SUBSCRIPTION_EXPIRED
+
+    expect(res).toMatchObject({ handled: false, reason: 'stale_notification' });
+    expect(sb.captures.storeUpdates).toHaveLength(0);
+  });
+
+  it('Google out of reach: the notification fails so Pub/Sub sends it again', async () => {
+    googleMocks.verifyGoogle.mockRejectedValue(new Error('GOOGLE_UNREACHABLE'));
+    h.supabase = createSupabaseMock({ storeRow: ligne });
+
+    await expect(handleGoogleNotification(message(2))).rejects.toThrow('GOOGLE_UNREACHABLE');
   });
 });
