@@ -5,12 +5,29 @@ import { NextRequest } from 'next/server';
 // about 2 hours a month (1 hour at the Africa price); a few accounts (public.plans.voice_unlimited, the
 // owner's own) listen without the cap. Free readers get a short monthly taste
 // that counts every sentence, even one already in the shared memory, except
-// for the welcome book, which every reader hears in the premium voice (itself
-// bounded per reader). Every allowance is reserved before Fish is called, and
-// only our voices and format are ever forwarded.
+// for our own books read by Claire or Mathieu (owner's decision, 1 Dec 2026):
+// every reader hears those from the shared memory without counting, a new
+// sentence being bounded per reader. Every allowance is reserved before Fish
+// is called, and only our voices and format are ever forwarded.
 
-const WELCOME = 'Note de l’éditeur. L’ami le lui a rendu avec ces seuls mots : « Ça marche. »';
+const CA_MARCHE = 'Note de l’éditeur. L’ami le lui a rendu avec ces seuls mots : « Ça marche. »';
+const GUIDE = 'Ce guide t’en donne six, en français. Un par jour : lis-le, fais l’exercice.';
+const LIBRARY = 'Le fonceur ne recule jamais. Il avance, encore et encore.';
 const CLAIRE = 'da05ae30d8c0428eb47498df524e448c';
+const MATHIEU = 'b6efa2e7896645c28589046c576ddb2e';
+const CLEMENCE = 'a288bdc744da4ad194921adad6863175';
+
+// The private bucket: the shared audio, and our books' texts next to the books.
+const R2: Record<string, string> = {
+  'cadeaux/ca-marche.epub': 'epub',
+  'cadeaux/ca-marche.json': JSON.stringify({ hash: 'hash-ca-marche' }),
+  'cadeaux/ca-marche.txt': CA_MARCHE,
+  'cadeaux/guide-formule.json': JSON.stringify({ hash: 'hash-guide' }),
+  'cadeaux/guide-formule.txt': GUIDE,
+  'cadeaux/sans-texte.json': JSON.stringify({ hash: 'hash-sans-texte' }),
+  'catalogue/le-fonceur.epub': 'epub',
+  'catalogue/le-fonceur.txt': LIBRARY,
+};
 
 const hooks = vi.hoisted(() => ({
   plan: 'plus' as string,
@@ -38,12 +55,23 @@ vi.mock('@opennextjs/cloudflare', () => ({
       env: {
         VOICE_CACHE: {
           get: async (key: string) => {
-            if (key === 'cadeaux/ca-marche.txt') {
-              return { arrayBuffer: async () => new TextEncoder().encode(WELCOME).buffer };
+            if (key in R2) {
+              return { arrayBuffer: async () => new TextEncoder().encode(R2[key]).buffer };
             }
             return hooks.cached ? { arrayBuffer: async () => new Uint8Array([9]).buffer } : null;
           },
           put: async () => undefined,
+          // One object per page, to go through the pages as R2 hands them.
+          list: async ({ prefix, cursor }: { prefix: string; cursor?: string }) => {
+            const keys = Object.keys(R2).filter((k) => k.startsWith(prefix));
+            const at = cursor ? Number(cursor) : 0;
+            const truncated = at + 1 < keys.length;
+            return {
+              objects: keys.slice(at, at + 1).map((key) => ({ key })),
+              truncated,
+              cursor: truncated ? String(at + 1) : undefined,
+            };
+          },
         },
       },
     };
@@ -223,27 +251,92 @@ describe('premium voice allowance', () => {
     expect((await ask()).status).toBe(402);
   });
 
-  it('gives every reader the welcome book in the premium voice, outside the taste', async () => {
+  it('gives every reader our books in Claire, outside the taste', async () => {
     hooks.plan = 'free';
     hooks.used['premium_voice_chars'] = 50_000;
     // Spacing and quotes may differ from the book's file: letters decide.
     expect((await ask('L’ami le lui a rendu avec ces seuls mots : "Ça marche."')).status).toBe(200);
     hooks.cached = true;
     expect((await ask('Note de l’éditeur.')).status).toBe(200);
-    expect(hooks.reserved.map((r) => r.type)).toEqual(['welcome_voice_chars']);
+    // Only the new sentence was counted, and on our books' own bound.
+    expect(hooks.reserved.map((r) => r.type)).toEqual(['our_books_voice_chars']);
   });
 
-  it('bounds the welcome book per reader too', async () => {
+  it('gives our books in Mathieu too, every book whose text is in R2', async () => {
     hooks.plan = 'free';
-    hooks.used['welcome_voice_chars'] = 150_000;
+    hooks.used['premium_voice_chars'] = 50_000;
+    const res = await ask('Un par jour : lis-le, fais l’exercice.', { reference_id: MATHIEU });
+    expect(res.status).toBe(200);
+    // A book of the library, recognized by its text alone: no code names it.
+    expect((await ask('Il avance, encore et encore.')).status).toBe(200);
+    expect(hooks.fishCalls.map((c) => c.body['reference_id'])).toEqual([MATHIEU, CLAIRE]);
+  });
+
+  it('counts our books in any other voice like any other book', async () => {
+    hooks.plan = 'free';
+    hooks.used['premium_voice_chars'] = 2_490;
+    expect((await ask('Note de l’éditeur.', { reference_id: CLEMENCE })).status).toBe(402);
+    hooks.cached = true;
+    hooks.used['premium_voice_chars'] = 0;
+    expect((await ask('Note de l’éditeur.', { reference_id: CLEMENCE })).status).toBe(200);
+    expect(hooks.reserved).toEqual([{ type: 'premium_voice_chars', amount: 18 }]);
+  });
+
+  it('serves our books from the memory without counting anything', async () => {
+    hooks.plan = 'free';
+    hooks.cached = true;
+    hooks.used['premium_voice_chars'] = 50_000;
+    hooks.used['our_books_voice_chars'] = 150_000;
+    expect((await ask('Note de l’éditeur.', { reference_id: MATHIEU })).status).toBe(200);
+    expect(hooks.reserved).toEqual([]);
+    expect(hooks.fishCalls).toEqual([]);
+  });
+
+  it('bounds a new sentence of our books per reader', async () => {
+    hooks.plan = 'free';
+    hooks.used['our_books_voice_chars'] = 150_000;
     expect((await ask('Note de l’éditeur.')).status).toBe(429);
     expect(hooks.fishCalls).toEqual([]);
   });
 
-  it('does not take another book for the welcome book', async () => {
+  it('does not count a subscriber’s new sentence of our books against his hours', async () => {
+    hooks.used['premium_voice_chars'] = 119_999;
+    expect((await ask('Note de l’éditeur.')).status).toBe(200);
+    expect(hooks.reserved).toEqual([{ type: 'our_books_voice_chars', amount: 18 }]);
+  });
+
+  it('lets the owner’s unlimited account make our books’ audio past the bound', async () => {
+    hooks.plan = 'free';
+    hooks.used['our_books_voice_chars'] = 150_000;
+    hooks.flag = { data: { voice_unlimited: true }, error: null };
+    expect((await ask('Note de l’éditeur.')).status).toBe(200);
+    expect(hooks.reserved).toEqual([]);
+    expect(hooks.tracked).toEqual([{ type: 'our_books_voice_chars', chars: 18 }]);
+  });
+
+  it('does not take another book for ours', async () => {
     hooks.plan = 'free';
     hooks.used['premium_voice_chars'] = 2_499;
     expect((await ask('Ça marche, dit-il, et il partit.')).status).toBe(402);
+  });
+
+  it('never takes a piece straddling two books for ours', async () => {
+    hooks.plan = 'free';
+    hooks.used['premium_voice_chars'] = 2_499;
+    // The end of one book's text followed by the start of another's.
+    expect((await ask('« Ça marche. » Ce guide')).status).toBe(402);
+  });
+
+  it('tells the reader which books are ours', async () => {
+    const { GET } = await import('@/app/api/fishaudio/livres/route');
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { hashes: string[]; voices: string[] };
+    // Le Fonceur's fingerprint comes from public/catalogue/liste.json.
+    expect(body.hashes).toEqual(
+      ['0cc74beaac3ed1e4c96285d265ad12a8', 'hash-ca-marche', 'hash-guide'].sort(),
+    );
+    expect(body.voices).toEqual([CLAIRE, MATHIEU]);
   });
 
   it('refuses an oversized request body', async () => {

@@ -30,6 +30,14 @@ export const FISH_AUDIO_VOICES: TTSVoice[] = [
   },
 ];
 
+// Our books (those Lis et Lead gives away, then its library) are read once for
+// every reader in two voices only, a woman's and a man's (owner's decision,
+// 1 Dec 2026): Claire, the default, and Mathieu (« je suis ta reco »). In these
+// two voices their audio is free for everyone (api/fishaudio/tts).
+export const CLAIRE_VOICE_ID = 'da05ae30d8c0428eb47498df524e448c';
+export const MATHIEU_VOICE_ID = 'b6efa2e7896645c28589046c576ddb2e';
+export const SHARED_BOOK_VOICE_IDS: readonly string[] = [CLAIRE_VOICE_ID, MATHIEU_VOICE_ID];
+
 // The server only forwards these voices to Fish Audio (api/fishaudio/tts):
 // any other id would let a reader use the account for any public voice.
 export const FISH_AUDIO_VOICE_IDS: ReadonlySet<string> = new Set(

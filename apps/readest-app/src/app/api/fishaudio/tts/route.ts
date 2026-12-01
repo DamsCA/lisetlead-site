@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server';
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { getSubscriptionPlan, validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { UsageStatsManager } from '@/utils/usage';
-import { FISH_AUDIO_VOICE_IDS } from '@/services/tts/fishVoices';
+import { FISH_AUDIO_VOICE_IDS, SHARED_BOOK_VOICE_IDS } from '@/services/tts/fishVoices';
+import { getVoiceBucket, isOurBookText } from '@/libs/ouiread/livresVoix';
 import { zoneAbonne } from '@/libs/ouiread/zoneAbonne';
 import type { Zone } from '@/libs/payment/stripe/zones';
 
@@ -32,10 +32,13 @@ const FISH_AUDIO_MODEL = 's2.1-pro-free';
 const PAID_VOICE_CHARS_PER_MONTH: Record<Zone, number> = { monde: 120_000, afrique: 60_000 };
 const FREE_VOICE_CHARS_PER_MONTH = 2_500; // ~2 minutes
 const USAGE_TYPE = 'premium_voice_chars';
-// The welcome book is free for everyone, but still bounded per reader: the
-// whole book, in every voice, several times over (it is about 16,000 characters).
-const WELCOME_USAGE_TYPE = 'welcome_voice_chars';
-const WELCOME_VOICE_CHARS_PER_MONTH = 150_000;
+// Our books in Claire or Mathieu are free for every reader (see below), but a
+// sentence the shared memory does not have yet is still bounded per reader,
+// against abuse: all three books given at sign-up (about 40,000 characters) in
+// both voices, with room to spare. Most of it is made once ahead of the
+// readers (scripts/voix-livres/pregenerer.mjs), so a reader rarely uses any.
+const OUR_BOOKS_USAGE_TYPE = 'our_books_voice_chars';
+const OUR_BOOKS_VOICE_CHARS_PER_MONTH = 150_000;
 const MAX_CHARS_PER_REQUEST = 2_000;
 const MAX_BODY_CHARS = 16_000;
 
@@ -65,54 +68,16 @@ const hasUnlimitedVoice = async (userId: string): Promise<boolean> => {
 // from R2 (prefix voix/). For a subscriber a hit does not count against the
 // monthly allowance. For a free reader it does (the owner's rule, 23 Nov 2026:
 // free readers must feel what they are missing, never live off the memory),
-// except for the welcome book, which every reader hears in the premium voice.
-interface VoiceBucket {
-  get: (key: string) => Promise<{ arrayBuffer: () => Promise<ArrayBuffer> } | null>;
-  put: (
-    key: string,
-    value: ArrayBuffer,
-    options?: { httpMetadata?: { contentType?: string } },
-  ) => Promise<unknown>;
-}
-const getVoiceBucket = (): VoiceBucket | undefined => {
-  try {
-    return (getCloudflareContext().env as { VOICE_CACHE?: VoiceBucket }).VOICE_CACHE;
-  } catch {
-    return undefined;
-  }
-};
-// The welcome book ("Ça marche"), the only one every reader hears in the
-// premium voice. Its text lives in R2 (cadeaux/ca-marche.txt, published with
-// the book by ouiread-ca-marche/publier-texte-voix.mjs), not in this public
-// repository. A sentence is the book's when, letters and digits only, it is a
-// piece of the book's text. Unreadable or missing text: no sentence matches.
-const WELCOME_TEXT_KEY = 'cadeaux/ca-marche.txt';
-const squeeze = (s: string) =>
-  s
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '');
-let welcomeText: Promise<string> | null = null;
-const loadWelcomeText = (bucket: VoiceBucket): Promise<string> => {
-  if (!welcomeText) {
-    welcomeText = bucket
-      .get(WELCOME_TEXT_KEY)
-      .then(async (o) => (o ? squeeze(new TextDecoder().decode(await o.arrayBuffer())) : ''))
-      .catch(() => '');
-    // Not kept when empty: the next request tries again.
-    void welcomeText.then((t) => {
-      if (!t) welcomeText = null;
-    });
-  }
-  return welcomeText;
-};
-const isWelcomeBookText = async (text: string, bucket?: VoiceBucket): Promise<boolean> => {
-  const piece = squeeze(text);
-  if (!piece || !bucket) return false;
-  const book = await loadWelcomeText(bucket);
-  return !!book && book.includes(piece);
-};
+// except for our own books in their two voices.
+//
+// Our books (owner's decision, 1 Dec 2026): the books Lis et Lead gives away,
+// then its library, are read once in two voices only, Claire and Mathieu, and
+// every reader, free readers included, hears them from the shared memory
+// without it counting against anything; for any other voice the reader takes
+// the phone's free voices. A sentence is ours when it is a piece of one of
+// their texts (libs/ouiread/livresVoix.ts) and is read by one of those two
+// voices. In any other voice our books count like any other book: this
+// replaced the welcome book's rule (« Ça marche », free in every voice, 23 Nov).
 
 const cacheKeyFor = async (body: string, timed: boolean) => {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
@@ -153,8 +118,8 @@ export async function POST(req: NextRequest) {
 
   const plan = getSubscriptionPlan(token);
   const paid = plan !== 'free';
-  const welcome = await isWelcomeBookText(text, bucket);
-  const unlimited = !welcome && (await hasUnlimitedVoice(user.id));
+  const ours = SHARED_BOOK_VOICE_IDS.includes(voice) && (await isOurBookText(text, bucket));
+  const unlimited = !ours && (await hasUnlimitedVoice(user.id));
   const meta = { plan_type: plan, source: 'fish_audio' };
   // What has been reserved (counted before the work, see UsageStatsManager.reserve)
   // and must be handed back if Fish Audio does not deliver.
@@ -163,9 +128,9 @@ export async function POST(req: NextRequest) {
     if (reserved) await UsageStatsManager.release(user.id, reserved.type, reserved.amount);
   };
 
-  // A free reader's taste counts every sentence outside the welcome book, even
-  // one the shared memory could serve, and is reserved before anything else.
-  if (!paid && !welcome && !unlimited) {
+  // A free reader's taste counts every sentence outside our books, even one
+  // the shared memory could serve, and is reserved before anything else.
+  if (!paid && !ours && !unlimited) {
     const r = await UsageStatsManager.reserve(
       user.id,
       USAGE_TYPE,
@@ -193,16 +158,23 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // A new synthesis: the welcome book and subscribers reserve it now.
+  // A new synthesis: our books and subscribers reserve it now. An unlimited
+  // account is never capped, on our books either: that is how the owner's
+  // account makes their audio ahead of the readers (pregenerer.mjs).
+  let tracked = unlimited;
   if (!reserved && !unlimited) {
-    const type = welcome ? WELCOME_USAGE_TYPE : USAGE_TYPE;
-    const cap = welcome
-      ? WELCOME_VOICE_CHARS_PER_MONTH
-      : PAID_VOICE_CHARS_PER_MONTH[await zoneAbonne(user.id, req.headers.get('cf-ipcountry'))];
-    const r = await UsageStatsManager.reserve(user.id, type, text.length, 'monthly', cap, meta);
-    if (r.status === 'over') return refuse(429, 'VOICE_QUOTA_EXCEEDED');
-    if (r.status === 'error') return refuse(503, 'usage unavailable');
-    reserved = { type, amount: text.length };
+    if (ours && (await hasUnlimitedVoice(user.id))) {
+      tracked = true;
+    } else {
+      const type = ours ? OUR_BOOKS_USAGE_TYPE : USAGE_TYPE;
+      const cap = ours
+        ? OUR_BOOKS_VOICE_CHARS_PER_MONTH
+        : PAID_VOICE_CHARS_PER_MONTH[await zoneAbonne(user.id, req.headers.get('cf-ipcountry'))];
+      const r = await UsageStatsManager.reserve(user.id, type, text.length, 'monthly', cap, meta);
+      if (r.status === 'over') return refuse(429, 'VOICE_QUOTA_EXCEEDED');
+      if (r.status === 'error') return refuse(503, 'usage unavailable');
+      reserved = { type, amount: text.length };
+    }
   }
 
   let upstream: Response;
@@ -246,7 +218,14 @@ export async function POST(req: NextRequest) {
   }
 
   // Unlimited accounts are not capped, but their listening is still recorded.
-  if (unlimited) await UsageStatsManager.trackUsage(user.id, USAGE_TYPE, text.length, meta);
+  if (tracked) {
+    await UsageStatsManager.trackUsage(
+      user.id,
+      ours ? OUR_BOOKS_USAGE_TYPE : USAGE_TYPE,
+      text.length,
+      meta,
+    );
+  }
 
   return new Response(audio, {
     status: 200,
