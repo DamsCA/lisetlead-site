@@ -10,7 +10,7 @@ import {
   TTSMark,
   TTSVoice,
 } from './types';
-import { createRejectFilter } from '@/utils/node';
+import { cleanSSMLForSpeech, createTTSNodeFilter } from './ttsText';
 import { ttsTextWalker } from '@/utils/ttsTextWalker';
 import { WebSpeechClient } from './WebSpeechClient';
 import { NativeTTSClient } from './NativeTTSClient';
@@ -423,37 +423,13 @@ export class TTSController extends EventTarget {
     this.view.tts = new TTS(
       doc,
       ttsTextWalker,
-      this.#createTTSNodeFilter(),
+      createTTSNodeFilter(),
       this.#getHighlighter(),
       granularity,
     );
     console.log(`[TTS] Initialized TTS for section ${sectionIndex}`);
 
     return true;
-  }
-
-  #createTTSNodeFilter() {
-    return createRejectFilter({
-      tags: ['rt', 'canvas', 'br'],
-      // Footnotes/endnotes are hidden in the rendered page (see the
-      // `.epubtype-footnote`/`aside[epub|type]` rules in getPageLayoutStyles);
-      // skip them in TTS too, including for background sections whose
-      // documents are loaded without those styles.
-      classes: [
-        'annotationLayer',
-        'epubtype-footnote',
-        'duokan-footnote-content',
-        'duokan-footnote-item',
-      ],
-      attributeTokens: [
-        {
-          tag: 'aside',
-          attribute: 'epub:type',
-          tokens: ['footnote', 'endnote', 'note', 'rearnote'],
-        },
-      ],
-      contents: [{ tag: 'a', content: /^[\[\(]?[\*\d]+[\)\]]?$/ }],
-    });
   }
 
   // Prepare the NEXT chapter while the current one is still playing, so the
@@ -669,14 +645,7 @@ export class TTSController extends EventTarget {
 
   async #preprocessSSML(ssml?: string) {
     if (!ssml) return;
-    ssml = ssml
-      .replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1')
-      .replace(/[–—]/g, ',')
-      .replace(/<break\b[^>]*\/?>/g, ' ')
-      .replace(/\.{3,}/g, '   ')
-      .replace(/……/g, '  ')
-      .replace(/\*/g, ' ')
-      .replace(/·/g, ' ');
+    ssml = cleanSSMLForSpeech(ssml);
 
     if (this.ttsTargetLang) {
       ssml = filterSSMLWithLang(ssml, this.ttsTargetLang);
