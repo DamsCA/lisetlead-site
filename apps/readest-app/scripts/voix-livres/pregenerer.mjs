@@ -41,6 +41,10 @@
 //   --pause 1500                       milliseconds after each request
 //   --site https://lisetlead.com
 //   --etat <file>                      default: ~/.lisetlead-voix-livres/etat.json
+//   --lister <file.json>               writes the requests ({ voice, text }) and
+//                                      sends nothing: for a run from the owner's
+//                                      signed-in page, where the token never leaves
+//                                      the browser (1 Dec 2026)
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -143,6 +147,14 @@ const totalChars = plan.reduce((n, p) => n + chars(p.unique), 0) * voiceNames.le
 console.log(`Total : ${total} demandes, ${totalChars} caractères.`);
 await chunker.close();
 if (essai) process.exit(0);
+if (options['lister']) {
+  const list = plan.flatMap((p) =>
+    voiceNames.flatMap((v) => p.unique.map((text) => ({ voice: VOICES[v], text }))),
+  );
+  writeFileSync(String(options['lister']), JSON.stringify(list));
+  console.log(`${list.length} demandes écrites dans ${options['lister']}`);
+  process.exit(0);
+}
 
 const token = process.env['LISETLEAD_TOKEN'] || '';
 if (!token) {
