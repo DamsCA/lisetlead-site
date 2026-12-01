@@ -36,6 +36,9 @@ import { useTTSMediaSession } from './useTTSMediaSession';
 import { mesurer } from '@/utils/mesure';
 import { offrirPlus, peutOffrirPlus, prenomVoix } from '@/utils/offrePlus';
 import { FISH_AUDIO_VOICES } from '@/services/tts/fishVoices';
+import { isOurBook } from '@/services/tts/ourBooks';
+import { FISH_VOICE_BY_DEFAULT } from '@/services/features';
+import { isSameLang } from '@/utils/lang';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -826,6 +829,16 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       }
 
       const primaryLang = bookData.book.primaryLanguage;
+      // One of our books, and no voice chosen for it in the voice panel
+      // (viewSettings.ttsVoice): read with the voice its shared audio is made
+      // in (TTSController.readWithSharedBookVoice). French books only: that
+      // audio is their own French text. « It Works » is English, and what its
+      // reader hears (the English, or his own translation) is never free.
+      // Asked now, answered by the time the voices are ready.
+      const ourBook =
+        FISH_VOICE_BY_DEFAULT && !viewSettings.ttsVoice && isSameLang(primaryLang, 'fr')
+          ? isOurBook(bookData.book.hash).catch(() => false)
+          : Promise.resolve(false);
 
       if (ttsControllerRef.current) {
         // AWAIT a real shutdown, not a fire-and-forget stop(). stop() leaves the
@@ -940,6 +953,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           eventDispatcher.dispatch('translate-blocks', { bookKey, elements, now });
 
         await ttsController.init();
+        if (await ourBook) await ttsController.readWithSharedBookVoice();
         await ttsController.initViewTTS(ttsFromIndex);
         ttsController.updateHighlightOptions(
           getTTSHighlightOptions(viewSettings.ttsHighlightOptions, viewSettings.isEink),

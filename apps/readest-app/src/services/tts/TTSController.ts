@@ -17,6 +17,7 @@ import { NativeTTSClient } from './NativeTTSClient';
 import { EdgeTTSClient } from './EdgeTTSClient';
 import { FishAudioTTSClient } from './FishAudioTTSClient';
 import { FISH_VOICE_BY_DEFAULT } from '@/services/features';
+import { CLAIRE_VOICE_ID, SHARED_BOOK_VOICE_IDS } from './fishVoices';
 import { GoogleTTSClient } from './GoogleTTSClient';
 import { KokoroTTSClient } from './KokoroTTSClient';
 import { TTSUtils } from './TTSUtils';
@@ -1274,8 +1275,35 @@ export class TTSController extends EventTarget {
     return voicesGroups;
   }
 
+  /**
+   * Our books (owner's decision, 1 Dec 2026): their audio is made once for
+   * every reader in Claire and Mathieu, and is free in those two voices. When
+   * the reader chose no voice for the book (useTTSControl), it is read in the
+   * premium voice: Mathieu if that is the reader's French premium voice,
+   * Claire otherwise. For this reading only: TTSUtils keeps the reader's own
+   * choice for his other books (often the standard voice the reading switched
+   * to when a free reader's monthly taste ran out). Only where the premium
+   * voice is the default (the web, FISH_VOICE_BY_DEFAULT).
+   */
+  async readWithSharedBookVoice(): Promise<boolean> {
+    const fish = this.ttsFishClient as FishAudioTTSClient;
+    if (!FISH_VOICE_BY_DEFAULT || !fish.initialized) return false;
+    const preferred = TTSUtils.getPreferredVoice(fish.name, 'fr');
+    const voiceId =
+      preferred && SHARED_BOOK_VOICE_IDS.includes(preferred) ? preferred : CLAIRE_VOICE_ID;
+    if (!this.ttsFishVoices.some((v) => v.id === voiceId && !v.disabled)) return false;
+    this.ttsClient = fish;
+    await fish.setRate(this.ttsRate);
+    await fish.setVoice(voiceId);
+    fish.setSessionVoice(voiceId);
+    return true;
+  }
+
   async setVoice(voiceId: string, lang: string) {
     this.state = 'setvoice-paused';
+    // A voice the reader picks (or the standard voice the reading switches to)
+    // ends our books' voice for this reading.
+    (this.ttsFishClient as FishAudioTTSClient).setSessionVoice?.('');
     // Every other engine also matches on `voiceId === ''`, the "no voice chosen
     // yet" case. Kokoro deliberately does NOT: it needs a PC that is switched on,
     // so it may only be reached by picking one of its voices on purpose. Letting

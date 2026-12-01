@@ -271,6 +271,10 @@ export class FishAudioTTSClient implements TTSClient {
   #primaryLang = 'en';
   #speakingLang = '';
   #currentVoiceId = FISH_AUDIO_DEFAULT_VOICE_ID;
+  // Our books (TTSController.readWithSharedBookVoice): the voice their shared
+  // audio is made in, for its language, for this reading only. The reader's
+  // own choice, kept by TTSUtils for his other books, is left alone.
+  #sessionVoiceId = '';
   #rate = 1.0;
 
   // Double-buffered playback: two elements alternate so the NEXT sentence is
@@ -777,6 +781,8 @@ export class FishAudioTTSClient implements TTSClient {
   }
 
   getVoiceIdFromLang = (lang: string): string => {
+    const sessionVoice = this.#voices.find((v) => v.id === this.#sessionVoiceId);
+    if (sessionVoice && lang && isSameLang(sessionVoice.lang, lang)) return sessionVoice.id;
     const preferredVoiceId = TTSUtils.getPreferredVoice(this.name, lang);
     const preferredVoice = this.#voices.find((v) => v.id === preferredVoiceId);
     if (preferredVoice) return preferredVoice.id;
@@ -1176,6 +1182,11 @@ export class FishAudioTTSClient implements TTSClient {
     if (selectedVoice) {
       this.#currentVoiceId = selectedVoice.id;
     }
+  }
+
+  /** Our books: `voiceId` reads its language for this reading only ('' ends it). */
+  setSessionVoice(voiceId: string) {
+    this.#sessionVoiceId = this.#voices.some((v) => v.id === voiceId) ? voiceId : '';
   }
 
   async getAllVoices(): Promise<TTSVoice[]> {
