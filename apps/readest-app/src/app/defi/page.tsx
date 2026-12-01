@@ -114,7 +114,7 @@ export default function DefiPage() {
         <p className='mt-3 max-w-3xl text-[15px] leading-relaxed text-[#101728]/75'>
           Les {GAGNANTS} premiers choisissent un livre de la liste de lecture que Kevin Trudeau
           conseille dans Your Wish Is Your Command, dans son édition française quand elle existe,
-          offert en e-book. Quelques titres de la liste :
+          offert en e-book, à lire dans Lis et Lead. Quelques titres de la liste :
         </p>
         <ul className='mt-4 grid gap-x-8 gap-y-2 text-[15px] sm:grid-cols-2'>
           {LIVRES_DE_KEVIN.map((l) => (

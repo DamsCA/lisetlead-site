@@ -21,7 +21,7 @@ export const TUTORIEL_REVOIR = 'lel-tutoriel-revoir';
 /** Sent when the tour closes; read by InvitationInscription. */
 export const TUTORIEL_FERME = 'lel-tutoriel-ferme';
 export type FinTutoriel = {
-  /** « Recevoir mon livre »: the sign-up window opens at once. */
+  /** « Recevoir mes livres »: the sign-up window opens at once. */
   inscription: boolean;
   /** The gift step was shown: the sign-up window does not pop up again this visit. */
   cadeauVu: boolean;

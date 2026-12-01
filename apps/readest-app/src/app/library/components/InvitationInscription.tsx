@@ -27,7 +27,7 @@ import {
 // (owner's ask: « lorsqu'il fait plus tard, je vais d'abord, il a le droit à son
 // onboarding »): closing it brings the tour (Tutoriel.tsx, INVITATION_FERMEE);
 // a sign-up brings it after the account is made. While the tour is on screen
-// this window waits; the tour's « Recevoir mon livre » opens it again.
+// this window waits; the tour's « Recevoir mes livres » opens it again.
 
 // 29/11: « It Works » (English) comes first: it is the book that opens after sign-up.
 const COVER = '/images/it-works-couverture.webp';

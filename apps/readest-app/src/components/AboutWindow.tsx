@@ -135,7 +135,7 @@ export const AboutWindow = () => {
               })}
             </p>
             <p className='text-neutral-content text-sm'>
-              © {new Date().getFullYear()} Bilingify LLC. Tous droits réservés.
+              Code d’origine © Bilingify LLC, sous licence GNU AGPL v3.0.
             </p>
 
             <p className='text-neutral-content text-xs'>

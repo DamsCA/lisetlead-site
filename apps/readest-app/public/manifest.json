@@ -4,7 +4,7 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "description": "La liseuse qui traduit vos livres en français et vous les lit à voix haute.",
+  "description": "La liseuse qui vous lit vos livres à voix haute, en français.",
   "icons": [
     {
       "src": "/icon-192.png?v=3",

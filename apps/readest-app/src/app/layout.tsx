@@ -14,11 +14,10 @@ import '../styles/identity.css';
 
 // Ouiread's own address (the web build bakes NEXT_PUBLIC_API_BASE_URL).
 const url = `${(process.env['NEXT_PUBLIC_API_BASE_URL'] || 'https://ouiread.damien-aure99c.workers.dev').replace(/\/$/, '')}/`;
-const title = 'Lis et Lead — la liseuse qui traduit et lit vos livres';
+const title = 'Lis et Lead — la liseuse qui vous lit vos livres en français';
 const description =
-  'Lis et Lead traduit vos livres en français et vous les lit à voix haute. ' +
-  'Votre bibliothèque vous suit sur tous vos appareils, et un livre vous est offert ' +
-  'à l’inscription : « Ça marche ».';
+  'Lis et Lead vous lit vos livres à voix haute, en français, même ceux écrits en anglais. ' +
+  'À l’inscription, trois livres vous sont offerts, dont « It Works », le célèbre petit livre de 1926.';
 const previewImage = '/og-ouiread.png';
 
 // Who Lis et Lead is, for search engines and AI assistants, on every page (owner's ask of

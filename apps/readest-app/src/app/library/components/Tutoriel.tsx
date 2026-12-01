@@ -753,7 +753,7 @@ function Scene({ onFin }: { onFin: (fin: FinTutoriel) => void }) {
             ) : (
               <>
                 <Bouton
-                  label='Recevoir mon livre'
+                  label='Recevoir mes livres'
                   Icone={PiGift}
                   onClick={() => {
                     mesure('tuto_cadeau');

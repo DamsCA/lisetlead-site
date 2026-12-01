@@ -17,7 +17,7 @@ const SITE = (process.env['NEXT_PUBLIC_API_BASE_URL'] || 'https://lisetlead.com'
   /\/$/,
   '',
 );
-const TITRE = 'Lis et Lead — lisez en français les livres écrits en anglais';
+const TITRE = 'Lis et Lead — écoutez en français les livres écrits en anglais';
 const DESCRIPTION =
   'Lis et Lead est une liseuse en ligne : elle traduit vos livres en français pendant que vous lisez, ' +
   'avec des phrases naturelles, et vous les lit à voix haute. EPUB, PDF, MOBI. Gratuit, dans votre navigateur.';
@@ -40,8 +40,8 @@ export const metadata: Metadata = {
 const LISEUSE = '/';
 
 // The day this page last changed, shown at the bottom and given to search engines.
-const MAJ = '2026-11-27';
-const MAJ_TEXTE = '27 novembre 2026';
+const MAJ = '2026-12-01';
+const MAJ_TEXTE = '1er décembre 2026';
 
 // The questions people put to search engines and AI assistants, the answer first (27 Nov 2026).
 const QUESTIONS: { q: string; r: string }[] = [
@@ -83,7 +83,7 @@ const QUESTIONS: { q: string; r: string }[] = [
   },
   {
     q: 'Lis et Lead est-il gratuit ?',
-    r: 'Oui. Le compte gratuit donne la traduction standard sans limite, la lecture à voix haute et votre bibliothèque sur tous vos appareils, avec chaque jour un avant-goût de la traduction IA et des voix premium. L’abonnement Plus ajoute la traduction IA et les voix premium.',
+    r: 'Oui. Le compte gratuit donne la traduction standard sans limite, la lecture à voix haute et votre bibliothèque sur tous vos appareils, avec un avant-goût de la traduction IA et des voix premium. L’abonnement Plus ajoute la traduction IA et les voix premium.',
   },
   {
     q: 'Mes livres restent-ils privés ?',
@@ -231,7 +231,7 @@ export default function DecouvrirPage() {
               Les leaders sont des lecteurs
             </p>
             <h1 className='mt-4 font-serif text-[2.4rem] font-bold leading-[1.05] sm:text-6xl'>
-              Lisez en français les livres écrits en anglais.
+              Écoutez en français les livres écrits en anglais.
             </h1>
             <p className='mt-5 max-w-xl text-lg leading-relaxed text-[#f3ecdd]/80'>
               Lis et Lead est une liseuse en ligne. Ouvrez votre livre : elle le traduit en français
@@ -398,13 +398,14 @@ export default function DecouvrirPage() {
               className='mx-auto w-40 rounded-lg shadow-2xl'
             />
             <p className='mt-6 text-xs font-bold uppercase tracking-[0.16em] text-[#e8c06a]'>
-              Offert à l’inscription
+              Offerts à l’inscription
             </p>
-            <h3 className='mt-2 font-serif text-2xl font-bold'>« Ça marche »</h3>
+            <h3 className='mt-2 font-serif text-2xl font-bold'>
+              « It Works », « Ça marche » et « La formule de Kevin Trudeau »
+            </h3>
             <p className='mt-2 text-[15px] leading-relaxed text-[#f3ecdd]/80'>
-              Le petit classique de R. H. Jarrett (1926), dans une nouvelle traduction française : «
-              Si vous savez ce que vous voulez, vous pouvez l’avoir. » Il vous attend dans votre
-              bibliothèque.
+              Le petit classique de R. H. Jarrett, à écouter en français, avec sa traduction et la
+              formule de Kevin Trudeau. Ils vous attendent dans votre bibliothèque.
             </p>
           </div>
         </div>
@@ -421,15 +422,15 @@ export default function DecouvrirPage() {
               <li>Vos livres sur tous vos appareils</li>
               <li>Traduction standard sans limite</li>
               <li>Lecture à voix haute</li>
-              <li>Chaque jour, un avant-goût de la traduction IA et des voix premium</li>
-              <li>« Ça marche » offert</li>
+              <li>Un avant-goût de la traduction IA et des voix premium</li>
+              <li>Trois livres offerts</li>
             </ul>
           </div>
           <div className='rounded-2xl bg-[#101728] p-6 text-[#f3ecdd]'>
             <h3 className='text-lg font-bold'>Plus</h3>
             <ul className='mt-3 space-y-2 text-[15px] text-[#f3ecdd]/80'>
-              <li>La traduction IA, comme par un vrai traducteur</li>
               <li>Des voix premium qui donnent vie à chaque page</li>
+              <li>La traduction IA, comme par un vrai traducteur</li>
               <li>Sans engagement : vous arrêtez quand vous voulez</li>
             </ul>
           </div>

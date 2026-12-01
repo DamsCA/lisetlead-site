@@ -15,9 +15,9 @@ import type { Metadata } from 'next';
 // script at the top of every page (utils/sondePage.ts, data-lel): liens_livre,
 // liens_web, liens_app_store, liens_play; the page itself by MesureAudience.
 
-const TITRE = 'Lis et Lead — « Ça marche », offert en français';
+const TITRE = 'Lis et Lead — trois livres offerts, lus en français';
 const DESCRIPTION =
-  '« Ça marche », le petit livre rouge que Kevin Trudeau conseille, offert en français dans Lis et Lead. Sur le web, sur iPhone, et bientôt sur Android.';
+  '« It Works », le célèbre petit livre de 1926, écrit en anglais, que vous écoutez en français. Avec lui : « Ça marche » et « La formule de Kevin Trudeau ». Sur le web, sur iPhone, et bientôt sur Android.';
 const ICI = 'https://lisetlead.com/liens';
 const APERCU = '/og-ouiread.png';
 
@@ -164,7 +164,8 @@ export default function LiensPage() {
           Ça marche
         </h1>
         <p className='mt-3 text-[15px] leading-relaxed text-[#f3ecdd]/85'>
-          Le célèbre petit livre rouge de 1926, offert en français dans Lis et Lead. À lire, ou à
+          « It Works », le célèbre petit livre de 1926, écrit en anglais, que vous écoutez en
+          français. Avec lui : « Ça marche » et « La formule de Kevin Trudeau ». À lire, ou à
           écouter à voix haute.
         </p>
 
@@ -176,7 +177,7 @@ export default function LiensPage() {
           >
             <Livre />
             <span>
-              <span className='block text-[17px] font-bold'>Recevoir mon livre offert</span>
+              <span className='block text-[17px] font-bold'>Recevoir mes 3 livres offerts</span>
               <span className='block text-[13px] font-medium opacity-75'>
                 Dans l’application web, sans rien installer
               </span>

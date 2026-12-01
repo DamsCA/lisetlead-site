@@ -45,7 +45,7 @@ describe('getPlanDetails', () => {
       expect(result.features.length).toBeGreaterThan(0);
       const labels = result.features.map((f) => f.label);
       expect(labels).toContain('Votre bibliothèque, partout');
-      expect(labels).toContain('« Ça marche », offert');
+      expect(labels).toContain('Trois livres offerts');
     });
 
     // Lis et Lead shows readers no caps: they are in the CGV (22 Nov 2026).

@@ -158,7 +158,7 @@ const NOMS: Record<string, string> = {
   tuto_difference: 'a comparé les deux traductions',
   tuto_ecouter: 'a écouté la voix Plus',
   tuto_voix_telephone: 'a écouté la voix du téléphone',
-  tuto_cadeau: 'a touché « Recevoir mon livre »',
+  tuto_cadeau: 'a touché « Recevoir mes livres »',
   tuto_plus: 'a touché « Découvrir Plus » à la fin du tutoriel',
   tuto_gratuit: 'a choisi « Continuer gratuitement »',
   visite_vue: 'a vu la visite des boutons du lecteur',
@@ -549,7 +549,7 @@ export default function StatsPage() {
               </div>
               <p className='lel-stats__petit'>
                 {stats.tutoriel.gratuit} « Continuer gratuitement » · {stats.tutoriel.cadeau} «
-                Recevoir mon livre » · {stats.tutoriel.passe} ont passé · {stats.tutoriel.rappels}{' '}
+                Recevoir mes livres » · {stats.tutoriel.passe} ont passé · {stats.tutoriel.rappels}{' '}
                 rappels vus, {stats.tutoriel.rappels_plus} ouvertures de Plus depuis un rappel. Les
                 testeurs des boutiques ne sont pas comptés : les chiffres démarrent à la sortie de
                 l’appli sur Google Play et l’App Store.

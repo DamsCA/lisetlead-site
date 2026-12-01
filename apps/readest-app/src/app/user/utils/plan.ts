@@ -131,7 +131,7 @@ export function getPlanDetails(
           {
             label: _('Traduction standard'),
             description: _(
-              'Une traduction automatique classique, pour comprendre. Et chaque jour, un avant-goût de la traduction IA.',
+              'Une traduction automatique classique, pour comprendre. Et un avant-goût de la traduction IA.',
             ),
           },
           {
@@ -141,9 +141,9 @@ export function getPlanDetails(
             ),
           },
           {
-            label: _('« Ça marche », offert'),
+            label: _('Trois livres offerts'),
             description: _(
-              'Le petit classique de R. H. Jarrett vous attend dans votre bibliothèque.',
+              '« It Works », le célèbre petit livre de 1926, écrit en anglais, que vous écoutez en français. Avec lui : « Ça marche » et « La formule de Kevin Trudeau ».',
             ),
           },
         ],
@@ -167,6 +167,12 @@ export function getPlanDetails(
             label: _('Tout le gratuit, et en plus :'),
           },
           {
+            label: _('Des voix qui donnent vie au livre'),
+            description: _(
+              'Des voix premium expressives, qui respirent avec le texte. Vos trajets, votre sport, vos tâches deviennent des heures de lecture.',
+            ),
+          },
+          {
             // The Lis et Lead library (libs/ouiread/catalogue.ts, 28 Nov 2026).
             label: _('La bibliothèque Lis et Lead'),
             description: _(
@@ -177,12 +183,6 @@ export function getPlanDetails(
             label: _('Une traduction digne d’un traducteur'),
             description: _(
               'Le sens, le ton et les expressions : « il pleut des cordes », jamais « il pleut des chats et des chiens ». Du vrai français, du premier chapitre au dernier.',
-            ),
-          },
-          {
-            label: _('Des voix qui donnent vie au livre'),
-            description: _(
-              'Des voix premium expressives, qui respirent avec le texte. Vos trajets, votre sport, vos tâches deviennent des heures de lecture.',
             ),
           },
           {

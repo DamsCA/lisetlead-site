@@ -163,7 +163,7 @@ export default function BibliothequePage() {
           ))}
         </dl>
         <p className='mt-8 text-sm text-[#101728]/55'>
-          Textes originaux du domaine public. Traductions françaises : Lis et Lead, 2026.
+          Traductions françaises © Lis et Lead, 2026.
         </p>
       </section>
 
