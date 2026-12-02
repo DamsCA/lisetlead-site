@@ -46,3 +46,21 @@ binding = "AI"
 [[r2_buckets]]
 binding = "VOICE_CACHE"
 bucket_name = "ouiread-livres"
+
+# Limites par adresse IP des routes ouvertes sans compte (audit du 02/12/2026),
+# lues par src/libs/ouiread/limiteDebit.ts. Sans ces liaisons (tests, next dev),
+# les routes laissent passer. namespace_id : un numéro propre à ce Worker sur le
+# compte (le relais Fish utilise déjà 1001 et 1002, relay/fish-audio/wrangler.toml).
+# « Signaler un problème » (/api/retours) : 5 messages par minute et par IP.
+[[ratelimits]]
+name = "LIMITE_RETOURS"
+namespace_id = "1003"
+simple = { limit = 5, period = 60 }
+
+# Mesure d'audience (/api/stats/evenement) : 60 événements par minute et par IP
+# (une page en envoie plusieurs, et les téléphones d'un même opérateur partagent
+# souvent une IP).
+[[ratelimits]]
+name = "LIMITE_EVENEMENTS"
+namespace_id = "1004"
+simple = { limit = 60, period = 60 }

@@ -30,28 +30,35 @@ export const r2Storage = {
     ).url.toString();
   },
 
+  // The URL is good for exactly `contentLength` bytes: Content-Length is one of
+  // the signed headers, so R2 refuses a PUT of any other size (audit of 2 Dec
+  // 2026: aws4fetch drops content-length from the signature unless
+  // `allHeaders` is set, so a reader could declare 1 byte and send 5 GB).
+  // The browser (XHR with the File), the desktop app (reqwest) and the phone
+  // app (fetch with the file's bytes) all send the file's own size.
   getUploadSignedUrl: async (
     bucketName: string,
     fileKey: string,
     contentLength: number,
     expiresIn: number,
   ) => {
-    return (
-      await r2Storage.getR2Client().sign(
-        new Request(
-          `${r2Storage.getR2Url()}/${bucketName}/${fileKey}?X-Amz-Expires=${expiresIn}&X-Amz-SignedHeaders=content-length`,
-          {
-            method: 'PUT',
-            headers: {
-              'Content-Length': contentLength.toString(),
-            },
-          },
-        ),
-        {
-          aws: { signQuery: true },
-        },
-      )
-    ).url.toString();
+    if (!Number.isSafeInteger(contentLength) || contentLength < 0) {
+      throw new Error('Invalid content length');
+    }
+    const signed = await r2Storage
+      .getR2Client()
+      .sign(`${r2Storage.getR2Url()}/${bucketName}/${fileKey}?X-Amz-Expires=${expiresIn}`, {
+        method: 'PUT',
+        headers: { 'Content-Length': String(contentLength) },
+        aws: { signQuery: true, allHeaders: true },
+      });
+    const url = new URL(signed.url);
+    // Never hand out a URL that does not bind the size.
+    const signedHeaders = (url.searchParams.get('X-Amz-SignedHeaders') ?? '').split(';');
+    if (!signedHeaders.includes('content-length')) {
+      throw new Error('Upload URL does not bind Content-Length');
+    }
+    return url.toString();
   },
 
   putObject: async (

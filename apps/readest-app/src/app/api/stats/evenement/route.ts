@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { COOKIE_PROPRIETAIRE, empreinteReseau, empreinteVisiteur } from '@/utils/empreinte';
+import { sousLaLimite } from '@/libs/ouiread/limiteDebit';
 
 // Audience of the web reader (owner's ask, 23 Nov 2026: « c'est pas normal de
 // pas savoir s'il y a des visiteurs »). Each page shown, and each step of the
@@ -184,6 +185,12 @@ export async function POST(req: NextRequest) {
   if (!navigateur || ROBOTS.test(navigateur)) return rien();
   // The owner's own devices (marked when they open /stats).
   if (req.cookies.get(COOKIE_PROPRIETAIRE)?.value === '1') return rien();
+  // Anyone may send, so a cap per IP (libs/ouiread/limiteDebit.ts): a flood
+  // would fill the database. Generous, as phones behind one carrier share an
+  // IP and a page sends several events.
+  if (!(await sousLaLimite('LIMITE_EVENEMENTS', req))) {
+    return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+  }
 
   const visiteur = await empreinteVisiteur(req);
   const reseau = await empreinteReseau(req);

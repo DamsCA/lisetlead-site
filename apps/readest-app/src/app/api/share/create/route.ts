@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseAdminClient } from '@/utils/supabase';
-import { validateUserAndToken } from '@/utils/access';
-import { generateShareToken } from '@/libs/shareServer';
-import { objectExists } from '@/utils/object';
+import { getStoragePlanData, validateUserAndToken } from '@/utils/access';
+import { NOT_SHAREABLE_BODY, generateShareToken, isCatalogueBookHash } from '@/libs/shareServer';
+import { checkRealSize } from '@/utils/storageQuota';
 import {
   SHARE_BASE_URL,
   SHARE_CFI_MAX_LENGTH,
@@ -55,6 +55,10 @@ export async function POST(request: Request) {
   const bookHash = trimText(body.bookHash, 64);
   if (!bookHash) {
     return NextResponse.json({ error: 'Missing or invalid bookHash' }, { status: 400 });
+  }
+  // The paid Lis et Lead library is never given away by link.
+  if (isCatalogueBookHash(bookHash)) {
+    return NextResponse.json(NOT_SHAREABLE_BODY, { status: 403 });
   }
 
   if (!isAllowedExpiration(body.expirationDays)) {
@@ -113,7 +117,7 @@ export async function POST(request: Request) {
   // hash follow the share automatically because we resolve at every access.
   const { data: bookFiles, error: filesError } = await supabase
     .from('files')
-    .select('file_key, file_size')
+    .select('id, file_key, file_size')
     .eq('user_id', user.id)
     .eq('book_hash', bookHash)
     .is('deleted_at', null);
@@ -137,18 +141,38 @@ export async function POST(request: Request) {
       { status: 409 },
     );
   }
-  const size = bookFile.file_size;
 
-  // The `files` row is inserted before bytes upload (storage/upload.ts:74), so
-  // a ghost row can exist if the client aborted. HEAD R2 to confirm bytes are
-  // really there before we make the share publicly resolvable.
-  const exists = await objectExists(bookFile.file_key);
-  if (!exists) {
+  // The `files` row is inserted before bytes upload (storage/upload.ts), so
+  // a ghost row can exist if the client aborted. HEAD storage to confirm the
+  // bytes are really there before we make the share publicly resolvable, and
+  // measure them: the row only holds the size the client declared.
+  const checked = await checkRealSize({
+    supabase,
+    userId: user.id,
+    fileId: bookFile.id,
+    fileKey: bookFile.file_key,
+    recordedSize: bookFile.file_size,
+    quota: getStoragePlanData(token).quota,
+  });
+  if (!checked.ok) {
+    if (checked.reason === 'over_quota') {
+      return NextResponse.json(
+        {
+          error: 'Ce livre dépasse votre espace de stockage ; il a été retiré du nuage.',
+          code: 'quota_exceeded',
+        },
+        { status: 403 },
+      );
+    }
+    if (checked.reason === 'unavailable') {
+      return NextResponse.json({ error: 'Could not check the book file' }, { status: 503 });
+    }
     return NextResponse.json(
       { error: 'Book upload is incomplete; please retry', code: 'upload_incomplete' },
       { status: 409 },
     );
   }
+  const size = checked.size;
 
   const { raw, hash } = await generateShareToken();
   const expiresAt = new Date(Date.now() + expirationDays * 24 * 60 * 60 * 1000);

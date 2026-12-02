@@ -111,6 +111,30 @@ export const objectExists = async (fileKey: string, bucketName?: string): Promis
   }
 };
 
+// The size of the stored object in bytes, read from storage (HEAD), or null
+// when it is missing or cannot be read. The `files` row only holds the size
+// the client declared; this is what is really there.
+export const objectSize = async (fileKey: string, bucketName?: string): Promise<number | null> => {
+  const storageType = getStorageType();
+  try {
+    let length: number;
+    if (storageType === 'r2') {
+      bucketName = bucketName || process.env['R2_BUCKET_NAME'] || '';
+      const response = await r2Storage.headObject(bucketName, fileKey);
+      const header = response.ok ? response.headers.get('content-length') : null;
+      if (!header || !/^\d+$/.test(header)) return null;
+      length = Number(header);
+    } else {
+      bucketName = bucketName || process.env['S3_BUCKET_NAME'] || '';
+      const head = await s3Storage.headObject(bucketName, fileKey);
+      length = Number(head.ContentLength);
+    }
+    return Number.isSafeInteger(length) && length >= 0 ? length : null;
+  } catch {
+    return null;
+  }
+};
+
 // Server-side byte copy used by /api/share/[token]/import to clone a shared
 // book into the recipient's namespace without egress.
 export const copyObject = async (

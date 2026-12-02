@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseAdminClient } from '@/utils/supabase';
-import { copyObject, objectExists } from '@/utils/object';
+import { copyObject, objectExists, objectSize } from '@/utils/object';
+import { readStorageUsage } from '@/utils/storageQuota';
 import {
   STORAGE_QUOTA_GRACE_BYTES,
   getStoragePlanData,
@@ -113,16 +114,6 @@ export async function POST(request: Request, { params }: RouteParams) {
     });
   }
 
-  // Quota check before doing any byte-copy work. JWT-based but consistent
-  // with how the existing upload endpoint enforces it.
-  const { usage, quota } = getStoragePlanData(jwt);
-  if (usage + share.bookSize > quota + STORAGE_QUOTA_GRACE_BYTES) {
-    return NextResponse.json(
-      { error: 'Insufficient storage quota', code: 'quota_exceeded', usage, quota },
-      { status: 402 },
-    );
-  }
-
   // Translate the sharer's file_keys into the recipient's namespace by
   // swapping the leading user-id prefix. Existing convention: file_key looks
   // like `${userId}/Readest/Book/{hash}/{filename}`.
@@ -140,12 +131,30 @@ export async function POST(request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: 'Cannot remap shared file' }, { status: 500 });
   }
 
-  // Verify source bytes still exist before allocating a destination row.
-  const sourceExists = await objectExists(share.bookFileKey);
-  if (!sourceExists) {
+  // Verify source bytes still exist before allocating a destination row, and
+  // measure them: the recipient is billed what is really copied, not the size
+  // the sharer declared.
+  const sourceSize = await objectSize(share.bookFileKey);
+  if (sourceSize === null) {
     return NextResponse.json(
       { error: 'Shared book is no longer available', code: 'source_deleted' },
       { status: 410 },
+    );
+  }
+  const bookSize = sourceSize;
+
+  // Quota check before doing any byte-copy work, on the live total from the
+  // database (the token's figure can be an hour old, so a burst of imports
+  // would all pass), like the upload endpoint.
+  const { quota } = getStoragePlanData(jwt);
+  const usage = await readStorageUsage(supabase, user.id);
+  if (!Number.isFinite(usage)) {
+    return NextResponse.json({ error: 'Storage usage unavailable' }, { status: 503 });
+  }
+  if (usage + bookSize > quota + STORAGE_QUOTA_GRACE_BYTES) {
+    return NextResponse.json(
+      { error: 'Insufficient storage quota', code: 'quota_exceeded', usage, quota },
+      { status: 402 },
     );
   }
 
@@ -158,7 +167,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       user_id: user.id,
       book_hash: share.bookHash,
       file_key: destBookKey,
-      file_size: share.bookSize,
+      file_size: bookSize,
     })
     .select('id')
     .single();

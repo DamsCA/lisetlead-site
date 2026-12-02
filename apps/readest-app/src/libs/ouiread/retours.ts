@@ -12,8 +12,13 @@ export type SourceRetour = (typeof SOURCES_RETOUR)[number];
 
 export const MESSAGE_MIN = 3;
 export const MESSAGE_MAX = 2000;
-/** Decoded size of the screenshot, after the window has shrunk it. */
-export const CAPTURE_MAX_OCTETS = 500_000;
+/**
+ * Decoded size of the screenshot, after the window has shrunk it (1280 px,
+ * JPEG, lower quality until it fits: components/SignalerProbleme.tsx). Was
+ * 500 KB; 250 KB since the audit of 2 Dec 2026, as anyone may send one. A
+ * 1280 px screen in JPEG at 0.45 or 0.3 weighs well under that.
+ */
+export const CAPTURE_MAX_OCTETS = 250_000;
 export const ERREURS_MAX = 10;
 
 export interface ErreurJournal {

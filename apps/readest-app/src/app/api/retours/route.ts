@@ -1,7 +1,8 @@
 import { type NextRequest } from 'next/server';
 import { validateUserAndToken } from '@/utils/access';
-import { lireEnvoi, type Retour } from '@/libs/ouiread/retours';
+import { CAPTURE_MAX_OCTETS, lireEnvoi, type Retour } from '@/libs/ouiread/retours';
 import { bucketRetours, estAdmin } from '@/libs/ouiread/retoursServeur';
+import { sousLaLimite } from '@/libs/ouiread/limiteDebit';
 
 // « Signaler un problème » (libs/ouiread/retours.ts). POST: anyone may send,
 // signed in or not (a visitor stuck before signing up is the one we most need
@@ -12,8 +13,13 @@ import { bucketRetours, estAdmin } from '@/libs/ouiread/retoursServeur';
 
 export const dynamic = 'force-dynamic';
 
-const json = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+
+// The biggest message the window can send: the screenshot in base64 plus the
+// text, the e-mail and the page's last errors, with room to spare. Anything
+// bigger is refused before it is read.
+const CORPS_MAX = Math.ceil((CAPTURE_MAX_OCTETS * 4) / 3) + 64_000;
 
 const decoder = (b64: string) => {
   const bin = atob(b64);
@@ -23,7 +29,21 @@ const decoder = (b64: string) => {
 };
 
 export async function POST(req: NextRequest) {
-  const lu = lireEnvoi(await req.json().catch(() => null));
+  const annonce = Number(req.headers.get('content-length'));
+  if (Number.isFinite(annonce) && annonce > CORPS_MAX) return json({ error: 'TOO_BIG' }, 413);
+  // Open to everyone, so a few messages a minute per IP (libs/ouiread/limiteDebit.ts).
+  if (!(await sousLaLimite('LIMITE_RETOURS', req))) {
+    return json({ error: 'TOO_MANY_REQUESTS' }, 429, { 'Retry-After': '60' });
+  }
+  const brut = await req.text().catch(() => '');
+  if (brut.length > CORPS_MAX) return json({ error: 'TOO_BIG' }, 413);
+  let corps: unknown = null;
+  try {
+    corps = JSON.parse(brut);
+  } catch {
+    corps = null;
+  }
+  const lu = lireEnvoi(corps);
   if (!lu.ok) return json({ error: lu.erreur }, 400);
   const bucket = bucketRetours();
   if (!bucket) return json({ error: 'STORAGE_UNAVAILABLE' }, 503);

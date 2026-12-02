@@ -7,6 +7,7 @@ import {
   STORAGE_QUOTA_GRACE_BYTES,
 } from '@/utils/access';
 import { getDownloadSignedUrl, getUploadSignedUrl, isSafeObjectKeyName } from '@/utils/object';
+import { readStorageUsage } from '@/utils/storageQuota';
 import { READEST_PUBLIC_STORAGE_BASE_URL } from '@/services/constants';
 
 // One book file at most (the presigned URL signs the exact size, so the
@@ -15,31 +16,6 @@ const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 // Temporary files are small images (the desktop app's cover for Discord):
 // they skip the storage quota, so they stay tiny.
 const MAX_TEMP_UPLOAD_BYTES = 2 * 1024 * 1024;
-
-// The reader's live storage, from the database. The SQL function
-// (ouiread-extras.sql) sums it in one query; until it exists, the rows are
-// added up page by page (the API returns at most 1,000 rows at a time).
-// NaN on any error: the caller refuses.
-const readStorageUsage = async (
-  supabase: ReturnType<typeof createSupabaseAdminClient>,
-  userId: string,
-): Promise<number> => {
-  const { data, error } = await supabase.rpc('ouiread_storage_usage', { p_user_id: userId });
-  if (!error) return Number(data);
-  let total = 0;
-  for (let from = 0; ; from += 1000) {
-    const { data: rows, error: rowsError } = await supabase
-      .from('files')
-      .select('file_size')
-      .eq('user_id', userId)
-      .is('deleted_at', null)
-      .order('id')
-      .range(from, from + 999);
-    if (rowsError || !rows) return NaN;
-    for (const row of rows) total += Number(row.file_size) || 0;
-    if (rows.length < 1000) return total;
-  }
-};
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   await runMiddleware(req, res, corsAllMethods);
@@ -116,10 +92,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (fetchError && fetchError.code !== 'PGRST116') {
       return res.status(500).json({ error: fetchError.message });
     }
-    let objSize = size;
+    // The upload URL binds the declared size (utils/r2.ts), so the row must
+    // record that same size: a row kept at its old size while a new URL is
+    // signed for 500 MB would let the bytes in unbilled. A row left
+    // soft-deleted would not count at all, so it comes back too.
     let insertedId: string | null = null;
+    let previous: { id: string; file_size: number; deleted_at: string | null } | null = null;
     if (existingRecord) {
-      objSize = existingRecord.file_size;
+      if (Number(existingRecord.file_size) !== size || existingRecord.deleted_at) {
+        const { error: updateError } = await supabase
+          .from('files')
+          .update({ file_size: size, deleted_at: null })
+          .eq('id', existingRecord.id);
+        if (updateError) return res.status(500).json({ error: updateError.message });
+        previous = {
+          id: existingRecord.id,
+          file_size: existingRecord.file_size,
+          deleted_at: existingRecord.deleted_at ?? null,
+        };
+      }
     } else {
       const { data: inserted, error: insertError } = await supabase
         .from('files')
@@ -139,24 +130,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       insertedId = inserted?.id ?? null;
     }
 
-    const dropInserted = async () => {
+    // Takes back what this refused request wrote to the row.
+    const undoRow = async () => {
       if (insertedId) await supabase.from('files').delete().eq('id', insertedId);
+      if (previous) {
+        await supabase
+          .from('files')
+          .update({ file_size: previous.file_size, deleted_at: previous.deleted_at })
+          .eq('id', previous.id);
+      }
     };
     const usage = await readStorageUsage(supabase, user.id);
     if (!Number.isFinite(usage)) {
-      await dropInserted();
+      await undoRow();
       return res.status(503).json({ error: 'Storage usage unavailable' });
     }
     if (usage > quota + STORAGE_QUOTA_GRACE_BYTES) {
-      await dropInserted();
+      await undoRow();
+      const added = insertedId
+        ? size
+        : previous
+          ? size - (previous.deleted_at ? 0 : Number(previous.file_size) || 0)
+          : 0;
       return res.status(403).json({
         error: 'Insufficient storage quota',
-        usage: insertedId ? usage - size : usage,
+        usage: usage - added,
       });
     }
 
     try {
-      const uploadUrl = await getUploadSignedUrl(fileKey, objSize, 1800);
+      const uploadUrl = await getUploadSignedUrl(fileKey, size, 1800);
 
       res.status(200).json({
         uploadUrl,

@@ -1,5 +1,22 @@
 import { customAlphabet } from 'nanoid';
 import { createSupabaseAdminClient } from '@/utils/supabase';
+import { CATALOGUE } from '@/libs/ouiread/catalogue';
+
+// The Lis et Lead library is paid (Plus, or 2.99 € a book): its books are
+// never handed out by a public link (audit of 2 Dec 2026). They are known by
+// their fingerprint (`hash` in public/catalogue/liste.json, the same partial
+// MD5 the library gives the book). The welcome books stay shareable: every
+// account gets them for free.
+const CATALOGUE_HASHES = new Set(CATALOGUE.map((livre) => livre.hash.toLowerCase()));
+
+export const isCatalogueBookHash = (bookHash: string): boolean =>
+  CATALOGUE_HASHES.has(bookHash.trim().toLowerCase());
+
+// Shown as is by the share window (ShareBookDialog) and the share page.
+export const NOT_SHAREABLE_BODY = {
+  error: 'Les livres de la bibliothèque Lis et Lead ne se partagent pas par lien.',
+  code: 'not_shareable',
+};
 
 // 22-char URL-safe alphabet (alphanumeric only — no `-` or `_`). Avoids
 // punctuation that some chat clients linkify oddly.
@@ -37,6 +54,7 @@ export type ShareLookupRejection =
   | { kind: 'revoked' }
   | { kind: 'expired' }
   | { kind: 'source_deleted' }
+  | { kind: 'not_shareable' }
   | { kind: 'lookup_failed'; detail?: string };
 
 export interface ResolvedShare {
@@ -90,6 +108,10 @@ export const resolveActiveShare = async (
   }
   if (new Date(row.expires_at).getTime() < Date.now()) {
     return { ok: false, reason: { kind: 'expired' } };
+  }
+  // A link made before /api/share/create refused catalogue books stops here.
+  if (isCatalogueBookHash(row.book_hash)) {
+    return { ok: false, reason: { kind: 'not_shareable' } };
   }
 
   const { data: files, error: filesError } = await supabase
@@ -149,6 +171,8 @@ export const rejectionToHttp = (
         status: 410,
         body: { error: 'Shared book is no longer available', code: 'source_deleted' },
       };
+    case 'not_shareable':
+      return { status: 403, body: NOT_SHAREABLE_BODY };
     case 'lookup_failed':
       console.error('Share lookup failed:', reason.detail);
       return { status: 500, body: { error: 'Could not look up share' } };
