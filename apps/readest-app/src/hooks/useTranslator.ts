@@ -10,6 +10,7 @@ import {
 } from '@/services/translators';
 import { getFromCache, storeInCache, UseTranslatorOptions } from '@/services/translators';
 import { polish, preprocess } from '@/services/translators';
+import { ourTranslationOf, ourTranslationsReady } from '@/services/translators/ourTranslations';
 import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
 import { useTranslation } from './useTranslation';
@@ -60,110 +61,128 @@ export function useTranslator({
         return textsToTranslate;
       }
 
-      const textsNeedingTranslation: string[] = [];
-      const indicesNeedingTranslation: number[] = [];
-
-      await Promise.all(
-        textsToTranslate.map(async (text, index) => {
-          if (!text?.trim()) return;
-
-          const cachedTranslation = await getFromCache(
-            text,
-            sourceLanguage,
-            targetLanguage,
-            selectedProvider,
-          );
-          if (cachedTranslation) return;
-
-          textsNeedingTranslation.push(text);
-          indicesNeedingTranslation.push(index);
-        }),
-      );
-
-      if (textsNeedingTranslation.length === 0) {
-        const results = await Promise.all(
-          textsToTranslate.map((text) =>
-            getFromCache(text, sourceLanguage, targetLanguage, selectedProvider).then(
-              (cached) => cached || text,
-            ),
-          ),
-        );
-
-        return enablePolishing ? polish(results, targetLanguage) : results;
-      }
-
-      setLoading(true);
-
-      try {
-        const translator = translators.find((t) => t.name === selectedProvider);
-        if (!translator) {
-          throw new Error(`No translator found for provider: ${selectedProvider}`);
-        }
-        const translatedTexts = await translator.translate(
-          textsNeedingTranslation,
-          sourceLanguage,
-          targetLanguage,
-          token,
-          useCache,
-        );
+      // The reader's translator, for what our own translation does not cover.
+      const viaTranslator = async (prepared: string[]): Promise<string[]> => {
+        const textsToTranslate = prepared;
+        const textsNeedingTranslation: string[] = [];
+        const indicesNeedingTranslation: number[] = [];
 
         await Promise.all(
-          textsNeedingTranslation.map(async (text, index) => {
-            return storeInCache(
+          textsToTranslate.map(async (text, index) => {
+            if (!text?.trim()) return;
+
+            const cachedTranslation = await getFromCache(
               text,
-              translatedTexts[index] || '',
               sourceLanguage,
               targetLanguage,
               selectedProvider,
             );
+            if (cachedTranslation) return;
+
+            textsNeedingTranslation.push(text);
+            indicesNeedingTranslation.push(index);
           }),
         );
 
-        const results = [...textsToTranslate];
-        indicesNeedingTranslation.forEach((originalIndex, translationIndex) => {
-          results[originalIndex] = translatedTexts[translationIndex] || '';
-        });
+        if (textsNeedingTranslation.length === 0) {
+          const results = await Promise.all(
+            textsToTranslate.map((text) =>
+              getFromCache(text, sourceLanguage, targetLanguage, selectedProvider).then(
+                (cached) => cached || text,
+              ),
+            ),
+          );
 
-        await Promise.all(
-          results.map(async (_, index) => {
-            if (!indicesNeedingTranslation.includes(index)) {
-              const originalText = textsToTranslate[index];
-              if (!originalText?.trim()) return;
+          return enablePolishing ? polish(results, targetLanguage) : results;
+        }
 
-              const cachedTranslation = await getFromCache(
-                originalText,
+        setLoading(true);
+
+        try {
+          const translator = translators.find((t) => t.name === selectedProvider);
+          if (!translator) {
+            throw new Error(`No translator found for provider: ${selectedProvider}`);
+          }
+          const translatedTexts = await translator.translate(
+            textsNeedingTranslation,
+            sourceLanguage,
+            targetLanguage,
+            token,
+            useCache,
+          );
+
+          await Promise.all(
+            textsNeedingTranslation.map(async (text, index) => {
+              return storeInCache(
+                text,
+                translatedTexts[index] || '',
                 sourceLanguage,
                 targetLanguage,
                 selectedProvider,
               );
+            }),
+          );
 
-              if (cachedTranslation) {
-                results[index] = cachedTranslation;
-              }
-            }
-          }),
-        );
-
-        setLoading(false);
-        return enablePolishing ? polish(results, targetLanguage) : results;
-      } catch (err) {
-        if (err instanceof Error && err.message.includes(ErrorCodes.DAILY_QUOTA_EXCEEDED)) {
-          eventDispatcher.dispatch('toast', {
-            timeout: 5000,
-            message: _(
-              'Daily translation quota reached. Upgrade your plan to continue using AI translations.',
-            ),
-            type: 'error',
+          const results = [...textsToTranslate];
+          indicesNeedingTranslation.forEach((originalIndex, translationIndex) => {
+            results[originalIndex] = translatedTexts[translationIndex] || '';
           });
-          // The next paragraphs go to the first provider still available. This
-          // used to be Azure, whose token endpoint answers 404 (15 Oct 2026):
-          // every paragraph after the quota then stayed untranslated.
-          const fallback = getTranslators().find((t) => isTranslatorAvailable(t, !!token));
-          if (fallback) setSelectedProvider(fallback.name as TranslatorName);
+
+          await Promise.all(
+            results.map(async (_, index) => {
+              if (!indicesNeedingTranslation.includes(index)) {
+                const originalText = textsToTranslate[index];
+                if (!originalText?.trim()) return;
+
+                const cachedTranslation = await getFromCache(
+                  originalText,
+                  sourceLanguage,
+                  targetLanguage,
+                  selectedProvider,
+                );
+
+                if (cachedTranslation) {
+                  results[index] = cachedTranslation;
+                }
+              }
+            }),
+          );
+
+          setLoading(false);
+          return enablePolishing ? polish(results, targetLanguage) : results;
+        } catch (err) {
+          if (err instanceof Error && err.message.includes(ErrorCodes.DAILY_QUOTA_EXCEEDED)) {
+            eventDispatcher.dispatch('toast', {
+              timeout: 5000,
+              message: _(
+                'Daily translation quota reached. Upgrade your plan to continue using AI translations.',
+              ),
+              type: 'error',
+            });
+            // The next paragraphs go to the first provider still available. This
+            // used to be Azure, whose token endpoint answers 404 (15 Oct 2026):
+            // every paragraph after the quota then stayed untranslated.
+            const fallback = getTranslators().find((t) => isTranslatorAvailable(t, !!token));
+            if (fallback) setSelectedProvider(fallback.name as TranslatorName);
+          }
+          setLoading(false);
+          throw err instanceof Error ? err : new Error(String(err));
         }
-        setLoading(false);
-        throw err instanceof Error ? err : new Error(String(err));
-      }
+      };
+
+      // Our own French first (« It Works » in « Ça marche »'s words, the same for
+      // every reader; services/translators/ourTranslations.ts), as it is, without
+      // polish. Nothing is paid for these paragraphs.
+      await ourTranslationsReady();
+      const ours = textsToTranslate.map((text, i) =>
+        text?.trim()
+          ? (ourTranslationOf(input[i], targetLanguage) ?? ourTranslationOf(text, targetLanguage))
+          : undefined,
+      );
+      if (!ours.some(Boolean)) return viaTranslator(textsToTranslate);
+      const rest = textsToTranslate.map((text, i) => (ours[i] ? '' : text));
+      const others = rest.every((t) => !t?.trim()) ? rest : await viaTranslator(rest);
+      return others.map((text, i) => ours[i] ?? text);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedProvider, sourceLang, targetLang, translator, token],

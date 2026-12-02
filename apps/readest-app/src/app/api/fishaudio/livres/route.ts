@@ -6,13 +6,17 @@ import { SHARED_BOOK_VOICE_IDS } from '@/services/tts/fishVoices';
 // libs/ouiread/livresVoix.ts). The site reads the French ones in Claire when no
 // voice was chosen for the book (useTTSControl). Public: these books are given
 // to every account, and a fingerprint says nothing about who has them.
+// `traduits`: the books we give in English whose French is ours too (« It Works »
+// in « Ça marche »'s words, api/fishaudio/traduction), the same for every reader.
 export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<Response> {
   const bucket = getVoiceBucket();
-  const { hashes } = bucket ? await loadOurBooks(bucket) : { hashes: [] as string[] };
+  const { hashes, translated } = bucket
+    ? await loadOurBooks(bucket)
+    : { hashes: [] as string[], translated: [] as string[] };
   return Response.json(
-    { hashes, voices: SHARED_BOOK_VOICE_IDS },
+    { hashes, traduits: translated, voices: SHARED_BOOK_VOICE_IDS },
     { headers: { 'Cache-Control': 'public, max-age=600' } },
   );
 }

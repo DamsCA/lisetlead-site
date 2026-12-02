@@ -36,7 +36,8 @@ import { useTTSMediaSession } from './useTTSMediaSession';
 import { mesurer } from '@/utils/mesure';
 import { offrirPlus, peutOffrirPlus, prenomVoix } from '@/utils/offrePlus';
 import { FISH_AUDIO_VOICES } from '@/services/tts/fishVoices';
-import { isOurBook } from '@/services/tts/ourBooks';
+import { hasOurTranslation, isOurBook } from '@/services/tts/ourBooks';
+import { ourTranslationOf, ourTranslationsReady } from '@/services/translators/ourTranslations';
 import { FISH_VOICE_BY_DEFAULT } from '@/services/features';
 import { isSameLang } from '@/utils/lang';
 
@@ -832,13 +833,18 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       // One of our books, and no voice chosen for it in the voice panel
       // (viewSettings.ttsVoice): read with the voice its shared audio is made
       // in (TTSController.readWithSharedBookVoice). French books only: that
-      // audio is their own French text. « It Works » is English, and what its
-      // reader hears (the English, or his own translation) is never free.
+      // audio is their own French text.
       // Asked now, answered by the time the voices are ready.
-      const ourBook =
-        FISH_VOICE_BY_DEFAULT && !viewSettings.ttsVoice && isSameLang(primaryLang, 'fr')
+      // « It Works » heard in French only: its French is ours too (« Ça marche »'s
+      // words, the same for every reader), free in Claire and Mathieu.
+      const ttsLang = getTTSTargetLang();
+      const ourBook = !(FISH_VOICE_BY_DEFAULT && !viewSettings.ttsVoice)
+        ? Promise.resolve(false)
+        : isSameLang(primaryLang, 'fr')
           ? isOurBook(bookData.book.hash).catch(() => false)
-          : Promise.resolve(false);
+          : !isSameLang(primaryLang, 'fr') && isSameLang(ttsLang, 'fr')
+            ? hasOurTranslation(bookData.book.hash).catch(() => false)
+            : Promise.resolve(false);
 
       if (ttsControllerRef.current) {
         // AWAIT a real shutdown, not a fire-and-forget stop(). stop() leaves the
@@ -897,10 +903,18 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             const results: (string | null)[] = new Array<string | null>(processed.length).fill(
               null,
             );
+            // Our own French (« It Works » in « Ça marche »'s words), as the page
+            // shows it: without polish, nothing paid (services/translators/ourTranslations).
+            await ourTranslationsReady();
+            const ours = processed.map((t, i) =>
+              t.trim()
+                ? (ourTranslationOf(texts[i], targetLang) ?? ourTranslationOf(t, targetLang))
+                : undefined,
+            );
             const missing: { idx: number; text: string }[] = [];
             for (let i = 0; i < processed.length; i++) {
               const t = processed[i]!;
-              if (!t.trim()) continue;
+              if (!t.trim() || ours[i]) continue;
               const cached = await getFromCache(t, sourceLang, targetLang, provider);
               if (cached) results[i] = cached;
               else missing.push({ idx: i, text: t });
@@ -927,9 +941,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             // applied — return the same final form so pre-generated audio keys
             // match the spoken text exactly.
             const rules = getCorrectionRules(vs.proofreadRules);
-            return results.map((r) =>
-              r ? applyRulesToText(polish([r], targetLang)[0] ?? r, rules) : null,
-            );
+            return results.map((r, i) => {
+              const own = ours[i];
+              if (own) return applyRulesToText(own, rules);
+              return r ? applyRulesToText(polish([r], targetLang)[0] ?? r, rules) : null;
+            });
           } catch (err) {
             console.warn('[TTS] prefetch translation failed', err);
             return null;

@@ -164,6 +164,8 @@ export const loadChunker = async () => {
     voices,
     isSameLang: lang.isSameLang,
     parse: (content, mediaType) => new window.DOMParser().parseFromString(content, mediaType),
+    // Another module of the reader, run as the reader runs it.
+    load: (modulePath) => server.ssrLoadModule(modulePath),
     close: () => server.close(),
   };
 };

@@ -18,6 +18,7 @@ vi.mock('@/store/readerStore', () => {
   return { useReaderStore: (selector: (s: typeof state) => unknown) => selector(state) };
 });
 vi.mock('@/store/readerProgressStore', () => ({ useBookProgress: () => null }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ token: null }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 const translate = vi.fn(async (texts: string[]) => texts.map((t) => `FR ${t}`));
 vi.mock('@/hooks/useTranslator', () => ({ useTranslator: () => ({ translate }) }));

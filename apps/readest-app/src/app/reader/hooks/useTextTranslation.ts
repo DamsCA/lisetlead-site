@@ -12,6 +12,9 @@ import { getLocale } from '@/utils/misc';
 import { createTranslationWrapper, SAME_IN_TRANSLATION } from '@/utils/translationDom';
 import { voiceLog } from '@/utils/voiceLog';
 import { applyRulesToText, getCorrectionRules } from '@/services/transformers/proofread';
+import { loadOurTranslation } from '@/services/translators/ourTranslations';
+import { useBookDataStore } from '@/store/bookDataStore';
+import { useAuth } from '@/context/AuthContext';
 
 export function useTextTranslation(
   bookKey: string,
@@ -37,6 +40,14 @@ export function useTextTranslation(
     provider,
     targetLang: targetLang || getLocale(),
   } as UseTranslatorOptions);
+
+  // Our own French for a book we give in English (« It Works » in « Ça marche »'s
+  // words): fetched as the book opens, before its first paragraph is translated.
+  const { token } = useAuth();
+  const bookHash = useBookDataStore((s) => s.getBookData(bookKey)?.book?.hash);
+  useEffect(() => {
+    void loadOurTranslation(bookHash, token);
+  }, [bookHash, token]);
 
   const translateRef = useRef(translate);
   const observerRef = useRef<IntersectionObserver | null>(null);
