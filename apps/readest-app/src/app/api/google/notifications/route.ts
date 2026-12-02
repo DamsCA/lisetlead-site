@@ -2,27 +2,37 @@ import { NextResponse } from 'next/server';
 import { handleGoogleNotification } from '@/libs/payment/iap/google/notifications';
 import { recordIapWebhook } from '@/libs/payment/iap/telemetry';
 
+/** Compares two secrets without stopping at the first different character. */
+const memeJeton = (recu: string, attendu: string) => {
+  const a = new TextEncoder().encode(recu);
+  const b = new TextEncoder().encode(attendu);
+  let difference = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) difference |= (a[i] ?? 0) ^ b[i]!;
+  return difference === 0;
+};
+
 // Google Play Real-Time Developer Notifications (RTDN) endpoint, delivered via a
 // Cloud Pub/Sub push subscription. The push URL must include the shared secret
 // (`?token=...`) matching GOOGLE_RTDN_VERIFICATION_TOKEN; the notification state
 // itself is re-verified against the Play Developer API in the handler.
+// Without that secret configured, every call is refused (audit of 2 Dec 2026:
+// the route answered anyone, so a forged message could reach the handler).
 export async function POST(request: Request) {
   const startedAt = Date.now();
 
   const expectedToken = process.env['GOOGLE_RTDN_VERIFICATION_TOKEN'];
-  if (expectedToken) {
-    const token = new URL(request.url).searchParams.get('token');
-    if (token !== expectedToken) {
-      recordIapWebhook({
-        provider: 'google',
-        outcome: 'rejected',
-        reason: 'invalid_token',
-        durationMs: Date.now() - startedAt,
-      });
-      return NextResponse.json({ error: 'Invalid verification token' }, { status: 401 });
+  const token = new URL(request.url).searchParams.get('token');
+  if (!expectedToken || !token || !memeJeton(token, expectedToken)) {
+    if (!expectedToken) {
+      console.error('GOOGLE_RTDN_VERIFICATION_TOKEN is not set: Google notifications are refused');
     }
-  } else {
-    console.warn('GOOGLE_RTDN_VERIFICATION_TOKEN is not set; skipping token verification');
+    recordIapWebhook({
+      provider: 'google',
+      outcome: 'rejected',
+      reason: expectedToken ? 'invalid_token' : 'token_not_configured',
+      durationMs: Date.now() - startedAt,
+    });
+    return NextResponse.json({ error: 'Invalid verification token' }, { status: 401 });
   }
 
   let messageData: unknown;

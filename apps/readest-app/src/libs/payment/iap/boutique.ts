@@ -249,6 +249,10 @@ export const ligneBoutique = async (
   return (data as LigneBoutique | null) ?? null;
 };
 
+/** A notification sent before the row's last check: older news, to be ignored. */
+export const notificationPerimee = (ligne: LigneBoutique, quand: Date) =>
+  !!ligne.checked_at && Date.parse(ligne.checked_at) > quand.getTime();
+
 /**
  * Writes what a store notification says about a purchase: a renewal moves
  * expires_at, a refund, revocation or expiry ends Plus. `quand` is when the
@@ -259,7 +263,7 @@ export const majLigneBoutique = async (
   ligne: LigneBoutique,
   maj: { status: StatutBoutique; expiresAt?: Date | null; quand: Date },
 ): Promise<boolean> => {
-  if (ligne.checked_at && Date.parse(ligne.checked_at) > maj.quand.getTime()) return false;
+  if (notificationPerimee(ligne, maj.quand)) return false;
   const champs: Record<string, string> = {
     status: maj.status,
     checked_at: maj.quand.toISOString(),

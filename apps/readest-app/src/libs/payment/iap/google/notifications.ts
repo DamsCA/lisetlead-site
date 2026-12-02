@@ -6,6 +6,7 @@ import {
   BUNDLE_ID,
   ligneBoutique,
   majLigneBoutique,
+  notificationPerimee,
   statutDeLErreur,
   verifyGoogle,
 } from '../boutique';
@@ -113,13 +114,38 @@ const buildFallbackPurchase = (
 });
 
 /**
+ * Google's own word on a Lis et Lead purchase before Plus is ended because of a
+ * notification (audit of 2 Dec 2026: a forged message could cut someone's
+ * Plus). Same check as /api/store/verify (verifyGoogle). `termine` when Google
+ * says the purchase no longer gives Plus, or that the token is no valid
+ * purchase at all (unknown, gone). Google out of reach, our own keys refused,
+ * or anything unexpected: throws, the route answers 500 and Pub/Sub delivers
+ * the notification again.
+ */
+const finSelonGoogle = async (
+  purchaseToken: string,
+): Promise<{ termine: boolean; expiresAt?: Date }> => {
+  try {
+    const verifie = await verifyGoogle(purchaseToken);
+    return { termine: !verifie.active, expiresAt: verifie.expiresAt };
+  } catch (e) {
+    const code = e instanceof Error ? e.message : String(e);
+    if (/^GOOGLE_(\d{3}|WRONG_PRODUCT)$/.test(code) && statutDeLErreur(code) === 402) {
+      return { termine: true };
+    }
+    throw e;
+  }
+};
+
+/**
  * Lis et Lead Plus bought in the app is recorded by /api/store/verify in
  * store_subscriptions, keyed by the purchase token (audit of 30 Nov 2026: a
  * refund left Plus on until the end of the period, a renewal was only seen
- * when the app opened). Terminal events end Plus; any other event (renewal,
- * recovery, cancellation that runs to the end of the period, grace period…)
- * asks Google for the subscription's own state and end date. Null when the
- * token is not a Lis et Lead purchase.
+ * when the app opened). Terminal events end Plus once Google confirms the
+ * subscription no longer gives it; any other event (renewal, recovery,
+ * cancellation that runs to the end of the period, grace period…) asks Google
+ * for the subscription's own state and end date. Null when the token is not a
+ * Lis et Lead purchase.
  */
 async function handleLisEtLeadSubscription(
   notificationType: number,
@@ -130,10 +156,20 @@ async function handleLisEtLeadSubscription(
   if (!ligne) return null;
   const terminal = overrideStatus('active', notificationType);
   if (terminal === 'revoked' || terminal === 'expired') {
-    const applique = await majLigneBoutique(ligne, { status: terminal, quand });
-    return applique
-      ? { handled: true, status: terminal, notificationType }
-      : { handled: false, reason: 'stale_notification', status: terminal, notificationType };
+    if (notificationPerimee(ligne, quand)) {
+      return { handled: false, reason: 'stale_notification', status: terminal, notificationType };
+    }
+    const fin = await finSelonGoogle(purchaseToken);
+    // Google still gives Plus: a forged message, or Google not up to date yet.
+    // Nothing changes; the 500 makes Pub/Sub deliver a real one again later.
+    if (!fin.termine) throw new Error('GOOGLE_STILL_ACTIVE');
+    // Google's answer is its state now: newer than any earlier check.
+    await majLigneBoutique(ligne, {
+      status: terminal,
+      expiresAt: fin.expiresAt,
+      quand: new Date(),
+    });
+    return { handled: true, status: terminal, notificationType };
   }
   let verifie;
   try {
@@ -216,16 +252,26 @@ async function handleVoidedPurchase(
   const supabase = createSupabaseAdminClient();
 
   if (productType === VOIDED_PRODUCT_TYPE_SUBSCRIPTION) {
-    // A refunded Lis et Lead subscription: Plus ends now.
+    // A refunded Lis et Lead subscription: Plus ends now, once Google confirms
+    // it. A refund of one past order can leave the subscription running: then
+    // Google still gives Plus and nothing changes (no retry: the order stays
+    // refunded; a revocation comes as its own notification).
     const ligne = await ligneBoutique('android', purchaseToken);
     if (ligne) {
-      const applique = await majLigneBoutique(ligne, {
+      if (notificationPerimee(ligne, quandDe(eventTimeMillis))) {
+        return { handled: false, reason: 'stale_notification', status: 'revoked' };
+      }
+      const fin = await finSelonGoogle(purchaseToken);
+      if (!fin.termine) {
+        console.warn('Google voided purchase: the subscription is still active, Plus kept');
+        return { handled: false, reason: 'store_still_active', status: 'active' };
+      }
+      await majLigneBoutique(ligne, {
         status: 'revoked',
-        quand: quandDe(eventTimeMillis),
+        expiresAt: fin.expiresAt,
+        quand: new Date(),
       });
-      return applique
-        ? { handled: true, status: 'revoked' }
-        : { handled: false, reason: 'stale_notification', status: 'revoked' };
+      return { handled: true, status: 'revoked' };
     }
     const { data: row } = await supabase
       .from('google_iap_subscriptions')

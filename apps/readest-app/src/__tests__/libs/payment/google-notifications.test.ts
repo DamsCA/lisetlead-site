@@ -314,7 +314,10 @@ describe('handleGoogleNotification — Lis et Lead (store_subscriptions)', () =>
     expect(googleMocks.verifyPurchase).not.toHaveBeenCalled();
   });
 
-  it('a revocation ends Plus at once, without asking Google', async () => {
+  // Audit of 2 Dec 2026: a forged message must not cut a reader's Plus, so
+  // Google is asked before Plus ends; it ends when Google says it is over.
+  it('a revocation ends Plus once Google confirms it is over', async () => {
+    googleMocks.verifyGoogle.mockResolvedValue({ active: false, expiresAt: null });
     const sb = createSupabaseMock({ storeRow: ligne });
     h.supabase = sb;
 
@@ -322,10 +325,11 @@ describe('handleGoogleNotification — Lis et Lead (store_subscriptions)', () =>
 
     expect(res).toMatchObject({ handled: true, status: 'revoked' });
     expect(sb.captures.storeUpdates.at(-1)).toMatchObject({ status: 'revoked' });
-    expect(googleMocks.verifyGoogle).not.toHaveBeenCalled();
+    expect(googleMocks.verifyGoogle).toHaveBeenCalledWith(TOKEN);
   });
 
   it('a refund (voided purchase) ends Plus', async () => {
+    googleMocks.verifyGoogle.mockResolvedValue({ active: false, expiresAt: null });
     const sb = createSupabaseMock({ storeRow: ligne });
     h.supabase = sb;
 

@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
       custom_text: {
         submit: {
           message: essai
-            ? `Vous ne payez rien pendant ${ESSAI_JOURS} jours. Résiliez avant la fin de l’essai depuis votre compte et vous ne serez pas prélevé. En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite.`
+            ? `Vous ne payez rien pendant ${ESSAI_JOURS} jours. Résiliez avant la fin de l’essai depuis votre compte et vous ne serez pas prélevé. Un seul essai par carte : une carte qui a déjà servi à un essai Lis et Lead est prélevée dès aujourd’hui. En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite.`
             : `En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite. Vous pouvez résilier à tout moment depuis votre compte.`,
         },
       },

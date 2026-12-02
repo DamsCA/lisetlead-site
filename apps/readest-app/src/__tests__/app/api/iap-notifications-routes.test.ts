@@ -101,8 +101,10 @@ describe('POST /api/google/notifications', () => {
   });
 
   it('acknowledges an empty Pub/Sub message without processing', async () => {
+    // Every call needs the token now (audit of 2 Dec 2026).
+    process.env['GOOGLE_RTDN_VERIFICATION_TOKEN'] = 'secret';
     const res = await googlePOST(
-      jsonReq('https://web.readest.com/api/google/notifications', { message: {} }),
+      jsonReq('https://web.readest.com/api/google/notifications?token=secret', { message: {} }),
     );
     expect(res.status).toBe(200);
     expect(hooks.handleGoogleNotification).not.toHaveBeenCalled();
