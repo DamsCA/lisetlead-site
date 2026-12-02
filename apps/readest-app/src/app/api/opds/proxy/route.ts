@@ -38,6 +38,46 @@ async function fetchFollowingRedirects(
   throw new SsrfBlockedError('Too many redirects');
 }
 
+/**
+ * What the proxy hands back must never run as a page of lisetlead.com: a link
+ * to /api/opds/proxy?url=<attacker page> used to serve the attacker's HTML from
+ * our own origin, where its script could read the reader's session (audit of
+ * 2 Dec 2026). Only the headers the OPDS reader needs are forwarded (never
+ * Set-Cookie), and every answer is sandboxed: no script, no origin, no sniffing.
+ * The reader fetches these answers, so none of this changes what it sees.
+ */
+const FORWARDED_HEADERS = [
+  'content-type',
+  'content-disposition',
+  'content-language',
+  'etag',
+  'last-modified',
+  'www-authenticate',
+];
+const PAGE_TYPES = /(text\/html|xhtml|svg|javascript|ecmascript)/i;
+
+const SAFE_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': "sandbox; default-src 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const proxyHeaders = (upstream: Headers, extras: Record<string, string> = {}): Headers => {
+  const h = new Headers();
+  for (const name of FORWARDED_HEADERS) {
+    const value = upstream.get(name);
+    if (value) h.set(name, value);
+  }
+  for (const [key, value] of Object.entries(extras)) h.set(key, value);
+  // A page opened straight from the address bar is downloaded, never shown.
+  if (PAGE_TYPES.test(h.get('content-type') ?? '')) h.set('Content-Disposition', 'attachment');
+  for (const [key, value] of Object.entries(SAFE_HEADERS)) h.set(key, value);
+  return h;
+};
+
 async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
   // Cloudflare Workers incorrectly decodes %26 to & in the url parameter value,
   // causing query parameters within the proxied URL (like &start_index=26) to be
@@ -115,13 +155,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
         if (response.status === 401) {
           return new NextResponse(null, {
             status: 403,
-            headers: {
-              ...Object.fromEntries(response.headers.entries()),
-              'Cache-Control': 'no-store',
-              'Access-Control-Allow-Origin': '*',
-              'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-              'Access-Control-Allow-Headers': 'Content-Type',
-            },
+            headers: proxyHeaders(response.headers, { 'Cache-Control': 'no-store' }),
           });
         }
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -131,24 +165,12 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       if (response.status === 401) {
         return new NextResponse(data, {
           status: 403,
-          headers: {
-            ...Object.fromEntries(response.headers.entries()),
-            'Cache-Control': 'no-store',
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type',
-          },
+          headers: proxyHeaders(response.headers, { 'Cache-Control': 'no-store' }),
         });
       }
       return new NextResponse(data, {
         status: response.status,
-        headers: {
-          ...Object.fromEntries(response.headers.entries()),
-          'Cache-Control': 'no-store',
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
-        },
+        headers: proxyHeaders(response.headers, { 'Cache-Control': 'no-store' }),
       });
     }
 
@@ -165,49 +187,20 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
         `content-disposition=${upstreamContentDisposition ?? '(none)'}`,
     );
 
-    // Headers that must NOT be forwarded as-is when we proxy the body:
-    //  - content-encoding: fetch() has already decoded gzip/br/deflate, so
-    //    the body the client receives is plain. Forwarding the original
-    //    Content-Encoding makes the browser try to decode it again, which
-    //    truncates or empties the response. This was the cause of
-    //    Content-Length: 0 / 0-byte downloads from Calibre and similar.
-    //  - content-length: must match the bytes we actually emit (post-decode).
-    //    We set the right value below where we know it.
-    //  - transfer-encoding / connection / keep-alive: hop-by-hop headers,
-    //    must not cross the proxy boundary.
-    const excludedHeaders = new Set([
-      'content-encoding',
-      'content-length',
-      'transfer-encoding',
-      'connection',
-      'keep-alive',
-    ]);
-
-    // Use a Headers object so name comparison is case-insensitive — this
-    // prevents the `content-type` (lowercase from Headers.entries) and
-    // `Content-Type` (title-case override) duplication that produced
-    // "application/epub+zip, application/epub+zip" responses.
+    // Only the headers listed in FORWARDED_HEADERS cross the proxy: never
+    // content-encoding (fetch() already decoded the body) nor content-length
+    // (set below to the bytes actually sent), nor hop-by-hop headers.
     const buildResponseHeaders = (extras: Record<string, string>) => {
-      const h = new Headers();
-      for (const [key, value] of response.headers.entries()) {
-        if (!excludedHeaders.has(key.toLowerCase())) {
-          h.set(key, value);
-        }
-      }
       // Don't cache file downloads — a single broken response would otherwise
       // be cached for 5 minutes and keep returning 0 bytes. Catalog feeds
       // (XML/JSON) are still cacheable.
       const isFileDownload =
         stream === 'true' ||
         (upstreamContentDisposition ?? '').toLowerCase().includes('attachment');
-      h.set('Cache-Control', isFileDownload ? 'no-store' : 'public, max-age=300');
-      h.set('Access-Control-Allow-Origin', '*');
-      h.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-      h.set('Access-Control-Allow-Headers', 'Content-Type');
-      for (const [key, value] of Object.entries(extras)) {
-        h.set(key, value);
-      }
-      return h;
+      return proxyHeaders(response.headers, {
+        'Cache-Control': isFileDownload ? 'no-store' : 'public, max-age=300',
+        ...extras,
+      });
     };
 
     if (method === 'HEAD') {
