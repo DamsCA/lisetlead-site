@@ -39,6 +39,13 @@ const USAGE_TYPE = 'premium_voice_chars';
 // readers (scripts/voix-livres/pregenerer.mjs), so a reader rarely uses any.
 const OUR_BOOKS_USAGE_TYPE = 'our_books_voice_chars';
 const OUR_BOOKS_VOICE_CHARS_PER_MONTH = 150_000;
+// And for all readers together, per day (audit of 2 Dec 2026: accounts are
+// free and unlimited, and any new cut of a passage of our books counted as
+// ours, so scripts could keep Fish busy — five requests at once for the whole
+// account — and break its fair use). Our books are made ahead, so readers
+// need little; past this, they still hear what the shared memory has.
+const OUR_BOOKS_ALL_USAGE_TYPE = 'our_books_new_chars_all_readers';
+const OUR_BOOKS_ALL_CHARS_PER_DAY = 200_000;
 const MAX_CHARS_PER_REQUEST = 2_000;
 const MAX_BODY_CHARS = 16_000;
 
@@ -46,6 +53,29 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
+
+// The account the all-readers count of our books is kept on (usage_stats needs
+// a real account): the owner's first account in admins_stats. Read once.
+let counterAccount: Promise<string | null> | null = null;
+const readCounterAccount = async (): Promise<string | null> => {
+  try {
+    const { data } = await createSupabaseAdminClient()
+      .from('admins_stats')
+      .select('user_id')
+      .order('user_id')
+      .limit(1)
+      .maybeSingle();
+    return (data as { user_id?: string } | null)?.user_id ?? null;
+  } catch {
+    return null;
+  }
+};
+const ourBooksCounterAccount = async (): Promise<string | null> => {
+  counterAccount ??= readCounterAccount();
+  const id = await counterAccount;
+  if (!id) counterAccount = null;
+  return id;
+};
 
 // A few accounts listen without the monthly cap (the owner's own, for the
 // readers' leaderboard): public.plans.voice_unlimited, set by hand in the
@@ -124,7 +154,9 @@ export async function POST(req: NextRequest) {
   // What has been reserved (counted before the work, see UsageStatsManager.reserve)
   // and must be handed back if Fish Audio does not deliver.
   let reserved: { type: string; amount: number } | null = null;
+  let releaseAll: (() => Promise<void>) | null = null;
   const handBack = async () => {
+    if (releaseAll) return releaseAll();
     if (reserved) await UsageStatsManager.release(user.id, reserved.type, reserved.amount);
   };
 
@@ -152,7 +184,9 @@ export async function POST(req: NextRequest) {
         headers: {
           'Content-Type': contentType,
           'Cache-Control': 'no-store',
-          'X-Voice-Cache': 'hit',
+          // Said for our books only (public texts; pregenerer.mjs counts with
+          // it): for any other text it would tell what other readers read.
+          ...(ours ? { 'X-Voice-Cache': 'hit' } : {}),
         },
       });
     }
@@ -174,6 +208,35 @@ export async function POST(req: NextRequest) {
       if (r.status === 'over') return refuse(429, 'VOICE_QUOTA_EXCEEDED');
       if (r.status === 'error') return refuse(503, 'usage unavailable');
       reserved = { type, amount: text.length };
+      if (ours) {
+        // All readers together, per day. Unreadable count: the reader's own
+        // cap above still holds.
+        const counter = await ourBooksCounterAccount();
+        const all = counter
+          ? await UsageStatsManager.reserve(
+              counter,
+              OUR_BOOKS_ALL_USAGE_TYPE,
+              text.length,
+              'daily',
+              OUR_BOOKS_ALL_CHARS_PER_DAY,
+              meta,
+            )
+          : null;
+        if (all?.status === 'over') {
+          await handBack();
+          // 503: the app goes on with a standard voice, as when Fish is busy.
+          return refuse(503, 'OUR_BOOKS_BUSY');
+        }
+        if (counter && all?.status === 'ok') {
+          const own = reserved;
+          reserved = null;
+          const handBackBoth = async () => {
+            await UsageStatsManager.release(user.id, own.type, own.amount);
+            await UsageStatsManager.release(counter, OUR_BOOKS_ALL_USAGE_TYPE, text.length);
+          };
+          releaseAll = handBackBoth;
+        }
+      }
     }
   }
 
@@ -229,6 +292,10 @@ export async function POST(req: NextRequest) {
 
   return new Response(audio, {
     status: 200,
-    headers: { 'Content-Type': contentType, 'Cache-Control': 'no-store', 'X-Voice-Cache': 'miss' },
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-store',
+      ...(ours ? { 'X-Voice-Cache': 'miss' } : {}),
+    },
   });
 }

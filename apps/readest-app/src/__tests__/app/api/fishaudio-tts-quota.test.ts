@@ -106,6 +106,17 @@ vi.mock('@/utils/usage', () => ({
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
     from: (table: string) => {
+      // The owner's account, on which all readers' new sentences of our books
+      // are counted together.
+      if (table === 'admins_stats') {
+        return {
+          select: () => ({
+            order: () => ({
+              limit: () => ({ maybeSingle: async () => ({ data: { user_id: 'owner' } }) }),
+            }),
+          }),
+        };
+      }
       if (table !== 'plans') throw new Error(`unexpected table: ${table}`);
       return {
         select: () => ({ eq: () => ({ maybeSingle: async () => hooks.flag }) }),
@@ -258,8 +269,34 @@ describe('premium voice allowance', () => {
     expect((await ask('L’ami le lui a rendu avec ces seuls mots : "Ça marche."')).status).toBe(200);
     hooks.cached = true;
     expect((await ask('Note de l’éditeur.')).status).toBe(200);
-    // Only the new sentence was counted, and on our books' own bound.
-    expect(hooks.reserved.map((r) => r.type)).toEqual(['our_books_voice_chars']);
+    // Only the new sentence was counted, on our books' own bound and on all
+    // readers' daily bound.
+    expect(hooks.reserved.map((r) => r.type)).toEqual([
+      'our_books_voice_chars',
+      'our_books_new_chars_all_readers',
+    ]);
+  });
+
+  it('stops new sentences of our books for everyone past the daily bound, memory still served', async () => {
+    hooks.plan = 'free';
+    hooks.used['our_books_new_chars_all_readers'] = 199_990;
+    const res = await ask('L’ami le lui a rendu avec ces seuls mots : "Ça marche."');
+    expect(res.status).toBe(503);
+    expect(hooks.fishCalls).toEqual([]);
+    // The reader's own count is handed back.
+    expect(hooks.used['our_books_voice_chars'] ?? 0).toBe(0);
+    hooks.cached = true;
+    const hit = await ask('Note de l’éditeur.');
+    expect(hit.status).toBe(200);
+    expect(hit.headers.get('X-Voice-Cache')).toBe('hit');
+  });
+
+  it('never tells whether another text was already read by someone', async () => {
+    hooks.plan = 'plus';
+    hooks.cached = true;
+    const res = await ask('Une phrase d’un livre à moi.');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Voice-Cache')).toBeNull();
   });
 
   it('gives our books in Mathieu too, every book whose text is in R2', async () => {
@@ -302,7 +339,10 @@ describe('premium voice allowance', () => {
   it('does not count a subscriber’s new sentence of our books against his hours', async () => {
     hooks.used['premium_voice_chars'] = 119_999;
     expect((await ask('Note de l’éditeur.')).status).toBe(200);
-    expect(hooks.reserved).toEqual([{ type: 'our_books_voice_chars', amount: 18 }]);
+    expect(hooks.reserved).toEqual([
+      { type: 'our_books_voice_chars', amount: 18 },
+      { type: 'our_books_new_chars_all_readers', amount: 18 },
+    ]);
   });
 
   it('lets the owner’s unlimited account make our books’ audio past the bound', async () => {

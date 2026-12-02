@@ -1,31 +1,27 @@
-import { renderShareOgImage } from './render';
+import { NextResponse } from 'next/server';
+import { rejectionToHttp, resolveActiveShare } from '@/libs/shareServer';
 
-// Intentionally NO `export const runtime = 'edge'`.
+// GET /api/share/[token]/og.png — the picture chat apps show for a share link.
 //
-// OpenNext on Cloudflare can't bundle edge-runtime routes inside the default
-// server function — it errors with "OpenNext requires edge runtime function
-// to be defined in a separate function." Splitting into a second function
-// bundle is more config surgery than this route deserves.
-//
-// `next/og` (Satori + WASM yoga/resvg) has supported the default Node-compat
-// runtime since Next 13.4, and on Cloudflare via OpenNext the default
-// function IS already a Worker, so cold-start cost is similar to edge.
-//
-// The route file is `.ts` (not `.tsx`) so the Tauri static-export build
-// drops it via `pageExtensions: ['jsx', 'tsx']` in next.config.mjs — same
-// gating used by every other share API route. JSX rendering lives in the
-// sibling `render.tsx` which the bundler simply doesn't import in Tauri.
+// It used to be drawn per share with next/og's ImageResponse, which has a
+// remote code execution flaw in our Next.js version (GHSA-vcvr-r3jv-pc5j,
+// audit of 2 Dec 2026): code run there could read every secret of the site.
+// It is now our brand card, the one the site's own pages use. Still a stable
+// URL that answers 404 for a share that does not exist or was revoked.
 
 interface RouteParams {
   params: Promise<{ token: string }>;
 }
 
-// GET /api/share/[token]/og.png — server-rendered branded card for chat
-// unfurls. Stable URL, cached for an hour: unfurlers (iMessage, WhatsApp,
-// Twitter, Slack) cache aggressively, so a short-lived signed cover URL would
-// break previews after expiry. By proxying through this route we get a stable
-// URL even though the underlying R2 object is presigned per-fetch.
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
   const { token } = await params;
-  return renderShareOgImage(token);
+  const result = await resolveActiveShare(token);
+  if (!result.ok) {
+    const { status, body } = rejectionToHttp(result.reason);
+    return NextResponse.json(body, { status });
+  }
+  return NextResponse.redirect(new URL('/og-ouiread.png', request.url), {
+    status: 302,
+    headers: { 'Cache-Control': 'public, max-age=3600' },
+  });
 }

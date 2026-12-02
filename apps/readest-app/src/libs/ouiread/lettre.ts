@@ -82,3 +82,24 @@ export const habillerLettre = ({
 <p style="margin:22px 4px 0;font-size:12px;line-height:1.5;color:#6b7280">Vous recevez cette lettre parce que vous avez accepté les nouvelles de Lis et Lead. <a href="${desinscription}" style="color:#6b7280">Ne plus recevoir les nouvelles</a>.</p>
 </div></body></html>`;
 };
+
+// An address proven to be the reader's own (audit of 2 Dec 2026): new accounts
+// are confirmed automatically, so anyone could open an account with someone
+// else's address, tick yes, and have our letter sent to that person. Proven:
+// signed in with Google or Apple (they checked the address), or confirmed by
+// the reader from a link we sent (nouvelles_email.confirme).
+export const adresseProuvee = (meta: {
+  provider?: unknown;
+  providers?: unknown;
+  nouvelles_email?: { confirme?: unknown };
+}) => {
+  const providers = [
+    ...(Array.isArray(meta.providers) ? meta.providers : []),
+    meta.provider,
+  ].filter((p): p is string => typeof p === 'string');
+  return (
+    providers.includes('google') ||
+    providers.includes('apple') ||
+    meta.nouvelles_email?.confirme === true
+  );
+};

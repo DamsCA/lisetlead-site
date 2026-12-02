@@ -3,6 +3,7 @@ import {
   idDeLettre,
   lienDesinscription,
   secretLettre,
+  adresseProuvee,
 } from '@/libs/ouiread/lettre';
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
@@ -46,6 +47,7 @@ const abonnes = async (admin: ReturnType<typeof createSupabaseAdminClient>, lett
         lettre_recue?: Recue;
       };
       if (meta.nouvelles_email?.oui !== true || !u.email || !u.email_confirmed_at) continue;
+      if (!adresseProuvee(meta as Parameters<typeof adresseProuvee>[0])) continue;
       if (meta.lettre_recue?.id === lettre) continue;
       liste.push({ id: u.id, email: u.email, app_metadata: u.app_metadata ?? {} });
     }
@@ -132,7 +134,12 @@ export async function POST(req: Request): Promise<Response> {
       const meta = frais?.user?.app_metadata as
         | { nouvelles_email?: { oui?: boolean }; lettre_recue?: Recue }
         | undefined;
-      if (!meta || meta.nouvelles_email?.oui !== true || meta.lettre_recue?.id === lettre) {
+      if (
+        !meta ||
+        meta.nouvelles_email?.oui !== true ||
+        meta.lettre_recue?.id === lettre ||
+        !adresseProuvee(meta as Parameters<typeof adresseProuvee>[0])
+      ) {
         ecartes++;
         continue;
       }

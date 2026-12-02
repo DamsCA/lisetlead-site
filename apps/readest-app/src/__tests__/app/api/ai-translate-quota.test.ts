@@ -111,11 +111,12 @@ describe('AI translation allowance', () => {
   it('counts an unusable answer, hands back our own failures', async () => {
     hooks.aiAnswer = 'x'.repeat(500);
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(502);
-    expect(hooks.used['ai_translation_free_chars']).toBe(6);
+    // A short text counts as 60 characters: the model reads the instructions too.
+    expect(hooks.used['ai_translation_free_chars']).toBe(60);
     expect(hooks.released).toEqual([]);
     hooks.aiAnswer = new Error('upstream exploded');
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(502);
-    expect(hooks.released).toEqual([{ type: 'ai_translation_free_chars', amount: 6 }]);
+    expect(hooks.released).toEqual([{ type: 'ai_translation_free_chars', amount: 60 }]);
   });
 
   it('a book’s title page and contents lines barely touch the free taste', async () => {
@@ -132,6 +133,13 @@ describe('AI translation allowance', () => {
     expect((await res.json()).free_left).toBe(19);
   });
 
+  it('counts a one-letter call as 60 characters, so a script cannot run thousands of calls', async () => {
+    for (let i = 0; i < 3; i++) {
+      expect((await ask({ text: 'a', target: 'fr' })).status).toBe(200);
+    }
+    expect(hooks.used['ai_translation_free_chars']).toBe(180);
+  });
+
   it('caps a subscriber at 100,000 characters a day', async () => {
     hooks.plan = 'plus';
     hooks.used['ai_translation_chars'] = 99_999;
@@ -141,7 +149,7 @@ describe('AI translation allowance', () => {
   it('caps a subscriber at the Africa price at 50,000 characters a day', async () => {
     hooks.plan = 'plus';
     hooks.zone = 'afrique';
-    hooks.used['ai_translation_chars'] = 49_990;
+    hooks.used['ai_translation_chars'] = 49_940;
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(200);
     hooks.used['ai_translation_chars'] = 49_999;
     expect((await ask({ text: 'Hello.', target: 'fr' })).status).toBe(429);

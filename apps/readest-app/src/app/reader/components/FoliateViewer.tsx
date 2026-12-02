@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { isActivePageType, stripActiveContent } from '@/services/transformers/activeContent';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { convertBlobUrlToDataUrl, BookDoc, getDirection } from '@/libs/document';
@@ -277,6 +278,14 @@ const FoliateViewer: React.FC<{
               ],
             };
             return Promise.resolve(transformContent(ctx));
+          }
+          // A book's SVG or XML page: no script runs as our site (audit of 2 Dec 2026).
+          if (
+            typeof data === 'string' &&
+            isActivePageType(detail.type) &&
+            !viewSettings?.allowScript
+          ) {
+            return stripActiveContent(data, detail.type);
           }
           return data;
         })

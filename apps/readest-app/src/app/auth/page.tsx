@@ -30,7 +30,7 @@ import {
   GOOGLE_WEB_CLIENT_ID,
 } from '@/services/features';
 import { getAppleIdAuth, Scope } from './utils/appleIdAuth';
-import { startGoogleSignIn } from './utils/googleWeb';
+import { startGoogleSignIn, safeNext } from './utils/googleWeb';
 import { startAppleSignIn } from './utils/appleWeb';
 import { appliHote } from '@/utils/appliHote';
 import { authWithCustomTab, authWithSafari } from './utils/nativeAuth';
@@ -312,9 +312,11 @@ export default function AuthPage() {
     settings.keepLogin = false;
     setSettings(settings);
     saveSettings(envConfig, settings);
+    // Only a page of this site (audit of 2 Dec 2026: ?redirect= sent readers
+    // anywhere).
     const redirectTo = new URLSearchParams(window.location.search).get('redirect');
     if (redirectTo) {
-      router.push(redirectTo);
+      router.push(safeNext(redirectTo));
     } else {
       router.back();
     }
@@ -406,7 +408,7 @@ export default function AuthPage() {
         const now = Date.now();
         localStorage.setItem(lastRedirectAtKey, now.toString());
         if (now - lastRedirectAt > 3000) {
-          router.push(redirectTo ?? '/library');
+          router.push(safeNext(redirectTo));
         }
       }
     });

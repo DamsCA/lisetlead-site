@@ -104,6 +104,8 @@ interface AiBinding {
   ) => Promise<{ response?: unknown; usage?: unknown }>;
 }
 
+const MIN_CHARGED_CHARS = 60;
+
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
 export async function POST(req: Request): Promise<Response> {
@@ -137,7 +139,11 @@ export async function POST(req: Request): Promise<Response> {
   // check), and kept even when the answer turns out unusable: only our own
   // outages hand it back.
   const usageType = paid ? PAID_USAGE : FREE_USAGE;
-  const amount = text.length;
+  // Every call costs the model the instructions as well as the text: a short
+  // text counts as MIN_CHARGED_CHARS, so a script sending one letter at a time
+  // can't run thousands of paid calls on one day's allowance (audit of 2 Dec
+  // 2026: 12,000 calls a day on a free account, 100,000 on Plus).
+  const amount = Math.max(text.length, MIN_CHARGED_CHARS);
   const reservation = await UsageStatsManager.reserve(
     user.id,
     usageType,

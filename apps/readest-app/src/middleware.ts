@@ -35,6 +35,24 @@ const visitorScheme = (request: NextRequest) => {
   return request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase() ?? null;
 };
 
+// Every answer (audit of 2 Dec 2026): never sniffed into a page, and our pages
+// are never shown inside another site's frame (clickjacking). 'self' keeps the
+// reader's own book frames working.
+// The OPDS proxy's answers come from other sites: sandboxed as well, whichever
+// of this header and the route's own wins.
+const protect = (response: NextResponse, path: string) => {
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  response.headers.set(
+    'Content-Security-Policy',
+    path.startsWith('/api/opds/proxy')
+      ? "sandbox; default-src 'none'; frame-ancestors 'self'"
+      : "frame-ancestors 'self'",
+  );
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  return response;
+};
+
 export function middleware(request: NextRequest) {
   const isApi = request.nextUrl.pathname.startsWith('/api/');
   const host = (request.headers.get('host') || '').toLowerCase();
@@ -75,7 +93,7 @@ export function middleware(request: NextRequest) {
       response.headers.set(key, value);
     });
 
-    return response;
+    return protect(response, request.nextUrl.pathname);
   }
 
   // Cross-origin isolation enables SharedArrayBuffer, which the Turso WASM
@@ -99,7 +117,7 @@ export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const coep = path === '/s' || path.startsWith('/s/') ? 'credentialless' : 'require-corp';
   response.headers.set('Cross-Origin-Embedder-Policy', coep);
-  return response;
+  return protect(response, path);
 }
 
 export const config = {

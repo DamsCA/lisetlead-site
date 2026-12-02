@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { handleAuthCallback } from '@/helpers/auth';
+import { safeNext } from '@/app/auth/utils/googleWeb';
 
 export default function AuthCallback() {
   const router = useRouter();
@@ -16,7 +17,8 @@ export default function AuthCallback() {
     const accessToken = params.get('access_token');
     const refreshToken = params.get('refresh_token');
     const type = params.get('type');
-    const next = params.get('next') ?? '/';
+    // Only a page of this site after sign-in (audit of 2 Dec 2026).
+    const next = safeNext(params.get('next') ?? '/');
     const error = params.get('error');
     const errorDescription = params.get('error_description');
     const errorCode = params.get('error_code');

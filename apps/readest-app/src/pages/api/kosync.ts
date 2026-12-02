@@ -3,7 +3,8 @@ import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import { isLanAddress } from '@/utils/network';
 import { KoSyncProxyPayload } from '@/types/kosync';
 
-const validEndpoints = [/\/users\/create/, /\/users\/auth/, /\/syncs\/progress/];
+// Anchored (audit of 2 Dec 2026: "/x/users/auth" passed, any path could follow).
+const validEndpoints = [/^\/users\/create$/, /^\/users\/auth$/, /^\/syncs\/progress(\/[^/?#]+)?$/];
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   await runMiddleware(req, res, corsAllMethods);
@@ -18,6 +19,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  // JSON only: a form posted from another site must not drive this proxy.
+  if (!String(req.headers['content-type'] ?? '').includes('application/json')) {
+    return res.status(415).json({ error: 'application/json required' });
   }
 
   if (!serverUrl || !endpoint) {
@@ -58,10 +63,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const data = await response.text();
     res.status(response.status);
+    // Never shown as a page of our site: always JSON, never sniffed, sandboxed.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     try {
       res.json(JSON.parse(data));
     } catch {
-      res.send(data);
+      res.json({ error: 'Invalid response from sync server', status: response.status });
     }
   } catch (error) {
     console.error('[KOSYNC PROXY] Error:', error);

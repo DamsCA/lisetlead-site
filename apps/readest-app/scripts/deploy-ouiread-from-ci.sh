@@ -13,10 +13,21 @@ REPO=DamsCA/lisetlead-site
 RUN_ID="${1:-}"
 if [ -z "$RUN_ID" ]; then
   RUN_ID=$(gh run list --repo "$REPO" --workflow deploy-web-ouiread.yml --branch play-release \
-    --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+    --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
 fi
 [ -n "$RUN_ID" ] || { echo "Aucune construction réussie trouvée."; exit 1; }
 echo "construction GitHub : $RUN_ID"
+
+# Seulement une construction de NOTRE envoi de play-release, du commit qu'on a ici
+# (audit du 2 déc. 2026 : la demande de fusion d'un fork pouvait produire une pièce
+# jointe du même nom, mise en ligne avec tous les secrets du site).
+INFO=$(gh api "repos/$REPO/actions/runs/$RUN_ID"   --jq '[.event,.head_branch,.head_sha,.head_repository.full_name]|@tsv')
+read -r EVENT BRANCH SHA HEADREPO <<<"$INFO"
+LOCAL=$(git rev-parse play-release)
+if [ "$EVENT" != "push" ] || [ "$BRANCH" != "play-release" ] || [ "$SHA" != "$LOCAL" ]   || [ "$HEADREPO" != "$REPO" ]; then
+  echo "ABANDON : $RUN_ID n'est pas notre envoi de play-release ($EVENT $BRANCH $SHA $HEADREPO)."
+  exit 1
+fi
 
 rm -rf .open-next
 gh run download "$RUN_ID" --repo "$REPO" --name ouiread-web --dir .open-next

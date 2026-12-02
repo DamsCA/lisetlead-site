@@ -54,3 +54,17 @@ result*
 .claude/worktrees
 .claude/settings.local.json
 
+
+# Keys and credentials never belong in this public repository (audit of 2 Dec 2026)
+*.p8
+*.p12
+*.jks
+*.keystore
+*.pem
+.dev.vars
+.env.production
+.env.*.local
+google-services.json
+GoogleService-Info.plist
+*-sa.json
+*service-account*.json
