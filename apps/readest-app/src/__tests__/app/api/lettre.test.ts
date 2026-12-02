@@ -75,7 +75,8 @@ beforeEach(() => {
       id: 'u-oui',
       email: 'oui@x.fr',
       email_confirmed_at: confirme,
-      app_metadata: { nouvelles_email: { oui: true } },
+      // Signed in with Google: the address is proven (audit of 2 Dec 2026).
+      app_metadata: { provider: 'google', nouvelles_email: { oui: true } },
     },
     {
       id: 'u-non',
@@ -90,6 +91,14 @@ beforeEach(() => {
       email: 'pas@x.fr',
       email_confirmed_at: null,
       app_metadata: { nouvelles_email: { oui: true } },
+    },
+    // Said yes on an e-mail account confirmed automatically, the address never
+    // proven: anyone could have typed someone else's. Nothing is sent.
+    {
+      id: 'u-adresse-non-prouvee',
+      email: 'quelquun@x.fr',
+      email_confirmed_at: confirme,
+      app_metadata: { provider: 'email', nouvelles_email: { oui: true } },
     },
   ];
   vi.stubGlobal(
@@ -235,7 +244,10 @@ describe('POST /api/nouvelles/envoyer', () => {
       id: `lecteur-${i}`,
       email: `l${i}@x.fr`,
       email_confirmed_at: '2026-11-20T10:00:00Z',
-      app_metadata: { nouvelles_email: { oui: true } } as Record<string, unknown>,
+      app_metadata: { provider: 'google', nouvelles_email: { oui: true } } as Record<
+        string,
+        unknown
+      >,
     }));
     updateUserById.mockImplementation(
       async (id: string, maj: { app_metadata: Record<string, unknown> }) => {
