@@ -23,7 +23,18 @@
 // - liens_app_store_parti, liens_app_store_bloque, liens_app_store_android:
 //   what became of a tap on the App Store button of app/liens: the App Store
 //   opened (the page went away), it did not (the help is shown), or the phone
-//   is an Android (see below).
+//   is an Android.
+//
+// That App Store button (owner's go, 4 Dec 2026: « Oui, occupe-t'en »): TikTok's
+// browser on an iPhone does not open App Store links. From 30 Nov to 3 Dec, the
+// iPhones that tapped it in TikTok tapped again a second or two later, then took
+// the web button; TikTok has blocked App Store links on creators' pages since
+// March 2023. On Android the App Store is no use. So on Android the button says so
+// at once (#lel-aide-android); elsewhere it opens the App Store as before, and if
+// the page is still in front 1.5 s later, the page shows how to find the app in
+// the App Store (#lel-aide-ios). No way around TikTok's block is tried.
+//
+// Comments inside SONDE_PAGE are sent with every page: keep them short there.
 //
 // Plain ES5, so that the oldest in-app browsers run it; same rules as
 // utils/mesure.ts (never the owner's pages or devices, never throws).
@@ -50,15 +61,7 @@ export const SONDE_PAGE = `(function () {
         if (b) envoyer(b.getAttribute('data-lel'));
       } catch (e) {}
     }, true);
-    // The App Store button of app/liens (owner's go, 4 Dec 2026: « Oui, occupe-t'en »).
-    // TikTok's browser on an iPhone does not open App Store links: the 5 iPhones that
-    // tapped it from 30 Nov to 3 Dec tapped again 1 to 3 seconds later, then took the
-    // web button, and none reached the app (TikTok has blocked App Store links on
-    // creators' pages since March 2023). On Android the App Store is no use. So on
-    // Android the button says so at once; elsewhere it opens the App Store as before,
-    // and if the page is still in front 1.5 s later, the page shows how to find the
-    // app in the App Store (#lel-aide-ios). No way around TikTok's block is tried: the
-    // owner's account must not look like it dodges TikTok's rules.
+    // The App Store button of app/liens (see the top of utils/sondePage.ts).
     var essai = false;
     var aideDite = false;
     document.addEventListener('click', function (ev) {
