@@ -109,6 +109,8 @@ const EVENEMENTS = new Set([
   // The bell with the news, and the opinions and ideas button (30 Nov 2026).
   'annonces_vues',
   'avis_ouvert',
+  // The « Laisser un avis et des étoiles » button of the iPhone app (4 Dec 2026).
+  'noter_ouvert',
   // A book of the library bought on its own (api/stripe/livre, 30 Nov 2026).
   'livre_achat_vu',
   'livre_achat_choisi',
