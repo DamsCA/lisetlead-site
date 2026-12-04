@@ -106,6 +106,11 @@ const EVENEMENTS = new Set([
   'liens_web',
   'liens_app_store',
   'liens_play',
+  // What became of a tap on its App Store button (utils/sondePage.ts, 4 Dec 2026):
+  // the App Store opened, it did not and the help was shown, or an Android.
+  'liens_app_store_parti',
+  'liens_app_store_bloque',
+  'liens_app_store_android',
   // The bell with the news, and the opinions and ideas button (30 Nov 2026).
   'annonces_vues',
   'avis_ouvert',

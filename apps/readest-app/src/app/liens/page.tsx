@@ -14,6 +14,11 @@ import type { Metadata } from 'next';
 // the site's JavaScript is slow (TikTok's browser). The taps are counted by the
 // script at the top of every page (utils/sondePage.ts, data-lel): liens_livre,
 // liens_web, liens_app_store, liens_play; the page itself by MesureAudience.
+//
+// The App Store button (owner's go, 4 Dec 2026): TikTok's browser on an iPhone
+// does not open App Store links, and on Android the App Store is no use. The same
+// script (data-lel-app-store) shows #lel-aide-ios when the App Store did not open,
+// and #lel-aide-android on an Android. Neither sends the reader to the browser.
 
 const TITRE = 'Lis et Lead — trois livres offerts, lus en français';
 const DESCRIPTION =
@@ -108,6 +113,7 @@ const STYLES = `
 @media (prefers-reduced-motion: reduce) {
   .lel-liens-halo, .lel-liens-livre, .lel-liens-livre::after, .lel-liens-etoile { animation: none; }
 }
+.lel-liens-aide[hidden] { display: none !important; }
 `;
 
 const ETOILES = [
@@ -120,6 +126,9 @@ const ETOILES = [
 
 const bouton =
   'flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition active:scale-[0.98]';
+
+const aide =
+  'lel-liens-aide rounded-2xl bg-white/[0.07] px-4 py-3 text-left text-[15px] leading-snug ring-1 ring-[#e8c06a]/45';
 
 export default function LiensPage() {
   return (
@@ -187,6 +196,7 @@ export default function LiensPage() {
           <a
             href={APP_STORE}
             data-lel='liens_app_store'
+            data-lel-app-store='1'
             className={`${bouton} bg-black text-white ring-1 ring-white/20`}
           >
             <Pomme />
@@ -195,6 +205,26 @@ export default function LiensPage() {
               <span className='block text-[13px] font-medium opacity-70'>Sur iPhone</span>
             </span>
           </a>
+
+          <p id='lel-aide-ios' hidden aria-live='polite' className={aide}>
+            <span className='flex items-center gap-2 font-bold text-[#f3d48d]'>
+              <img src='/icon.png' alt='' width={22} height={22} className='shrink-0 rounded-md' />
+              Ouvrez l’App Store et cherchez « Lis et Lead »
+            </span>
+            <span className='mt-1 block text-[13px] text-[#f3ecdd]/75'>
+              Depuis cette page, l’App Store ne s’ouvre pas tout seul.
+            </span>
+          </p>
+
+          <p id='lel-aide-android' hidden aria-live='polite' className={aide}>
+            <span className='block font-bold text-[#f3d48d]'>
+              Sur Android, prenez l’application web
+            </span>
+            <span className='mt-1 block text-[13px] text-[#f3ecdd]/75'>
+              L’appli arrive bientôt sur Google Play. En attendant, l’application web marche déjà
+              sur Android : c’est le premier bouton, « Recevoir mes 3 livres offerts ».
+            </span>
+          </p>
 
           <button
             type='button'

@@ -19,7 +19,11 @@
 //   with their message in « chemin » after « ! »;
 // - retour_en_ligne: the phone got its connection back, which makes the
 //   service worker's registration reload the page (next.config.mjs,
-//   reloadOnOnline).
+//   reloadOnOnline);
+// - liens_app_store_parti, liens_app_store_bloque, liens_app_store_android:
+//   what became of a tap on the App Store button of app/liens: the App Store
+//   opened (the page went away), it did not (the help is shown), or the phone
+//   is an Android (see below).
 //
 // Plain ES5, so that the oldest in-app browsers run it; same rules as
 // utils/mesure.ts (never the owner's pages or devices, never throws).
@@ -46,6 +50,59 @@ export const SONDE_PAGE = `(function () {
         if (b) envoyer(b.getAttribute('data-lel'));
       } catch (e) {}
     }, true);
+    // The App Store button of app/liens (owner's go, 4 Dec 2026: « Oui, occupe-t'en »).
+    // TikTok's browser on an iPhone does not open App Store links: the 5 iPhones that
+    // tapped it from 30 Nov to 3 Dec tapped again 1 to 3 seconds later, then took the
+    // web button, and none reached the app (TikTok has blocked App Store links on
+    // creators' pages since March 2023). On Android the App Store is no use. So on
+    // Android the button says so at once; elsewhere it opens the App Store as before,
+    // and if the page is still in front 1.5 s later, the page shows how to find the
+    // app in the App Store (#lel-aide-ios). No way around TikTok's block is tried: the
+    // owner's account must not look like it dodges TikTok's rules.
+    var essai = false;
+    var aideDite = false;
+    document.addEventListener('click', function (ev) {
+      try {
+        var lien = ev.target && ev.target.closest ? ev.target.closest('[data-lel-app-store]') : null;
+        if (!lien) return;
+        var montrer = function (id) {
+          var aide = document.getElementById(id);
+          if (aide) aide.hidden = false;
+        };
+        var dire = function (evenement) {
+          if (aideDite) return;
+          aideDite = true;
+          envoyer(evenement);
+        };
+        if (/Android/i.test(navigator.userAgent || '')) {
+          ev.preventDefault();
+          montrer('lel-aide-android');
+          dire('liens_app_store_android');
+          return;
+        }
+        if (essai) return;
+        essai = true;
+        var parti = false;
+        var partir = function () {
+          if (parti) return;
+          parti = true;
+          envoyer('liens_app_store_parti');
+        };
+        var siCachee = function () {
+          if (document.visibilityState === 'hidden') partir();
+        };
+        document.addEventListener('visibilitychange', siCachee);
+        window.addEventListener('pagehide', partir);
+        setTimeout(function () {
+          essai = false;
+          document.removeEventListener('visibilitychange', siCachee);
+          window.removeEventListener('pagehide', partir);
+          if (parti || document.visibilityState === 'hidden') return;
+          montrer('lel-aide-ios');
+          dire('liens_app_store_bloque');
+        }, 1500);
+      } catch (e) {}
+    }, false);
     var sorte = 'navigate';
     try {
       var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
