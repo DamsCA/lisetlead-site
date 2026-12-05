@@ -28,8 +28,11 @@ const SITE = (process.env['NEXT_PUBLIC_API_BASE_URL'] || 'https://lisetlead.com'
   '',
 );
 
-export const dynamicParams = false;
-
+// No `dynamicParams = false` here. The site runs without an incremental cache
+// (open-next.config.ts, disableIncrementalCache), and for a `fallback: false`
+// page Next.js treats a cache miss as « not prerendered » and answers 404, even
+// for an id listed below: the 28 pages went live as 404 on 5 Dec 2026. An
+// unknown id still gets its 404 from notFound() in the page.
 export function generateStaticParams() {
   return CATALOGUE.map((l) => ({ livre: l.id }));
 }

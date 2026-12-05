@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import LivrePage, {
-  dynamicParams,
-  generateMetadata,
-  generateStaticParams,
-} from '@/app/bibliotheque/[livre]/page';
+import * as moduleLivre from '@/app/bibliotheque/[livre]/page';
+import LivrePage, { generateMetadata, generateStaticParams } from '@/app/bibliotheque/[livre]/page';
 import BibliothequePage from '@/app/bibliotheque/page';
 import { metadata as metadataLibrary } from '@/app/library/layout';
 import robots from '@/app/robots';
@@ -31,7 +28,12 @@ describe('page de chaque livre de la bibliothèque', () => {
   it('existe pour chacun des livres, et pour eux seuls', () => {
     expect(generateStaticParams().map((p) => p.livre)).toEqual(CATALOGUE.map((l) => l.id));
     expect(CATALOGUE.length).toBe(28);
-    expect(dynamicParams).toBe(false);
+  });
+
+  it('ne passe pas en dynamicParams = false (404 en ligne sans cache)', () => {
+    // Without an incremental cache (open-next.config.ts), Next.js answers 404 for
+    // every page of a `fallback: false` route: the 28 pages did on 5 Dec 2026.
+    expect((moduleLivre as Record<string, unknown>)['dynamicParams']).not.toBe(false);
   });
 
   it('dit tout du livre, mène à la liseuse, sans prix', async () => {
