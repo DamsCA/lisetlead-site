@@ -8,7 +8,8 @@ import MesureCatalogue from './MesureCatalogue';
 // Providers.tsx, PAGES_DE_TEXTE) so search engines and AI assistants read it.
 // No price here (owner's rule of 26 Nov 2026). « Lire » opens the reader's
 // library with ?livre=<id> (library/page.tsx): Plus readers get the book, the
-// others the sign-up, then the Plus offer.
+// others the sign-up, then the Plus offer. The title and the cover lead to the
+// book's own page, /bibliotheque/<id> (5 Dec 2026), the one search engines keep.
 
 const SITE = (process.env['NEXT_PUBLIC_API_BASE_URL'] || 'https://lisetlead.com').replace(
   /\/$/,
@@ -18,8 +19,8 @@ const TITRE = 'La bibliothèque Lis et Lead — les classiques du développement
 const DESCRIPTION =
   'La Science de l’enrichissement, Le Fonceur, L’homme est ce qu’il pense, Le jeu de la vie… ' +
   `${CATALOGUE.length} grands classiques du développement personnel, traduits en français, à lire et à écouter dans Lis et Lead.`;
-const MAJ = '2026-11-28';
-const MAJ_TEXTE = '28 novembre 2026';
+const MAJ = '2026-12-05';
+const MAJ_TEXTE = '5 décembre 2026';
 
 export const metadata: Metadata = {
   title: { absolute: TITRE },
@@ -52,7 +53,7 @@ const DONNEES = {
       inLanguage: 'fr',
       translator: { '@type': 'Organization', name: 'Lis et Lead' },
       image: `${SITE}${l.cover}`,
-      url: `${SITE}/bibliotheque#${l.id}`,
+      url: `${SITE}/bibliotheque/${l.id}`,
       description: l.resume,
     },
   })),
@@ -118,16 +119,22 @@ export default function BibliothequePage() {
               id={l.id}
               className='flex gap-5 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-[#101728]/5'
             >
-              <img
-                src={l.cover}
-                alt={`Couverture de ${l.title}`}
-                width={300}
-                height={480}
-                loading='lazy'
-                className='aspect-[5/8] w-28 shrink-0 self-start rounded-xl object-cover shadow-md sm:w-32'
-              />
+              <a href={`/bibliotheque/${l.id}`} className='shrink-0 self-start'>
+                <img
+                  src={l.cover}
+                  alt={`Couverture de ${l.title}`}
+                  width={300}
+                  height={480}
+                  loading='lazy'
+                  className='aspect-[5/8] w-28 rounded-xl object-cover shadow-md sm:w-32'
+                />
+              </a>
               <div className='flex min-w-0 flex-col'>
-                <h2 className='font-serif text-xl font-bold leading-tight'>{l.title}</h2>
+                <h2 className='font-serif text-xl font-bold leading-tight'>
+                  <a href={`/bibliotheque/${l.id}`} className='hover:underline'>
+                    {l.title}
+                  </a>
+                </h2>
                 <p className='mt-1 text-sm text-[#101728]/60'>
                   {l.author}
                   {l.year ? ` · ${l.year}` : ''}

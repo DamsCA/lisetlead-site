@@ -13,6 +13,7 @@ import { SyncProvider } from '@/context/SyncContext';
 import OffrePlus from '@/components/OffrePlus';
 import SignalerProbleme from '@/components/SignalerProbleme';
 import { installerJournalErreurs } from '@/utils/signaler';
+import { estPageDeTexte } from '@/utils/pagesDeTexte';
 import { initSystemThemeListener, loadDataTheme } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
@@ -104,17 +105,6 @@ const finalizeTelemetryDecision = ({
     void appService.saveSettings(settings);
   }
 };
-
-/** Pages of text only, drawn on the server without the reader's engine (see below). */
-const PAGES_DE_TEXTE = new Set([
-  '/decouvrir',
-  '/offerts',
-  '/bibliotheque',
-  '/defi',
-  '/defi/reglement',
-  // The letter's unsubscribe page (libs/ouiread/lettre.ts): a plain page, no app windows.
-  '/nouvelles/desinscription',
-]);
 
 const Providers = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
@@ -240,7 +230,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   // assistants): drawn as they are, on the server too. Everything else waits for
   // the reader's engine below, which only starts in the browser, so robots that
   // do not run JavaScript would see an empty page.
-  if (PAGES_DE_TEXTE.has((pathname ?? '').replace(/\/$/, ''))) return <>{children}</>;
+  if (estPageDeTexte(pathname)) return <>{children}</>;
 
   // Make sure appService is available in all children components
   if (!appService) return;

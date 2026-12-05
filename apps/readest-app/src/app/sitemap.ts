@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { CATALOGUE } from '@/libs/ouiread/catalogue';
 
 // lisetlead.com/sitemap.xml (owner's ask, 27 Nov 2026: référencement Google et chats IA):
 // the pages a search engine should know. /bienvenue is left out on purpose: it shows the
@@ -16,13 +17,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${SITE}/`, lastModified: maj, changeFrequency: 'weekly', priority: 1 },
     { url: `${SITE}/decouvrir`, lastModified: maj, changeFrequency: 'monthly', priority: 0.9 },
-    // The Lis et Lead library (28 Nov 2026).
+    // The Lis et Lead library (28 Nov 2026), and the page of each of its books (5 Dec 2026).
     {
       url: `${SITE}/bibliotheque`,
-      lastModified: new Date('2026-11-28'),
+      lastModified: new Date('2026-12-05'),
       changeFrequency: 'monthly',
       priority: 0.8,
     },
+    ...CATALOGUE.map((l) => ({
+      url: `${SITE}/bibliotheque/${l.id}`,
+      lastModified: new Date('2026-12-05'),
+      changeFrequency: 'monthly' as const,
+      priority: 0.7,
+    })),
     // The reading challenge (28 Nov 2026).
     {
       url: `${SITE}/defi`,
