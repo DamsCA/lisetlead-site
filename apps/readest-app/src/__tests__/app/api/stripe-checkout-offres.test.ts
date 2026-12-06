@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const createSession = vi.fn();
 const retrievePrice = vi.fn();
 const validateUserAndTokenMock = vi.fn();
+const zoneDuPaysMock = vi.fn();
 
 vi.mock('@/libs/payment/stripe/server', () => ({
   ESSAI_JOURS: 7,
@@ -22,7 +23,7 @@ vi.mock('@/libs/payment/stripe/server', () => ({
   }),
 }));
 vi.mock('@/libs/payment/stripe/zones', () => ({
-  zoneDuPays: () => 'monde',
+  zoneDuPays: (...a: unknown[]) => zoneDuPaysMock(...a),
   zoneDuPrix: () => 'monde',
   deviseDuPays: () => null,
 }));
@@ -66,6 +67,7 @@ beforeEach(() => {
   validateUserAndTokenMock.mockReset().mockResolvedValue({ user: { id: 'u1' }, token: 't' });
   createSession.mockReset().mockResolvedValue({ id: 'cs_1', client_secret: 's', url: 'u' });
   retrievePrice.mockReset();
+  zoneDuPaysMock.mockReset().mockReturnValue('monde');
 });
 
 describe('POST /api/stripe/checkout', () => {
@@ -104,5 +106,29 @@ describe('POST /api/stripe/checkout', () => {
     const session = createSession.mock.calls[0]![0];
     expect(session.success_url).toMatch(/^https:\/\/lisetlead\.com\/user\/subscription\/success/);
     expect(session.custom_text.submit.message).toContain('https://lisetlead.com/cgv');
+  });
+
+  // Owner's yes, 6 Dec 2026: no African reader's card was ever refused, they
+  // left the payment page; the first one paid with his Wave Visa card.
+  it('tells an African reader, above the button, that his Wave or Orange Money Visa card works', async () => {
+    zoneDuPaysMock.mockReturnValue('afrique');
+    retrievePrice.mockResolvedValue(prix('recurring', 'plus'));
+    const res = await POST(requete({ priceId: 'price_plus' }) as never);
+    expect(res.status).toBe(200);
+    const message = createSession.mock.calls[0]![0].custom_text.submit.message as string;
+    expect(
+      message.startsWith(
+        'Pas de carte bancaire ? Payez avec la carte Visa de votre appli Wave ou Orange Money. En vous abonnant',
+      ),
+    ).toBe(true);
+  });
+
+  it('says nothing of Wave or Orange Money outside Africa', async () => {
+    retrievePrice.mockResolvedValue(prix('recurring', 'plus'));
+    const res = await POST(requete({ priceId: 'price_plus' }) as never);
+    expect(res.status).toBe(200);
+    const message = createSession.mock.calls[0]![0].custom_text.submit.message as string;
+    expect(message).not.toContain('Wave');
+    expect(message.startsWith('En vous abonnant')).toBe(true);
   });
 });

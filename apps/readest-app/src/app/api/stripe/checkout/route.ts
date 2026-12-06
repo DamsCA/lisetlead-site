@@ -74,6 +74,14 @@ export async function POST(request: NextRequest) {
     // and nobody else can.
     const pays = await paysDeLaRequete(request, user.id);
     const zone = zoneDuPays(pays);
+    // Many African readers have no bank card, but their mobile money app gives
+    // them a Visa card, which passes here (owner's yes, 6 Dec 2026: the first
+    // African subscriber paid with a prepaid Visa of Orabank Côte d'Ivoire, the
+    // bank of Wave's card). Said above the button, where they used to leave.
+    const sansCarte =
+      zone === 'afrique'
+        ? 'Pas de carte bancaire ? Payez avec la carte Visa de votre appli Wave ou Orange Money. '
+        : '';
     let prixId: string = priceId;
     let devise: string | null = null;
     if (planType === 'subscription') {
@@ -139,9 +147,11 @@ export async function POST(request: NextRequest) {
       // button), and the request to start Plus at once (withdrawal right, CGV §5).
       custom_text: {
         submit: {
-          message: essai
-            ? `Vous ne payez rien pendant ${ESSAI_JOURS} jours. Résiliez avant la fin de l’essai depuis votre compte et vous ne serez pas prélevé. Un seul essai par carte : une carte qui a déjà servi à un essai Lis et Lead est prélevée dès aujourd’hui. En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite.`
-            : `En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite. Vous pouvez résilier à tout moment depuis votre compte.`,
+          message:
+            sansCarte +
+            (essai
+              ? `Vous ne payez rien pendant ${ESSAI_JOURS} jours. Résiliez avant la fin de l’essai depuis votre compte et vous ne serez pas prélevé. Un seul essai par carte : une carte qui a déjà servi à un essai Lis et Lead est prélevée dès aujourd’hui. En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite.`
+              : `En vous abonnant, vous acceptez nos ${conditions} et demandez à profiter de Plus tout de suite. Vous pouvez résilier à tout moment depuis votre compte.`),
         },
       },
       line_items: [
