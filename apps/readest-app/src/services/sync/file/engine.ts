@@ -1,4 +1,5 @@
 import { Book, BookConfig, BookNote } from '@/types/book';
+import { isLivreFourni } from '@/libs/ouiread/livresFournis';
 import { FileHead, FileSyncError, FileSyncProvider } from './provider';
 import { LocalStore } from './localStore';
 import {
@@ -38,7 +39,7 @@ export interface PushBookFileResult {
   /** True when bytes were uploaded; false when the upload was skipped. */
   uploaded: boolean;
   /** Reason for the skip, when applicable — surfaced for diagnostics. */
-  reason?: 'remote-matches' | 'no-source' | 'disabled';
+  reason?: 'remote-matches' | 'no-source' | 'disabled' | 'not-exportable';
 }
 
 export interface DeleteRemoteBookDirResult {
@@ -235,6 +236,8 @@ export class FileSyncEngine {
    * heap regardless of book size; web falls back to buffered writeBinary.
    */
   async pushBookFile(book: Book): Promise<PushBookFileResult> {
+    if (isLivreFourni(book)) return { uploaded: false, reason: 'not-exportable' };
+
     const dirPath = buildBookDirPath(this.provider.rootPath, book.hash);
     const path = buildBookFilePath(this.provider.rootPath, book);
     const dirs = [...ancestorsOf(`${dirPath}/.placeholder`), dirPath];

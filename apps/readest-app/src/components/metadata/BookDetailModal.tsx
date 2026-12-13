@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { READEST_CLOUD_ENABLED } from '@/services/features';
+import { isLivreFourni } from '@/libs/ouiread/livresFournis';
 import React, { useEffect, useState } from 'react';
 
 import { Book } from '@/types/book';
@@ -226,6 +227,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   // non-null when getBookFileSize could actually open the local file.
   const shareEnabled = !!user && fileSize !== null;
 
+  const fourni = isLivreFourni(book);
+
   const currentDeleteConfig = activeDeleteAction ? deleteConfigs[activeDeleteAction] : null;
 
   return (
@@ -273,8 +276,8 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
                 onDownload={handleBookDownload ? handleRedownload : undefined}
                 onUpload={handleBookUpload ? handleReupload : undefined}
-                onShare={READEST_CLOUD_ENABLED ? handleShare : undefined}
-                onExport={handleBookExport}
+                onShare={READEST_CLOUD_ENABLED && !fourni ? handleShare : undefined}
+                onExport={fourni ? undefined : handleBookExport}
               />
             )}
           </div>

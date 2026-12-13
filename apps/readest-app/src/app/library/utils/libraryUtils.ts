@@ -1,5 +1,6 @@
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import { READEST_CLOUD_ENABLED } from '@/services/features';
+import { isLivreFourni } from '@/libs/ouiread/livresFournis';
 import {
   LibraryGroupByType,
   LibrarySecondarySortByType,
@@ -709,7 +710,7 @@ export const getBookContextMenuItemIds = (
     if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first
     // if the book hasn't been pushed yet.
-    if (book.downloadedAt || book.uploadedAt) ids.push('share');
+    if ((book.downloadedAt || book.uploadedAt) && !isLivreFourni(book)) ids.push('share');
   }
   ids.push('delete');
   return ids;

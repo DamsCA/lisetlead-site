@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { READEST_CLOUD_ENABLED } from '@/services/features';
+import { isLivreFourni } from '@/libs/ouiread/livresFournis';
 import React, { useEffect } from 'react';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -474,10 +475,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
         onClick={() => setInvertImgColorInDark(!invertImgColorInDark)}
       />
 
-      <hr aria-hidden='true' className='border-base-300 my-1' />
-
-      {READEST_CLOUD_ENABLED && (
-        <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+      {READEST_CLOUD_ENABLED && bookData?.book && !isLivreFourni(bookData.book) && (
+        <>
+          <hr aria-hidden='true' className='border-base-300 my-1' />
+          <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+        </>
       )}
     </Menu>
   );

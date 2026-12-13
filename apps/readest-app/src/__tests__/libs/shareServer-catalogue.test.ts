@@ -22,7 +22,8 @@ vi.mock('@/utils/supabase', () => ({
   }),
 }));
 
-import { isCatalogueBookHash, rejectionToHttp, resolveActiveShare } from '@/libs/shareServer';
+import { isEmpreinteFournie } from '@/libs/ouiread/livresFournis';
+import { rejectionToHttp, resolveActiveShare } from '@/libs/shareServer';
 
 const TOKEN = 'aBcDeFgHiJkLmNoPqRsTuV';
 const row = (bookHash: string) => ({
@@ -46,9 +47,9 @@ beforeEach(() => {
 
 describe('catalogue books and share links', () => {
   it('knows every catalogue book by its fingerprint', () => {
-    for (const livre of CATALOGUE) expect(isCatalogueBookHash(livre.hash)).toBe(true);
-    expect(isCatalogueBookHash(` ${CATALOGUE[0]!.hash.toUpperCase()} `)).toBe(true);
-    expect(isCatalogueBookHash('0123456789abcdef0123456789abcdef')).toBe(false);
+    for (const livre of CATALOGUE) expect(isEmpreinteFournie(livre.hash)).toBe(true);
+    expect(isEmpreinteFournie(` ${CATALOGUE[0]!.hash.toUpperCase()} `)).toBe(true);
+    expect(isEmpreinteFournie('0123456789abcdef0123456789abcdef')).toBe(false);
   });
 
   it('stops an existing link to a catalogue book', async () => {
@@ -60,6 +61,12 @@ describe('catalogue books and share links', () => {
       expect(status).toBe(403);
       expect(body.code).toBe('not_shareable');
     }
+  });
+
+  it('stops a link to a welcome book', async () => {
+    shareRow = row('ad24a93423abbba362527553b81bc76e');
+    const result = await resolveActiveShare(TOKEN);
+    expect(result).toEqual({ ok: false, reason: { kind: 'not_shareable' } });
   });
 
   it('still resolves a link to an ordinary book', async () => {

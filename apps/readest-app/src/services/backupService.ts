@@ -1,6 +1,7 @@
 import type { Configuration, ZipWriter } from '@zip.js/zip.js';
 import { AppService } from '@/types/system';
 import { EXTS } from '@/libs/document';
+import { isEmpreinteFournie, isLivreFourni } from '@/libs/ouiread/livresFournis';
 import { isTauriAppPlatform } from '@/services/environment';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
@@ -226,7 +227,9 @@ export function reviveRestoredBooks(revived: RevivedBook[], now: number = Date.n
   for (const { book, backup } of revived) {
     book.updatedAt += offset;
     book.syncedAt = null;
-    book.downloadedAt = backup.downloadedAt ?? book.downloadedAt ?? now;
+    book.downloadedAt = isLivreFourni(book)
+      ? (backup.downloadedAt ?? null)
+      : (backup.downloadedAt ?? book.downloadedAt ?? now);
     book.coverDownloadedAt = backup.coverDownloadedAt ?? book.coverDownloadedAt ?? now;
   }
 }
@@ -261,7 +264,11 @@ export async function addBackupEntriesToZip(
   // Generate canonical library.json from the current storage backend
   const books = await appService.loadLibraryBooks();
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const libraryBooks = books.map(({ coverImageUrl, ...rest }) => rest);
+  const libraryBooks = books.map(({ coverImageUrl, ...rest }) =>
+    // Our own books go without their file (below): after a restore the reader
+    // gets it again from their account.
+    isLivreFourni(rest) ? { ...rest, downloadedAt: null } : rest,
+  );
   const libraryJson = new TextEncoder().encode(JSON.stringify(libraryBooks, null, 2));
   await writer.add(getLibraryFilename(), new Uint8ArrayReader(libraryJson));
 
@@ -279,7 +286,17 @@ export async function addBackupEntriesToZip(
   // Add all book files, skipping library metadata files
   const booksDir = await appService.resolveFilePath('', 'Books');
   const files = await appService.readDirectory(booksDir, 'None');
-  const bookFiles = files.filter((f) => f.size > 0 && !isLibraryMetaFile(f.path));
+  const fournis = new Set(books.filter(isLivreFourni).map((book) => book.hash));
+  const isFichierFourni = (path: string) => {
+    const [hash = '', name = ''] = path.replace(/\\/g, '/').split('/');
+    return (
+      (fournis.has(hash) || isEmpreinteFournie(hash)) &&
+      BOOK_EXTS.has(name.split('.').pop()?.toLowerCase() ?? '')
+    );
+  };
+  const bookFiles = files.filter(
+    (f) => f.size > 0 && !isLibraryMetaFile(f.path) && !isFichierFourni(f.path),
+  );
   const total = bookFiles.length;
 
   for (let i = 0; i < bookFiles.length; i++) {

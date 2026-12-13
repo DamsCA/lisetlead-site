@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { getStoragePlanData, validateUserAndToken } from '@/utils/access';
-import { NOT_SHAREABLE_BODY, generateShareToken, isCatalogueBookHash } from '@/libs/shareServer';
+import { isEmpreinteFournie } from '@/libs/ouiread/livresFournis';
+import { NOT_SHAREABLE_BODY, generateShareToken } from '@/libs/shareServer';
 import { checkRealSize } from '@/utils/storageQuota';
 import {
   SHARE_BASE_URL,
@@ -56,8 +57,8 @@ export async function POST(request: Request) {
   if (!bookHash) {
     return NextResponse.json({ error: 'Missing or invalid bookHash' }, { status: 400 });
   }
-  // The paid Lis et Lead library is never given away by link.
-  if (isCatalogueBookHash(bookHash)) {
+  // Our own books (the paid library, the welcome books) are never given away by link.
+  if (isEmpreinteFournie(bookHash)) {
     return NextResponse.json(NOT_SHAREABLE_BODY, { status: 403 });
   }
 

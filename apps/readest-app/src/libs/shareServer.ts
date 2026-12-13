@@ -1,20 +1,10 @@
 import { customAlphabet } from 'nanoid';
 import { createSupabaseAdminClient } from '@/utils/supabase';
-import { CATALOGUE } from '@/libs/ouiread/catalogue';
-
-// The Lis et Lead library is paid (Plus, or 2.99 € a book): its books are
-// never handed out by a public link (audit of 2 Dec 2026). They are known by
-// their fingerprint (`hash` in public/catalogue/liste.json, the same partial
-// MD5 the library gives the book). The welcome books stay shareable: every
-// account gets them for free.
-const CATALOGUE_HASHES = new Set(CATALOGUE.map((livre) => livre.hash.toLowerCase()));
-
-export const isCatalogueBookHash = (bookHash: string): boolean =>
-  CATALOGUE_HASHES.has(bookHash.trim().toLowerCase());
+import { isEmpreinteFournie } from '@/libs/ouiread/livresFournis';
 
 // Shown as is by the share window (ShareBookDialog) and the share page.
 export const NOT_SHAREABLE_BODY = {
-  error: 'Les livres de la bibliothèque Lis et Lead ne se partagent pas par lien.',
+  error: 'Les livres fournis par Lis et Lead ne se partagent pas par lien.',
   code: 'not_shareable',
 };
 
@@ -109,8 +99,8 @@ export const resolveActiveShare = async (
   if (new Date(row.expires_at).getTime() < Date.now()) {
     return { ok: false, reason: { kind: 'expired' } };
   }
-  // A link made before /api/share/create refused catalogue books stops here.
-  if (isCatalogueBookHash(row.book_hash)) {
+  // A link made before /api/share/create refused our own books stops here.
+  if (isEmpreinteFournie(row.book_hash)) {
     return { ok: false, reason: { kind: 'not_shareable' } };
   }
 
