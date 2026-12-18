@@ -172,3 +172,72 @@ describe('paragraphs the voice asks for', () => {
     expect(french(one!)).toBeUndefined();
   });
 });
+
+describe('paragraphs before the page on screen', () => {
+  // The page shows the second paragraph: the first one ends before it. Its
+  // French would push the page two lines down (18 Dec 2026, lisetlead.com).
+  let observe: (entries: { isIntersecting: boolean; target: Element }[]) => void;
+  beforeEach(() => {
+    translate.mockClear();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof observe) {
+          observe = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const setUp = () => {
+    const view = makeView();
+    view.innerHTML = '<p>One is here.</p><p>Two is here.</p>';
+    document.body.appendChild(view);
+    const [one, two] = Array.from(view.querySelectorAll('p'));
+    const pageAt = (p: Element) => {
+      const range = document.createRange();
+      range.setStart(p.firstChild!, 2);
+      range.setEnd(p.firstChild!, 2);
+      return range;
+    };
+    Object.assign(view, {
+      renderer: { getContents: () => [{ doc: document, index: 0 }] },
+      lastLocation: { range: pageAt(two!) },
+    });
+    renderHook(() => useTextTranslation('book-1', view));
+    view.dispatchEvent(new Event('load'));
+    return { view, one: one!, two: two!, pageAt };
+  };
+
+  it('keeps their French until the reader comes back to them', async () => {
+    const { view, one, two, pageAt } = setUp();
+    observe([{ isIntersecting: true, target: two }]);
+    await vi.waitFor(() => expect(french(two)).toBe('FR Two is here.'));
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(french(one)).toBeUndefined();
+
+    // Back to the page where the first paragraph is.
+    view.lastLocation!.range = pageAt(one);
+    view.dispatchEvent(new Event('relocate'));
+    await vi.waitFor(() => expect(french(one)).toBe('FR One is here.'));
+    expect(translate).toHaveBeenCalledTimes(2);
+    view.remove();
+  });
+
+  it('still gives the voice the paragraph it reads at once', async () => {
+    const { view, one } = setUp();
+    await eventDispatcher.dispatch('translate-blocks', {
+      bookKey: 'book-1',
+      elements: [one],
+      now: true,
+    });
+    expect(french(one)).toBe('FR One is here.');
+    view.remove();
+  });
+});

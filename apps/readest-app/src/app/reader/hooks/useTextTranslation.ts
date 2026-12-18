@@ -61,6 +61,9 @@ export function useTextTranslation(
   const TRANSLATION_SLOT_MS = 60_000;
   const pendingDOMUpdates = useRef<Array<() => void>>([]);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Translations of paragraphs that lie wholly before the page on screen, kept
+  // until the reader comes back to them (see isBeforePage).
+  const waitingBeforePage = useRef(new Map<HTMLElement, () => void>());
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toggleTranslationVisibility = (visible: boolean) => {
@@ -107,7 +110,41 @@ export function useTextTranslation(
     nodes.forEach((el) => observer.observe(el));
   };
 
+  // A paragraph that ends before the first character on screen. Its French
+  // pushes everything after it, so the page on screen would show the end of
+  // the page before and then jump (« espèce de saut », 18 Dec 2026, filmed on
+  // lisetlead.com: each page went two lines back and forth before turning).
+  // Such a paragraph gets its French when the reader comes back to it.
+  const isBeforePage = (el: HTMLElement) => {
+    if (!view || !('renderer' in view)) return false;
+    const range = view.lastLocation?.range;
+    if (!range) return false;
+    const pageDoc = range.startContainer.ownerDocument;
+    if (el.ownerDocument !== pageDoc) {
+      // Another chapter loaded beside this one: before it, or after it.
+      const contents = view.renderer.getContents?.() ?? [];
+      const sectionOf = (doc: Document | null) => contents.find((c) => c.doc === doc)?.index;
+      const mine = sectionOf(el.ownerDocument);
+      const page = sectionOf(pageDoc);
+      return mine !== undefined && page !== undefined && mine < page;
+    }
+    try {
+      return range.comparePoint(el, el.childNodes.length) < 0;
+    } catch {
+      return false;
+    }
+  };
+
+  const releaseWaitingTranslations = () => {
+    for (const [el, inject] of waitingBeforePage.current) {
+      if (isBeforePage(el)) continue;
+      waitingBeforePage.current.delete(el);
+      batchDOMUpdate(inject);
+    }
+  };
+
   const updateTranslation = () => {
+    waitingBeforePage.current.clear();
     translationQueue.current = [];
     activeTranslations.current = 0;
     if (batchTimerRef.current) {
@@ -324,6 +361,11 @@ export function useTextTranslation(
       }
       const inject = () => {
         if (!enabled.current || el.querySelector('.translation-target')) return;
+        // The voice (`now`) reads where the page is: never before it.
+        if (!now && isBeforePage(el)) {
+          waitingBeforePage.current.set(el, inject);
+          return;
+        }
         updateSourceNodes(el);
         el.appendChild(wrapper);
         translatedElements.current.push(el);
@@ -424,6 +466,19 @@ export function useTextTranslation(
     return () => eventDispatcher.off('translate-blocks', onTranslateBlocks);
   }, [bookKey, view]);
 
+  // The page moved: the paragraphs kept back that are no longer before it get
+  // their French now (the reader went back to them).
+  const releaseRef = useRef(releaseWaitingTranslations);
+  useEffect(() => {
+    releaseRef.current = releaseWaitingTranslations;
+  });
+  useEffect(() => {
+    if (!view || !('renderer' in view)) return;
+    const onRelocate = () => releaseRef.current();
+    view.addEventListener('relocate', onRelocate);
+    return () => view.removeEventListener('relocate', onRelocate);
+  }, [view]);
+
   useEffect(() => {
     // No range yet right after a book reopens (a PDF switching to text mode).
     if (enabled.current && progress?.range) {
@@ -484,6 +539,7 @@ export function useTextTranslation(
       }
       observerRef.current?.disconnect();
       translatedElements.current = [];
+      waitingBeforePage.current.clear();
       translationQueue.current = [];
       activeTranslations.current = 0;
       if (batchTimerRef.current) {
