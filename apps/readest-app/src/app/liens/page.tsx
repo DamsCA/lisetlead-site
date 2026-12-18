@@ -59,6 +59,22 @@ export const metadata: Metadata = {
 // No country in the address: the App Store opens the reader's own.
 const APP_STORE = 'https://apps.apple.com/app/lis-et-lead/id6839031055';
 
+// Kevin's free training « How to Manifest Success » (owner's go, 18 Dec 2026: « pour
+// TikTok, il faudrait le caler quelque part où les gens sont susceptibles de le voir…
+// même si c'est en anglais »). His affiliate link from the portal, tagged utm_source=tiktok
+// so the portal shows where the sign-ups come from. The portal closes the page on
+// 31 Dec 2026: the button stops showing from 1 Jan 2027 (Réunion time) and is to be
+// taken out of the code then.
+const FORMATION_KEVIN = 'https://freecallwithkevin.com/exclusive?ref=dv8x7b&utm_source=tiktok';
+const FORMATION_FIN = Date.parse('2026-12-31T20:00:00Z');
+
+const Lecture = () => (
+  <svg viewBox='0 0 24 24' width='26' height='26' aria-hidden='true' fill='none'>
+    <circle cx='12' cy='12' r='9.2' stroke='currentColor' strokeWidth='1.8' />
+    <path d='M10 8.6v6.8l5.6-3.4L10 8.6z' fill='currentColor' />
+  </svg>
+);
+
 const Livre = () => (
   <svg viewBox='0 0 24 24' width='26' height='26' aria-hidden='true' fill='none'>
     <path
@@ -139,6 +155,25 @@ export default function LiensPage() {
           <img src='/icon.png' alt='' width={26} height={26} className='rounded-lg' />
           Lis et Lead
         </p>
+
+        {Date.now() < FORMATION_FIN && (
+          <a
+            href={FORMATION_KEVIN}
+            rel='noopener'
+            data-lel='liens_formation_kevin'
+            className={`${bouton} mt-5 bg-gradient-to-r from-[#f3d48d] via-[#e8c06a] to-[#f3d48d] text-[#101728] shadow-[0_12px_28px_-12px_rgba(232,192,106,0.9)]`}
+          >
+            <Lecture />
+            <span>
+              <span className='block text-[17px] font-bold leading-snug'>
+                Formation gratuite de Kevin : comment manifester le succès
+              </span>
+              <span className='block text-[13px] font-medium opacity-75'>
+                En anglais · gratuite jusqu’au 31 décembre
+              </span>
+            </span>
+          </a>
+        )}
 
         <div className='lel-liens-scene w-full'>
           <span className='lel-liens-halo' aria-hidden='true' />

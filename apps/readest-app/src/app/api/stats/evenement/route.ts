@@ -106,6 +106,8 @@ const EVENEMENTS = new Set([
   'liens_web',
   'liens_app_store',
   'liens_play',
+  // Kevin's free training button on the same page (18 Dec 2026, until 31 Dec).
+  'liens_formation_kevin',
   // What became of a tap on its App Store button (utils/sondePage.ts, 4 Dec 2026):
   // the App Store opened, it did not and the help was shown, or an Android.
   'liens_app_store_parti',
