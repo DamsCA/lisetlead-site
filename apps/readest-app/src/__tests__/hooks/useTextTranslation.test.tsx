@@ -230,6 +230,19 @@ describe('paragraphs before the page on screen', () => {
     view.remove();
   });
 
+  it('leaves the page anchor where it is inside a paragraph that gets its French', async () => {
+    // The page starts in the middle of the second paragraph. Rewriting its
+    // English, even with the same words, sent the anchor back to its first
+    // letter, on the page before (19 Dec 2026).
+    const { view, two } = setUp();
+    observe([{ isIntersecting: true, target: two }]);
+    await vi.waitFor(() => expect(french(two)).toBe('FR Two is here.'));
+    const range = view.lastLocation!.range!;
+    expect(range.startContainer).toBe(two.firstChild);
+    expect(range.startOffset).toBe(2);
+    view.remove();
+  });
+
   it('still gives the voice the paragraph it reads at once', async () => {
     const { view, one } = setUp();
     await eventDispatcher.dispatch('translate-blocks', {

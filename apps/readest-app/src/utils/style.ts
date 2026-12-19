@@ -707,6 +707,14 @@ export const getDictStyles = (bg: string, fg: string, isDarkMode: boolean) => {
 };
 
 const getTranslationStyles = (showSource: boolean) => `
+  /* One line may stand alone at the top or bottom of a page. With two, the
+     break between two pages moved up a line when the French came into the
+     paragraph cut by the top of the page, and the page went back to the one
+     before (19 Dec 2026, on opening a book with translation on). */
+  html, body, p, blockquote, dd, div, li {
+    widows: 1 !important;
+    orphans: 1 !important;
+  }
   .translation-source {
   }
   .translation-target {

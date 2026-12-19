@@ -313,9 +313,15 @@ export function useTextTranslation(
 
         if (showTranslateSourceRef.current) {
           const originalTexts = JSON.parse(element.getAttribute('original-text-nodes') || '[]');
+          // Only rewrite a text that changed. Rewriting it, even with the same
+          // words, sends every range inside it back to its first letter: the
+          // page anchor of a page that starts in the middle of this paragraph
+          // fell back to the page before (19 Dec 2026: on opening a book, the
+          // page went back once, up to three times, as the French came in).
           textNodes.forEach((textNode, index) => {
-            if (originalTexts[index] !== undefined) {
-              textNode.textContent = originalTexts[index];
+            const original = originalTexts[index];
+            if (original !== undefined && textNode.textContent !== original) {
+              textNode.textContent = original;
             }
           });
         } else {
