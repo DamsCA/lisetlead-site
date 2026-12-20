@@ -135,6 +135,11 @@ const EVENEMENTS = new Set([
   'notif_acceptee',
   'notif_refusee',
   'notif_ouverte',
+  // The card telling signed-in readers on Android that the app is on Google Play
+  // (library/components/AppliAndroid.tsx, 20 Dec 2026): shown, tapped, put off.
+  'appli_android_vue',
+  'appli_android_installer',
+  'appli_android_plus_tard',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own
