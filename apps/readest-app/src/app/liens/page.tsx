@@ -8,7 +8,7 @@ import type { Metadata } from 'next';
 // page liens avec l'objet brillant, Ça marche, conseillé par Kevin Trudeau »):
 // Kevin calls « It Works » « the famous little red book » in his videos
 // (memory: reference-kevin-parle-de-it-works-28-11). Then three buttons, in his
-// order: the web app, the App Store, and Google Play, not out yet.
+// order: the web app, the App Store, and Google Play (live there since 20 Dec 2026).
 //
 // Drawn on the server with no script of its own, so it shows at once even where
 // the site's JavaScript is slow (TikTok's browser). The taps are counted by the
@@ -19,10 +19,15 @@ import type { Metadata } from 'next';
 // does not open App Store links, and on Android the App Store is no use. The same
 // script (data-lel-app-store) shows #lel-aide-ios when the App Store did not open,
 // and #lel-aide-android on an Android. Neither sends the reader to the browser.
+//
+// The Google Play button (owner's ask, 20 Dec 2026, the day the app went live on
+// Google Play: « faire toutes les modifications maintenant sur les liens »): the
+// same script (data-lel-play) shows #lel-aide-play when Google Play did not open,
+// and #lel-aide-play-ios on an iPhone.
 
 const TITRE = 'Lis et Lead — trois livres offerts, lus en français';
 const DESCRIPTION =
-  '« It Works », le célèbre petit livre de 1926, écrit en anglais, que vous écoutez en français. Avec lui : « Ça marche » et « La formule de Kevin Trudeau ». Sur le web, sur iPhone, et bientôt sur Android.';
+  '« It Works », le célèbre petit livre de 1926, écrit en anglais, que vous écoutez en français. Avec lui : « Ça marche » et « La formule de Kevin Trudeau ». Sur le web, sur iPhone et sur Android.';
 const ICI = 'https://lisetlead.com/liens';
 const APERCU = '/og-ouiread.png';
 
@@ -58,6 +63,10 @@ export const metadata: Metadata = {
 // Live since 29 Nov 2026 (itunes lookup id 6839031055, checked 30 Nov in 8 countries).
 // No country in the address: the App Store opens the reader's own.
 const APP_STORE = 'https://apps.apple.com/app/lis-et-lead/id6839031055';
+
+// Live since 20 Dec 2026 (Play Store page in 200, console « Mise à jour de l'appli publiée »).
+// No language in the address: Google Play opens in the reader's own.
+const GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=com.lisetlead.app';
 
 // Kevin's free training « How to Manifest Success » (owner's go, 18 Dec 2026: « pour
 // TikTok, il faudrait le caler quelque part où les gens sont susceptibles de le voir…
@@ -252,27 +261,41 @@ export default function LiensPage() {
           </p>
 
           <p id='lel-aide-android' hidden aria-live='polite' className={aide}>
-            <span className='block font-bold text-[#f3d48d]'>
-              Sur Android, prenez l’application web
-            </span>
+            <span className='block font-bold text-[#f3d48d]'>Sur Android, prenez Google Play</span>
             <span className='mt-1 block text-[13px] text-[#f3ecdd]/75'>
-              L’appli arrive bientôt sur Google Play. En attendant, l’application web marche déjà
-              sur Android : c’est le premier bouton, « Recevoir mes 3 livres offerts ».
+              C’est le bouton juste en dessous, « Télécharger sur Google Play ».
             </span>
           </p>
 
-          <button
-            type='button'
+          <a
+            href={GOOGLE_PLAY}
             data-lel='liens_play'
-            aria-disabled='true'
-            className={`${bouton} cursor-default bg-white/[0.06] text-[#f3ecdd]/60 ring-1 ring-white/15`}
+            data-lel-play='1'
+            className={`${bouton} bg-black text-white ring-1 ring-white/20`}
           >
             <GooglePlay />
             <span>
-              <span className='block text-[17px] font-bold'>Google Play</span>
-              <span className='block text-[13px] font-medium'>Bientôt disponible</span>
+              <span className='block text-[17px] font-bold'>Télécharger sur Google Play</span>
+              <span className='block text-[13px] font-medium opacity-70'>Sur Android</span>
             </span>
-          </button>
+          </a>
+
+          <p id='lel-aide-play' hidden aria-live='polite' className={aide}>
+            <span className='flex items-center gap-2 font-bold text-[#f3d48d]'>
+              <img src='/icon.png' alt='' width={22} height={22} className='shrink-0 rounded-md' />
+              Ouvrez Google Play et cherchez « Lis et Lead »
+            </span>
+            <span className='mt-1 block text-[13px] text-[#f3ecdd]/75'>
+              Depuis cette page, Google Play ne s’ouvre pas tout seul.
+            </span>
+          </p>
+
+          <p id='lel-aide-play-ios' hidden aria-live='polite' className={aide}>
+            <span className='block font-bold text-[#f3d48d]'>Sur iPhone, prenez l’App Store</span>
+            <span className='mt-1 block text-[13px] text-[#f3ecdd]/75'>
+              C’est le bouton juste au-dessus, « Télécharger dans l’App Store ».
+            </span>
+          </p>
         </nav>
 
         <p className='mt-4 text-[13px] text-[#f3ecdd]/60'>

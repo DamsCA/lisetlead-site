@@ -18,18 +18,23 @@ export interface Annonce {
 
 export const ANNONCES: Annonce[] = [
   {
+    // Replaces « Bientôt sur Google Play » (30 Nov) the day the app went live there
+    // (owner's ask, 20 Dec 2026); worded like the App Store one he approved.
+    id: '2026-12-20-google-play',
+    le: '2026-12-20',
+    titre: 'Lis et Lead est sur Google Play',
+    texte: 'Sur Android, l’appli Lis et Lead est maintenant disponible dans Google Play.',
+    lien: {
+      texte: 'Voir dans Google Play',
+      href: 'https://play.google.com/store/apps/details?id=com.lisetlead.app',
+    },
+  },
+  {
     id: '2026-11-30-defi',
     le: '2026-11-30',
     titre: 'Le défi lecture de décembre',
     texte:
       'Chaque minute de lecture ou d’écoute vous rapporte un point, et 20 de plus les jours où vous lisez au moins 15 minutes. Les 3 premiers du mois gagnent un livre conseillé par Kevin Trudeau. Touchez « Classement » pour voir votre place.',
-  },
-  {
-    id: '2026-11-30-google-play',
-    le: '2026-11-30',
-    titre: 'Bientôt sur Google Play',
-    texte:
-      'L’appli Lis et Lead arrive bientôt sur Android, dans Google Play. En attendant, vous lisez ici, dans l’application web.',
   },
   {
     id: '2026-11-30-app-store',
