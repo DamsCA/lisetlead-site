@@ -91,6 +91,13 @@ jobs:
           git checkout -- src-tauri/gen/android
           pnpm tauri icon ../../data/icons/lisetlead.png
           a=src-tauri/gen/android/app
+          # The launcher icon in layers, like the Expo app: the book with its
+          # safe-zone margin over midnight blue. `tauri icon` put the whole
+          # square icon as the foreground, so Android zoomed and cut it (owner's
+          # phone, 21 Dec 2026).
+          cp -r ../../data/icons/android-res/. $a/src/main/res/
+          grep -q '#101728' $a/src/main/res/values/ic_launcher_background.xml
+          grep -q 'monochrome' $a/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           sed -i 's/applicationId = "com.bilingify.readest"/applicationId = "com.lisetlead.app"/' $a/build.gradle.kts
           sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/' $a/build.gradle.kts
           grep -q 'applicationId = "com.lisetlead.app"' $a/build.gradle.kts
