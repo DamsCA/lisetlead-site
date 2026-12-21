@@ -770,8 +770,13 @@ class NativeBridgePlugin: Plugin {
   @objc public func auth_with_safari(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SafariAuthRequestArgs.self)
     let authUrl = URL(string: args.authUrl)!
+    // The callback comes back on the app's own scheme, the one in the
+    // OAuth « redirect_to » (lisetlead:// for Lis et Lead, 21 Dec 2026).
+    let redirectTo = URLComponents(url: authUrl, resolvingAgainstBaseURL: false)?
+      .queryItems?.first(where: { $0.name == "redirect_to" })?.value
+    let callbackScheme = redirectTo.flatMap { URL(string: $0)?.scheme } ?? "readest"
 
-    authSession = ASWebAuthenticationSession(url: authUrl, callbackURLScheme: "readest") {
+    authSession = ASWebAuthenticationSession(url: authUrl, callbackURLScheme: callbackScheme) {
       [weak self] callbackURL, error in
       guard let strongSelf = self else { return }
 
