@@ -97,6 +97,17 @@ jobs:
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Lis et Lead</string>#' $a/src/main/res/values/strings.xml
           sed -i 's#<string name="main_activity_title">[^<]*</string>#<string name="main_activity_title">Lis et Lead</string>#' $a/src/main/res/values/strings.xml
           grep -q '>Lis et Lead<' $a/src/main/res/values/strings.xml
+          # Google Play refuses « all files » access without a declaration, and
+          # self-installs: the app opens books through the file picker, and Play
+          # updates it (21 Dec 2026). tools:node="remove" also strips them if a
+          # library asks for them.
+          m=$a/src/main/AndroidManifest.xml
+          sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">#' $m
+          for perm in MANAGE_EXTERNAL_STORAGE REQUEST_INSTALL_PACKAGES; do
+            sed -i "s#<uses-permission android:name=\"android.permission.$perm\"/>#<uses-permission android:name=\"android.permission.$perm\" tools:node=\"remove\"/>#" $m
+            grep -q "android.permission.$perm\" tools:node=\"remove\"" $m
+          done
+          grep -q 'xmlns:tools=' $m
           # The app's own requests say which app they come from (stats).
           sed -i 's/^        wv = webView$/        wv = webView\n        webView.settings.userAgentString = webView.settings.userAgentString + " LisetLead-Android"/' \
             $a/src/main/java/com/bilingify/readest/MainActivity.kt
