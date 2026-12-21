@@ -43,7 +43,8 @@ android {
 }
 
 dependencies {
-    "googleplayImplementation"("com.android.billingclient:billing-ktx:7.1.1")
+    // Google Play refuses bundles below Billing Library 8 (21 Dec 2026).
+    "googleplayImplementation"("com.android.billingclient:billing-ktx:8.0.0")
     "googleplayImplementation"("com.google.android.gms:play-services-base:18.5.0")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")

@@ -248,11 +248,12 @@ as $$
   ),
   s as (
     select s.user_id,
-      case when s.user_agent ilike 'okhttp%' then 'android' else 'ios' end as appli,
+      -- « LisetLead-Android »: the Play app built from the site (21 Dec 2026).
+      case when s.user_agent ilike 'okhttp%' or s.user_agent ilike '%lisetlead-android%' then 'android' else 'ios' end as appli,
       s.created_at,
       greatest(s.created_at, s.updated_at, s.refreshed_at at time zone 'UTC') as vu
     from auth.sessions s
-    where (s.user_agent ilike 'okhttp%' or s.user_agent ~* 'lisetlead/'
+    where (s.user_agent ilike 'okhttp%' or s.user_agent ilike '%lisetlead-android%' or s.user_agent ~* 'lisetlead/'
         or (s.user_agent ~* 'cfnetwork' and s.user_agent !~* 'mozilla'))
       and s.user_id not in (select user_id from public.admins_stats)
       and s.user_id not in (select user_id from public.comptes_testeurs)

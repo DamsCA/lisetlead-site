@@ -4,7 +4,17 @@ import { fetchStripePlans } from '@/libs/payment/stripe/client';
 import { AvailablePlan } from '@/types/quota';
 import { stubTranslation as _ } from '@/utils/misc';
 
-const IAP_PRODUCT_IDS = [
+// Lis et Lead's store apps (21 Dec 2026): Plus, monthly and yearly. On Google
+// Play one subscription « lisetlead_plus » with two base plans (product:basePlan,
+// see BillingManager.kt); on the App Store two products.
+const LISETLEAD_IAP_PRODUCT_IDS = (process.env['NEXT_PUBLIC_IAP_PRODUCT_IDS'] ?? '')
+  .split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
+// Google and Apple forbid any other way to pay inside their apps.
+const STORE_APP = ['playstore', 'appstore'].includes(process.env['NEXT_PUBLIC_DIST_CHANNEL'] ?? '');
+
+const READEST_IAP_PRODUCT_IDS = [
   'com.bilingify.readest.monthly.plus',
   'com.bilingify.readest.monthly.pro',
   'com.bilingify.readest.storage.1gb.purchase',
@@ -31,10 +41,12 @@ export const useAvailablePlans = ({ hasIAP, onError }: UseAvailablePlansParams) 
 
       try {
         if (hasIAP && (await isIAPAvailable())) {
-          const plans = await fetchAndTransformIAPPlans(IAP_PRODUCT_IDS);
+          const plans = await fetchAndTransformIAPPlans(
+            LISETLEAD_IAP_PRODUCT_IDS.length ? LISETLEAD_IAP_PRODUCT_IDS : READEST_IAP_PRODUCT_IDS,
+          );
           setAvailablePlans(plans);
           setIapAvailable(true);
-        } else {
+        } else if (!STORE_APP) {
           const plans = await fetchStripePlans();
           setAvailablePlans(plans);
         }

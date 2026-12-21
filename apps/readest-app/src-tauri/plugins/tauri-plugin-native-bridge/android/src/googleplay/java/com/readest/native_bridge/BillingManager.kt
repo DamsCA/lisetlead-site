@@ -16,6 +16,9 @@ import java.util.*
 class BillingManager(private val activity: Activity) : PurchasesUpdatedListener {
     private lateinit var billingClient: BillingClient
     private val productsCache = mutableMapOf<String, ProductDetails>()
+    // « product:basePlan » ids (Lis et Lead Plus: one subscription, a monthly and
+    // a yearly base plan) -> the offer to buy for that base plan.
+    private val offerTokens = mutableMapOf<String, String>()
     private var purchaseCallback: ((PurchaseData?) -> Unit)? = null
     private val scope = CoroutineScope(Dispatchers.Main)
     private val isGooglePlayAvailable: Boolean by lazy {
@@ -41,7 +44,7 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
 
         billingClient = BillingClient.newBuilder(activity)
             .setListener(this)
-            .enablePendingPurchases()
+            .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
             .build()
 
         billingClient.startConnection(object : BillingClientStateListener {
@@ -74,8 +77,8 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
             val products = mutableListOf<ProductData>()
             
             // Check for subscription products
-            val subsIds = productIds.filter { 
-                it.contains("monthly") || it.contains("yearly") || it.contains("subscription")
+            val subsIds = productIds.filter {
+                it.contains(":") || it.contains("monthly") || it.contains("yearly") || it.contains("subscription")
             }
             
             if (subsIds.isNotEmpty()) {
@@ -108,7 +111,7 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
         productType: String, 
         callback: (List<ProductData>) -> Unit
     ) {
-        val productList = productIds.map { productId ->
+        val productList = productIds.map { it.substringBefore(':') }.distinct().map { productId ->
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(productId)
                 .setProductType(productType)
@@ -119,13 +122,38 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
             .setProductList(productList)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+        billingClient.queryProductDetailsAsync(params) { billingResult, queryResult ->
+            // Billing Library 8 returns a result object, not the list itself.
+            val productDetailsList = queryResult.productDetailsList
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                val products = productDetailsList.map { productDetails ->
+                val products = productDetailsList.flatMap { productDetails ->
                     // Cache for purchase later
                     productsCache[productDetails.productId] = productDetails
-                    
-                    when (productType) {
+                    val withBasePlan = productIds.filter {
+                        it.contains(':') && it.substringBefore(':') == productDetails.productId
+                    }
+                    if (productType == BillingClient.ProductType.SUBS && withBasePlan.isNotEmpty()) {
+                        return@flatMap withBasePlan.mapNotNull { requested ->
+                            val basePlan = requested.substringAfter(':')
+                            val offers = productDetails.subscriptionOfferDetails.orEmpty()
+                            val offer = offers.firstOrNull { it.basePlanId == basePlan && it.offerId == null }
+                                ?: offers.firstOrNull { it.basePlanId == basePlan }
+                            val phase = offer?.pricingPhases?.pricingPhaseList?.lastOrNull()
+                            if (offer == null || phase == null) return@mapNotNull null
+                            offerTokens[requested] = offer.offerToken
+                            ProductData(
+                                id = requested,
+                                title = productDetails.title,
+                                description = productDetails.description,
+                                price = phase.formattedPrice,
+                                priceCurrencyCode = phase.priceCurrencyCode,
+                                priceAmountMicros = phase.priceAmountMicros,
+                                productType = "subscription"
+                            )
+                        }
+                    }
+
+                    listOfNotNull(when (productType) {
                         BillingClient.ProductType.SUBS -> {
                             val offer = productDetails.subscriptionOfferDetails?.firstOrNull()
                             val pricingPhase = offer?.pricingPhases?.pricingPhaseList?.firstOrNull()
@@ -158,8 +186,8 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
                             }
                         }
                         else -> null
-                    }
-                }.filterNotNull()
+                    })
+                }
                 callback(products)
             } else {
                 Log.e(TAG, "Failed to fetch products: ${billingResult.debugMessage}")
@@ -169,7 +197,7 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
     }
 
     fun purchaseProduct(productId: String, callback: (PurchaseData?) -> Unit) {
-        val productDetails = productsCache[productId]
+        val productDetails = productsCache[productId.substringBefore(':')]
         if (productDetails == null) {
             Log.e(TAG, "Product not found in cache: $productId")
             callback(null)
@@ -182,10 +210,9 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
             BillingFlowParams.ProductDetailsParams.newBuilder()
                 .setProductDetails(productDetails)
                 .apply {
-                    // For subscriptions, use the first offer
-                    productDetails.subscriptionOfferDetails?.firstOrNull()?.let { offer ->
-                        setOfferToken(offer.offerToken)
-                    }
+                    // For subscriptions, the base plan asked for, else the first offer
+                    (offerTokens[productId] ?: productDetails.subscriptionOfferDetails?.firstOrNull()?.offerToken)
+                        ?.let { setOfferToken(it) }
                 }
                 .build()
         )

@@ -1,4 +1,4 @@
-import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
+import { isTauriAppPlatform, isWebAppPlatform, ourApiUrl } from '@/services/environment';
 
 // Set by /stats on the owner's devices: they are never counted.
 export const CLE_PROPRIETAIRE = 'lel-moi';
@@ -15,7 +15,8 @@ const pageDuProprietaire = () => {
 // Sends one audience event to /api/stats/evenement (see that route for what is
 // kept). Web only; never blocks the page and never throws.
 export const mesurer = (evenement: string) => {
-  if (typeof window === 'undefined' || !isWebAppPlatform()) return;
+  // The site, and the store apps built from it (they send to lisetlead.com).
+  if (typeof window === 'undefined' || !(isWebAppPlatform() || isTauriAppPlatform())) return;
   try {
     if (pageDuProprietaire()) return;
     try {
@@ -35,7 +36,7 @@ export const mesurer = (evenement: string) => {
       r: document.referrer,
       c: connecte,
     });
-    if (navigator.sendBeacon?.('/api/stats/evenement', corps)) return;
+    if (navigator.sendBeacon?.(ourApiUrl('/api/stats/evenement'), corps)) return;
     void fetch(ourApiUrl('/api/stats/evenement'), {
       method: 'POST',
       body: corps,

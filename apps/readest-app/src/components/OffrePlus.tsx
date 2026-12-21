@@ -12,6 +12,11 @@ import {
   fetchStripePlans,
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
+import {
+  fetchAndTransformIAPPlans,
+  getSubscriptionSuccessUrl,
+  purchaseIAPProduct,
+} from '@/libs/payment/iap/client';
 import { acheterLivre, prixLivreUnite, type PrixUnite } from '@/libs/ouiread/catalogueClient';
 import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
 import { formatPrix as prix } from '@/utils/prix';
@@ -21,6 +26,15 @@ import { formatPrix as prix } from '@/utils/prix';
 // never stops for it. A first subscriber gets 7 free days (api/stripe/checkout).
 // For a book of the library, a second way under Plus: that book alone, bought
 // once (api/stripe/livre, 30 Nov 2026), shown only when a price is set in Stripe.
+
+// In the Google Play and App Store apps, Plus is paid through the store, as
+// both require (21 Dec 2026): no Stripe there, so no 7 free days and no book
+// bought on its own.
+const STORE_APP = ['playstore', 'appstore'].includes(process.env['NEXT_PUBLIC_DIST_CHANNEL'] ?? '');
+const STORE_IDS = (process.env['NEXT_PUBLIC_IAP_PRODUCT_IDS'] ?? '')
+  .split(',')
+  .map((id) => id.trim())
+  .filter(Boolean);
 
 type Formule = { id: string; prix: number; devise: string };
 type Offre = { mois: Formule | null; an: Formule | null; essai: boolean; unite: PrixUnite | null };
@@ -44,9 +58,11 @@ const essaiPossible = async () => {
 
 const chargerOffre = async (d: DetailOffre): Promise<Offre> => {
   const [plans, essai, unite] = await Promise.all([
-    fetchStripePlans().catch(() => []),
-    essaiPossible(),
-    d.raison === 'livre' && d.id ? prixLivreUnite() : Promise.resolve(null),
+    STORE_APP
+      ? fetchAndTransformIAPPlans(STORE_IDS).catch(() => [])
+      : fetchStripePlans().catch(() => []),
+    STORE_APP ? Promise.resolve(false) : essaiPossible(),
+    !STORE_APP && d.raison === 'livre' && d.id ? prixLivreUnite() : Promise.resolve(null),
   ]);
   const formule = (intervalle: 'month' | 'year'): Formule | null => {
     const p = (
@@ -130,6 +146,12 @@ export default function OffrePlus() {
       return;
     }
     setEnvoi(true);
+    if (STORE_APP) {
+      const achat = await purchaseIAPProduct(f.id).catch(() => null);
+      if (achat) window.location.assign(getSubscriptionSuccessUrl(achat));
+      else setEnvoi(false);
+      return;
+    }
     try {
       const { url } = await createStripeCheckoutSession(f.id);
       await redirectToStripeCheckout(url);

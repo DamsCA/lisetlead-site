@@ -48,6 +48,7 @@ jobs:
             echo "NEXT_PUBLIC_AUTH_EMAILS_ENABLED=${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}"
             echo "NEXT_PUBLIC_PAYMENTS_ENABLED=${{ vars.OUIREAD_PAYMENTS_ENABLED }}"
             echo "NEXT_PUBLIC_DEEPLINK_CALLBACK=lisetlead://connexion"
+            echo "NEXT_PUBLIC_IAP_PRODUCT_IDS=lisetlead_plus:mensuel,lisetlead_plus:annuel"
             echo "NEXT_PUBLIC_API_BASE_URL=https://lisetlead.com"
             echo "NEXT_PUBLIC_NODE_BASE_URL=https://lisetlead.com"
             # Public values, the same as wrangler.toml.

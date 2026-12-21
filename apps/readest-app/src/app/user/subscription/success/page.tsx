@@ -219,8 +219,39 @@ const SuccessPageWithSearchParams = () => {
     }
   };
 
+  // Lis et Lead Plus bought in the store apps (21 Dec 2026): checked by our own
+  // /api/store/verify, the same check as the Expo app's (iap/boutique.ts).
+  const updateLisetleadStoreStatus = async () => {
+    try {
+      const token = await getAccessToken();
+      const response = await fetch(`${getAPIBaseUrl()}/store/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          platform,
+          productId: (productId ?? '').split(':')[0],
+          purchaseToken: purchaseToken || undefined,
+          transactionId: transactionId || undefined,
+        }),
+      });
+      const r = (await response.json().catch(() => ({}))) as { plan?: string };
+      setSessionStatus((prev) => ({
+        ...prev,
+        status: response.ok && r.plan === 'plus' ? 'completed' : 'failed',
+        planName: 'Lis et Lead Plus',
+        planType: 'subscription',
+      }));
+      refresh();
+    } catch (error) {
+      console.error('Lis et Lead store check failed:', error);
+      setSessionStatus((prev) => ({ ...prev, status: 'failed' }));
+    }
+  };
+
   const updateIAPSessionStatus = async () => {
-    if (platform === 'ios' && transactionId && originalTransactionId) {
+    if (productId?.startsWith('lisetlead')) {
+      await updateLisetleadStoreStatus();
+    } else if (platform === 'ios' && transactionId && originalTransactionId) {
       await updateIOSIAPSessionStatus(transactionId, originalTransactionId);
     } else if (platform === 'android' && orderId && purchaseToken && productId && packageName) {
       await updateAndroidIAPSessionStatus(packageName, productId, orderId, purchaseToken);

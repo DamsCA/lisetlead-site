@@ -9,15 +9,16 @@ export const isEntitledStatus = (status: IAPStatus): boolean =>
   ENTITLED_IAP_STATUSES.includes(status);
 
 export const mapProductIdToUserPlan = (productId: string, isSubscription = false): UserPlan => {
-  if (productId.includes('.plus')) return 'plus';
+  // Lis et Lead Plus: « lisetlead_plus:mensuel » (Google), « lisetlead.plus.annuel » (Apple).
+  if (productId.includes('.plus') || productId.startsWith('lisetlead_plus')) return 'plus';
   if (productId.includes('.pro')) return 'pro';
   if (!isSubscription && productId.includes('.purchase')) return 'purchase';
   return 'free';
 };
 
 export const mapProductIdToInterval = (productId: string): PlanInterval => {
-  if (productId.includes('.monthly')) return 'month';
-  if (productId.includes('.yearly')) return 'year';
+  if (productId.includes('.monthly') || productId.endsWith('mensuel')) return 'month';
+  if (productId.includes('.yearly') || productId.endsWith('annuel')) return 'year';
   return 'lifetime';
 };
 
@@ -27,7 +28,7 @@ export const mapProductIdToPlanType = (productId: string): PlanType => {
 };
 
 export const mapProductIdToProductName = (productId: string): string => {
-  if (productId.includes('.plus')) return 'Plus';
+  if (productId.includes('.plus') || productId.startsWith('lisetlead_plus')) return 'Plus';
   if (productId.includes('.pro')) return 'Pro';
   if (productId.includes('.1gb')) return '1 GB';
   if (productId.includes('.2gb')) return '2 GB';

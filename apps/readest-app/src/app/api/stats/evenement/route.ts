@@ -165,7 +165,9 @@ const appareil = (navigateur: string) => {
   // The phone app itself (no browser): React Native on Android sends okhttp,
   // the iPhone app « LisetLead/<build> CFNetwork… ». Until the app is public,
   // these are the store testers, left out by stats_visites (stats_reglages).
-  if (/okhttp/i.test(navigateur)) return 'Android · appli';
+  // The Google Play app built from the site (21 Dec 2026) is a WebView that
+  // adds « LisetLead-Android » (build-android-lisetlead.yml).
+  if (/okhttp|LisetLead-Android/i.test(navigateur)) return 'Android · appli';
   if (
     /LisetLead\//i.test(navigateur) ||
     (/CFNetwork/i.test(navigateur) && !/Mozilla/i.test(navigateur))
