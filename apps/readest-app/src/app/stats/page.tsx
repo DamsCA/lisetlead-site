@@ -7,6 +7,7 @@ import { supabase } from '@/utils/supabase';
 import RetoursLecteurs from './RetoursLecteurs';
 import NotificationsStats, { type ChiffresNotifications } from './NotificationsStats';
 import LettreStats from './LettreStats';
+import AppliStats, { type ChiffresApplis } from './AppliStats';
 
 // The owner's dashboard (23-24 Nov 2026: « c'est pas normal de pas savoir s'il
 // y a des visiteurs », then « un dashboard pour suivre qui visite la page, qui
@@ -107,6 +108,7 @@ interface Stats {
     number
   >;
   notifications?: ChiffresNotifications;
+  applis?: ChiffresApplis | null;
   retours?: { connectes: number; revenus: number };
   lecteurs?: { ontLu: number; revenus: number };
   tutoriel?: {
@@ -305,6 +307,7 @@ export default function StatsPage() {
 
       {stats && e && (
         <>
+          <AppliStats applis={stats.applis} />
           <RetoursLecteurs />
           <div className='lel-stats__cartes'>
             <div>

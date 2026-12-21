@@ -333,8 +333,13 @@ export async function GET(req: NextRequest) {
     envois: envois.filter((e) => !proprietaire.has(e.user_id)).length,
     vous: appareils.filter((a) => proprietaire.has(a.user_id)).length,
   };
+  // The phone apps since their store release (21 Dec 2026, stats_applis in
+  // ouiread-visites.sql). Without it the rest of the page still shows.
+  const { data: applis, error: erreurApplis } = await admin.rpc('stats_applis');
+  if (erreurApplis) console.error('stats_applis:', erreurApplis.message);
   const reponse = json({
     ...stats,
+    applis: erreurApplis ? null : (applis ?? null),
     jours,
     argent: paye,
     lecture,

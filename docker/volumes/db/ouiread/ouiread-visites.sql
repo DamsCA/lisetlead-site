@@ -222,3 +222,69 @@ as $$
 $$;
 revoke all on function public.stats_visites(integer) from public, anon, authenticated;
 grant execute on function public.stats_visites(integer) to service_role;
+
+-- How many readers have the phone apps (21 Dec 2026, the owner: « combien
+-- d'utilisateurs sont sur Play Store et Apple… je devrais pouvoir le voir
+-- depuis les stats »). Per platform, since its store release:
+-- comptes   = accounts (not the owner's, not test accounts) with an app
+--             session opened after the release, and none on that platform
+--             before it (store testers);
+-- actifs_7j = those whose app session was used in the last 7 days;
+-- passages_7j / dernier_passage = the app's own events in public.visites,
+--             off the owner's networks. « visiteur » changes every day, so a
+--             phone counts once per day: these are phone-days, not phones.
+-- Only sessions still signed in are seen.
+create or replace function public.stats_applis()
+returns json
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with r as (
+    select coalesce(sortie_android, 'infinity'::timestamptz) as android,
+      coalesce(sortie_ios, 'infinity'::timestamptz) as ios
+    from public.stats_reglages limit 1
+  ),
+  s as (
+    select s.user_id,
+      case when s.user_agent ilike 'okhttp%' then 'android' else 'ios' end as appli,
+      s.created_at,
+      greatest(s.created_at, s.updated_at, s.refreshed_at at time zone 'UTC') as vu
+    from auth.sessions s
+    where (s.user_agent ilike 'okhttp%' or s.user_agent ~* 'lisetlead/'
+        or (s.user_agent ~* 'cfnetwork' and s.user_agent !~* 'mozilla'))
+      and s.user_id not in (select user_id from public.admins_stats)
+      and s.user_id not in (select user_id from public.comptes_testeurs)
+  ),
+  t as (
+    select s.*, case s.appli when 'android' then r.android else r.ios end as sortie
+    from s, r
+  ),
+  c as (
+    select * from t
+    where created_at >= sortie
+      and user_id not in (
+        select t2.user_id from t t2 where t2.appli = t.appli and t2.created_at < t2.sortie)
+  ),
+  v as (
+    select case when v.appareil = 'Android · appli' then 'android' else 'ios' end as appli,
+      v.visiteur, v.at
+    from public.visites v, r
+    where ((v.appareil = 'Android · appli' and v.at >= r.android)
+        or (v.appareil = 'iPhone · appli' and v.at >= r.ios))
+      and (v.reseau is null or v.reseau not in (select reseau from public.reseaux_proprietaire))
+  )
+  select json_object_agg(p.appli, json_build_object(
+    'sortie', nullif(case p.appli when 'android' then r.android else r.ios end, 'infinity'::timestamptz),
+    'comptes', (select count(distinct user_id) from c where c.appli = p.appli),
+    'actifs_7j', (select count(distinct user_id) from c
+      where c.appli = p.appli and vu > now() - interval '7 days'),
+    'passages_7j', (select count(distinct visiteur) from v
+      where v.appli = p.appli and at > now() - interval '7 days'),
+    'dernier_passage', (select max(at) from v where v.appli = p.appli)
+  ))
+  from (values ('android'), ('ios')) as p(appli), r;
+$$;
+revoke all on function public.stats_applis() from public, anon, authenticated;
+grant execute on function public.stats_applis() to service_role;
