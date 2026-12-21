@@ -29,6 +29,8 @@ android {
     }
     kotlinOptions {
         jvmTarget = "1.8"
+        // Billing Library 8 is built with a newer Kotlin than this project's.
+        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
 
     flavorDimensions += "store"
@@ -44,7 +46,9 @@ android {
 
 dependencies {
     // Google Play refuses bundles below Billing Library 8 (21 Dec 2026).
-    "googleplayImplementation"("com.android.billingclient:billing-ktx:8.0.0")
+    // The plain library: billing-ktx 8 carries Kotlin 2.1 metadata, which the
+    // project's Kotlin 1.9 cannot read. Only the Java listeners are used.
+    "googleplayImplementation"("com.android.billingclient:billing:8.0.0")
     "googleplayImplementation"("com.google.android.gms:play-services-base:18.5.0")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
