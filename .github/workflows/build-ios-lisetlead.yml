@@ -132,6 +132,13 @@ jobs:
           y = y.replace('com.bilingify.readest', 'com.lisetlead.app').replace('J5W48D69VR', 'R6L44K62WH')
           assert 'target: ShareExtension' not in y and '\n  ShareExtension:' not in y
           assert 'bilingify' not in y and 'R6L44K62WH' in y
+          # Xcode 26.6 resolves $(TOOLCHAIN_DIR) to the Metal toolchain, so the
+          # Swift back-deploy libraries (swiftCompatibility56) were not found at
+          # link time (run 50732726739): also search the default toolchain.
+          sw5 = '$(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)'
+          dflt = '$(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib'
+          assert y.count(sw5) == 2
+          y = y.replace(sw5, sw5 + f' {dflt}/swift/$(PLATFORM_NAME) {dflt}/swift-5.0/$(PLATFORM_NAME)')
           (g / 'project.yml').write_text(y)
           # Only Sign in with Apple (the App ID already has it, from the Expo app).
           ent = {'com.apple.developer.applesignin': ['Default']}
