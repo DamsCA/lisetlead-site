@@ -138,6 +138,11 @@ jobs:
           sw5 = '$(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)'
           dflt = '$(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib'
           assert y.count(sw5) == 2
+          # iPhone only, like the Expo app: an iPad app needs iPad 13" screenshots
+          # before App Review (409 SCREENSHOT_REQUIRED.IPAD_13_PROFILE, 21 Dec 2026).
+          ipl = '        INFOPLIST_FILE: Readest_iOS/Info.plist\n'
+          assert y.count(ipl) == 1
+          y = y.replace(ipl, ipl + '        TARGETED_DEVICE_FAMILY: "1"\n')
           y = y.replace(sw5, sw5 + f' {dflt}/swift/$(PLATFORM_NAME) {dflt}/swift-5.0/$(PLATFORM_NAME)')
           (g / 'project.yml').write_text(y)
           # Only Sign in with Apple (the App ID already has it, from the Expo app).
