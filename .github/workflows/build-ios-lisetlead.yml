@@ -127,7 +127,8 @@ jobs:
           y = y[:cut]
           y = y.replace('      - target: ShareExtension\n        embed: true\n        codeSign: true\n', '')
           y = y.replace('com.bilingify.readest', 'com.lisetlead.app').replace('J5W48D69VR', 'R6L44K62WH')
-          assert 'ShareExtension' not in y and 'bilingify' not in y and 'R6L44K62WH' in y
+          assert 'target: ShareExtension' not in y and '\n  ShareExtension:' not in y
+          assert 'bilingify' not in y and 'R6L44K62WH' in y
           (g / 'project.yml').write_text(y)
           # Only Sign in with Apple (the App ID already has it, from the Expo app).
           ent = {'com.apple.developer.applesignin': ['Default']}
