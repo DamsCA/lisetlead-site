@@ -10,7 +10,9 @@ const allowedOrigins = [
 
 const corsOptions = {
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': '*',
+  // « * » does not cover Authorization, which the phone app sends with each
+  // signed-in request from its own origin (tauri.localhost).
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, *',
   'Access-Control-Max-Age': '86400',
 };
 

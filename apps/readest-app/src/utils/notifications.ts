@@ -1,6 +1,6 @@
 import { getAccessToken } from '@/utils/access';
 import { appliHote } from '@/utils/appliHote';
-import { isWebAppPlatform } from '@/services/environment';
+import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
 
 // The site's side of the notifications (libs/ouiread/notifications.ts). Where a
 // browser can receive them: Chrome on Android, computers, and the iPhone only
@@ -43,7 +43,7 @@ const travailleur = async () => {
 // removing the secret on the server stops every offer at once.
 let cleSite: Promise<string | null> | null = null;
 const cleDuSite = () => {
-  cleSite ??= fetch('/api/notifications/cle')
+  cleSite ??= fetch(ourApiUrl('/api/notifications/cle'))
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => (d as { cle?: string } | null)?.cle ?? null)
     .catch(() => null)
@@ -67,7 +67,7 @@ const abonnementActuel = async () => {
 const confirmeParLeServeur = async (adresse: string): Promise<boolean | null> => {
   const jeton = await getAccessToken().catch(() => null);
   if (!jeton) return null;
-  const r = await fetch('/api/notifications/etat', {
+  const r = await fetch(ourApiUrl('/api/notifications/etat'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ adresse }),
@@ -92,7 +92,7 @@ export const etatNotifications = async (): Promise<EtatNotifications> => {
 const appeler = async (methode: 'POST' | 'DELETE', corps: unknown, jetonDonne?: string) => {
   const jeton = jetonDonne ?? (await getAccessToken());
   if (!jeton) return false;
-  const r = await fetch('/api/notifications/abonnement', {
+  const r = await fetch(ourApiUrl('/api/notifications/abonnement'), {
     method: methode,
     headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(corps),

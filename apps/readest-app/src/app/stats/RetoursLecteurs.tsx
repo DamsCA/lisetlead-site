@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getAccessToken } from '@/utils/access';
 import { NOMS_TYPE, resumeAppareil, type Retour } from '@/libs/ouiread/retours';
+import { ourApiUrl } from '@/services/environment';
 
 // The « Signaler un problème » messages on /stats (api/retours), newest first.
 
@@ -29,7 +30,7 @@ function Capture({ cle }: { cle: string }) {
     setEtat('charge');
     try {
       const token = await getAccessToken();
-      const r = await fetch(`/api/retours/capture?cle=${encodeURIComponent(cle)}`, {
+      const r = await fetch(ourApiUrl(`/api/retours/capture?cle=${encodeURIComponent(cle)}`), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!r.ok) throw new Error(String(r.status));
@@ -63,7 +64,7 @@ export default function RetoursLecteurs() {
     try {
       const token = await getAccessToken();
       if (!token) return;
-      const r = await fetch('/api/retours', {
+      const r = await fetch(ourApiUrl('/api/retours'), {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });

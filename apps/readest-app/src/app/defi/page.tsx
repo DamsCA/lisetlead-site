@@ -10,13 +10,15 @@ import {
   SEUIL_JOUR,
 } from '@/libs/ouiread/defi';
 import ClassementDefi from './ClassementDefi';
+import MancheDuJour from './MancheDuJour';
 
 // lisetlead.com/defi: the reading challenge (owner's ask, 28 Nov 2026: « mettre
 // vraiment bien en place le côté gamification, développement personnel… ça va
 // donner une raison de télécharger mon application »). Drawn on the server
 // (components/Providers.tsx, PAGES_DE_TEXTE); the leaderboard loads in the page.
 
-export const dynamic = 'force-dynamic';
+// Built in advance (the phone app has no server): the round of the day is
+// worked out in the page itself (MancheDuJour).
 
 const TITRE = 'Le défi lecture Lis et Lead — lisez, écoutez, gagnez un livre';
 const DESCRIPTION =
@@ -37,13 +39,6 @@ export const metadata: Metadata = {
     images: [{ url: '/og-ouiread.png', width: 1200, height: 630, alt: 'Lis et Lead' }],
   },
 };
-
-const dateFr = (jour: string) =>
-  new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  });
 
 export default function DefiPage() {
   const manche = mancheDu(aujourdhui());
@@ -74,7 +69,7 @@ export default function DefiPage() {
         </header>
         <div className='mx-auto max-w-5xl px-5 pb-14 pt-6 sm:px-8 md:pb-16 md:pt-10'>
           <p className='text-xs font-bold uppercase tracking-[0.16em] text-[#e8c06a]'>
-            {manche.titre} · du {dateFr(manche.debut)} au {dateFr(manche.fin)}
+            <MancheDuJour initiale={manche} />
           </p>
           <h1 className='mt-4 max-w-3xl font-serif text-[2.3rem] font-bold leading-[1.05] sm:text-6xl'>
             Lisez, écoutez, et gagnez un livre conseillé par Kevin Trudeau.

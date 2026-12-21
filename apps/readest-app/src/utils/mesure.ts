@@ -1,4 +1,4 @@
-import { isWebAppPlatform } from '@/services/environment';
+import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
 
 // Set by /stats on the owner's devices: they are never counted.
 export const CLE_PROPRIETAIRE = 'lel-moi';
@@ -36,9 +36,11 @@ export const mesurer = (evenement: string) => {
       c: connecte,
     });
     if (navigator.sendBeacon?.('/api/stats/evenement', corps)) return;
-    void fetch('/api/stats/evenement', { method: 'POST', body: corps, keepalive: true }).catch(
-      () => undefined,
-    );
+    void fetch(ourApiUrl('/api/stats/evenement'), {
+      method: 'POST',
+      body: corps,
+      keepalive: true,
+    }).catch(() => undefined);
   } catch {
     // Audience counting must never get in the reader's way.
   }

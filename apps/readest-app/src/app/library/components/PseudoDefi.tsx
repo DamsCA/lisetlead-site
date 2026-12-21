@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
 import { getAccessToken } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
-import { isWebAppPlatform } from '@/services/environment';
+import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
 import { noterPseudoEnAttente, PSEUDO_CHOISI } from '../utils/tutoriel';
 import { TEXTE_NOUVELLES } from '@/libs/ouiread/nouvelles';
 
@@ -57,7 +57,7 @@ export default function PseudoDefi() {
     void (async () => {
       try {
         const token = await getAccessToken();
-        const r = await fetch('/api/profile', {
+        const r = await fetch(ourApiUrl('/api/profile'), {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           cache: 'no-store',
         });
@@ -83,7 +83,7 @@ export default function PseudoDefi() {
     setMessage('');
     try {
       const token = await getAccessToken();
-      const r = await fetch('/api/profile', {
+      const r = await fetch(ourApiUrl('/api/profile'), {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -99,7 +99,7 @@ export default function PseudoDefi() {
       mesurer('pseudo_choisi');
       if (nouvelles) {
         mesurer('nouvelles_oui');
-        await fetch('/api/nouvelles', {
+        await fetch(ourApiUrl('/api/nouvelles'), {
           method: 'POST',
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),

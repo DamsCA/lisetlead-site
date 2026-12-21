@@ -35,6 +35,10 @@ export const getAPIBaseUrl = () => (isWebDevMode() ? '/api' : `${getBaseUrl()}/a
 // For Node.js API that currently not supported in some edge runtimes
 export const getNodeAPIBaseUrl = () => (isWebDevMode() ? '/api' : `${getNodeBaseUrl()}/api`);
 
+// Our own /api routes. The phone app is a bundle of files with no server behind
+// it, so it asks lisetlead.com; the site keeps its relative paths (21 Dec 2026).
+export const ourApiUrl = (path: string) => (isTauriAppPlatform() ? `${getBaseUrl()}${path}` : path);
+
 export interface EnvConfigType {
   getAppService: () => Promise<AppService>;
 }

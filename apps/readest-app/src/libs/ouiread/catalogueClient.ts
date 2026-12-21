@@ -1,5 +1,6 @@
 import { getAccessToken, getSubscriptionPlan } from '@/utils/access';
 import { CATALOGUE, type LivreCatalogue } from './catalogue';
+import { ourApiUrl } from '@/services/environment';
 
 export type StatutLecteur = 'anonyme' | 'gratuit' | 'plus';
 
@@ -21,7 +22,7 @@ export const telechargerLivre = async (id: string): Promise<Telechargement> => {
   const token = await getAccessToken();
   if (!token) return { ok: false, raison: 'connexion' };
   try {
-    const reponse = await fetch('/api/catalogue', {
+    const reponse = await fetch(ourApiUrl('/api/catalogue'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
@@ -47,7 +48,7 @@ export const livresAchetes = async (): Promise<Set<string>> => {
   const token = await getAccessToken();
   if (!token) return new Set();
   try {
-    const r = await fetch('/api/catalogue', {
+    const r = await fetch(ourApiUrl('/api/catalogue'), {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
@@ -63,7 +64,7 @@ export type PrixUnite = { montant: number; devise: string };
 /** The price of one book on its own, or null while none is on sale (api/stripe/livre). */
 export const prixLivreUnite = async (): Promise<PrixUnite | null> => {
   try {
-    const r = await fetch('/api/stripe/livre');
+    const r = await fetch(ourApiUrl('/api/stripe/livre'));
     const d = (await r.json().catch(() => ({}))) as { prix?: PrixUnite | null };
     return r.ok && d.prix && typeof d.prix.montant === 'number' ? d.prix : null;
   } catch {
@@ -76,7 +77,7 @@ export const acheterLivre = async (id: string): Promise<boolean> => {
   const token = await getAccessToken();
   if (!token) return false;
   try {
-    const r = await fetch('/api/stripe/livre', {
+    const r = await fetch(ourApiUrl('/api/stripe/livre'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),

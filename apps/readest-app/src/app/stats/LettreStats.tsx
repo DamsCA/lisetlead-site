@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { supabase } from '@/utils/supabase';
+import { ourApiUrl } from '@/services/environment';
 
 // The Sunday letter on /stats (audit of 30 Nov 2026): the owner pastes the
 // subject and the body he said yes to, sends a trial to himself, then to the
@@ -19,7 +20,7 @@ type Reponse = {
 const appeler = async (corps: Record<string, unknown>) => {
   const { data } = await supabase.auth.getSession();
   const jeton = data.session?.access_token;
-  const r = await fetch('/api/nouvelles/envoyer', {
+  const r = await fetch(ourApiUrl('/api/nouvelles/envoyer'), {
     method: 'POST',
     headers: {
       ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}),

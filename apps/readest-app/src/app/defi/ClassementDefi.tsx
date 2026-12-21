@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { getAccessToken } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
 import RappelDefi from './RappelDefi';
+import { ourApiUrl } from '@/services/environment';
 
 // The live part of lisetlead.com/defi: a podium for the first three, the rest of
 // the leaderboard and, for a signed-in reader, their own card with the day's 15
@@ -57,7 +58,7 @@ const ClassementDefi = () => {
       const token = await getAccessToken().catch(() => null);
       setConnecte(!!token);
       try {
-        const r = await fetch('/api/defi/classement', {
+        const r = await fetch(ourApiUrl('/api/defi/classement'), {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           cache: 'no-store',
         });

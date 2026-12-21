@@ -8,6 +8,7 @@ import RetoursLecteurs from './RetoursLecteurs';
 import NotificationsStats, { type ChiffresNotifications } from './NotificationsStats';
 import LettreStats from './LettreStats';
 import AppliStats, { type ChiffresApplis } from './AppliStats';
+import { ourApiUrl } from '@/services/environment';
 
 // The owner's dashboard (23-24 Nov 2026: « c'est pas normal de pas savoir s'il
 // y a des visiteurs », then « un dashboard pour suivre qui visite la page, qui
@@ -219,7 +220,7 @@ export default function StatsPage() {
       return;
     }
     try {
-      const res = await fetch(`/api/stats/resume?jours=${jours}`, {
+      const res = await fetch(ourApiUrl(`/api/stats/resume?jours=${jours}`), {
         headers: { Authorization: `Bearer ${jeton}` },
         cache: 'no-store',
       });

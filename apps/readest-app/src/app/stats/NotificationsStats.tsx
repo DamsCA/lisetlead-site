@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { supabase } from '@/utils/supabase';
 import { ESSAI } from '@/libs/ouiread/notifications';
+import { ourApiUrl } from '@/services/environment';
 
 // The daily reminder on /stats (30 Nov 2026): who was offered it, who said yes
 // or no, who opened one, the devices that receive it, and a button that sends
@@ -38,7 +39,7 @@ export default function NotificationsStats({
     try {
       const { data } = await supabase.auth.getSession();
       const jeton = data.session?.access_token;
-      const r = await fetch('/api/notifications/envoyer', {
+      const r = await fetch(ourApiUrl('/api/notifications/envoyer'), {
         method: 'POST',
         headers: {
           ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}),

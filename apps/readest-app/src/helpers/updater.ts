@@ -209,8 +209,11 @@ export const getLastShownReleaseNotesVersion = () => {
 };
 
 export const checkAppReleaseNotes = async (isAutoCheck = true) => {
-  // Readest's « What's New » window, on the web (see checkForAppUpdates).
+  // Readest's « What's New » window, on the web (see checkForAppUpdates), nor
+  // in the Lis et Lead store apps, which Google Play and the App Store update.
   if (isWebAppPlatform()) return false;
+  if (['playstore', 'appstore'].includes(process.env['NEXT_PUBLIC_DIST_CHANNEL'] ?? ''))
+    return false;
   const currentVersion = getAppVersion();
   const lastShownVersion = getLastShownReleaseNotesVersion();
   if ((lastShownVersion && semver.gt(currentVersion, lastShownVersion)) || !isAutoCheck) {

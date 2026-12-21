@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PiTrophyDuotone } from 'react-icons/pi';
 import { getAccessToken } from '@/utils/access';
+import { ourApiUrl } from '@/services/environment';
 
 // A band at the top of the library that brings readers to the reading
 // challenge (lisetlead.com/defi). Signed-in readers see their points and rank.
@@ -24,7 +25,7 @@ const DefiBandeau = () => {
     void (async () => {
       const token = await getAccessToken().catch(() => null);
       try {
-        const r = await fetch('/api/defi/classement', {
+        const r = await fetch(ourApiUrl('/api/defi/classement'), {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           cache: 'no-store',
         });

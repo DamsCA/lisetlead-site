@@ -1,0 +1,115 @@
+name: Build Lis et Lead Android (Google Play)
+
+# The Google Play app built from the site's own code (21 Dec 2026). The owner
+# found the separate Expo app « archaic » next to the site; this ships the
+# same reader, as com.lisetlead.app, in place of it.
+#
+# The bundle comes out UNSIGNED: it is signed on the owner's computer with the
+# Play upload key, which never leaves it (credentials kept outside any repo),
+# then sent to a Play test track. Google Play updates the app, so Readest's own
+# updater is off.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - appli-release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+      - name: setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - name: setup node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+      - name: create .env.local (the app talks to lisetlead.com)
+        run: |
+          f=apps/readest-app/.env.local
+          {
+            echo "NEXT_PUBLIC_APP_PLATFORM=tauri"
+            echo "NEXT_PUBLIC_DIST_CHANNEL=playstore"
+            echo "NEXT_PUBLIC_DISABLE_UPDATER=true"
+            echo "NEXT_PUBLIC_CLOUD_ENABLED=true"
+            echo "NEXT_PUBLIC_AUTH_PROVIDERS=${{ vars.OUIREAD_AUTH_PROVIDERS }}"
+            echo "NEXT_PUBLIC_AUTH_EMAILS_ENABLED=${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}"
+            echo "NEXT_PUBLIC_PAYMENTS_ENABLED=${{ vars.OUIREAD_PAYMENTS_ENABLED }}"
+            echo "NEXT_PUBLIC_DEEPLINK_CALLBACK=lisetlead://connexion"
+            echo "NEXT_PUBLIC_API_BASE_URL=https://lisetlead.com"
+            echo "NEXT_PUBLIC_NODE_BASE_URL=https://lisetlead.com"
+            # Public values, the same as wrangler.toml.
+            echo "NEXT_PUBLIC_SUPABASE_URL=https://wwpqbnjktkpdpdaekfdu.supabase.co"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_qzt_yL80wNJMJc__dfLbsA_JFXnmgR4"
+          } >> $f
+      - name: typecheck
+        run: pnpm --filter @readest/readest-app exec tsgo --noEmit
+      - name: setup Java
+        uses: actions/setup-java@ad2b38190b15e4d6bdf0c97fb4fca8412226d287 # v5
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - name: setup Android SDK
+        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4
+        with:
+          packages: platform-tools
+      - name: install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          workspaces: apps/readest-app/src-tauri
+      - name: build the unsigned bundle (arm64 + armv7)
+        shell: bash
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          # Google Play Billing for Lis et Lead Plus (native-bridge « googleplay »).
+          ORG_GRADLE_PROJECT_storeFlavor: googleplay
+        run: |
+          set -euo pipefail
+          cd apps/readest-app
+          version="1.1.${{ github.run_number }}"
+          node -e "const fs=require('fs');const f='src-tauri/lisetlead.conf.json';const c=JSON.parse(fs.readFileSync(f));c.version='${version}';fs.writeFileSync(f,JSON.stringify(c,null,2))"
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init --config src-tauri/lisetlead.conf.json
+          git checkout -- src-tauri/gen/android
+          pnpm tauri icon ../../data/icons/lisetlead.png
+          a=src-tauri/gen/android/app
+          sed -i 's/applicationId = "com.bilingify.readest"/applicationId = "com.lisetlead.app"/' $a/build.gradle.kts
+          sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/' $a/build.gradle.kts
+          grep -q 'applicationId = "com.lisetlead.app"' $a/build.gradle.kts
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Lis et Lead</string>#' $a/src/main/res/values/strings.xml
+          sed -i 's#<string name="main_activity_title">[^<]*</string>#<string name="main_activity_title">Lis et Lead</string>#' $a/src/main/res/values/strings.xml
+          grep -q '>Lis et Lead<' $a/src/main/res/values/strings.xml
+          # The app's own requests say which app they come from (stats).
+          sed -i 's/^        wv = webView$/        wv = webView\n        webView.settings.userAgentString = webView.settings.userAgentString + " LisetLead-Android"/' \
+            $a/src/main/java/com/bilingify/readest/MainActivity.kt
+          grep -q 'LisetLead-Android' $a/src/main/java/com/bilingify/readest/MainActivity.kt
+          pnpm tauri android build --aab -t aarch64 armv7 --config src-tauri/lisetlead.conf.json
+          out=$(find $a/build/outputs/bundle -name '*.aab' | head -1)
+          test -n "$out"
+          mkdir -p ../../dist-appli
+          cp "$out" "../../dist-appli/lisetlead-${version}-unsigned.aab"
+          echo "${version}" > ../../dist-appli/version.txt
+          ls -la ../../dist-appli
+      - name: publish the unsigned bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: lisetlead-android
+          path: dist-appli
+          retention-days: 7

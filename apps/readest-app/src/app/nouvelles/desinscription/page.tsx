@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { ourApiUrl } from '@/services/environment';
 
 // The link at the bottom of each letter (libs/ouiread/lettre.ts) leads here: one
 // tap stops the news by e-mail (api/nouvelles/desinscrire). The page itself does
@@ -44,7 +45,7 @@ const Desinscription = () => {
   const arreter = async () => {
     setEtat('envoi');
     try {
-      const r = await fetch('/api/nouvelles/desinscrire', {
+      const r = await fetch(ourApiUrl('/api/nouvelles/desinscrire'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ u, s }),

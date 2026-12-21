@@ -83,7 +83,9 @@ interface ProviderLoginProp {
 }
 
 const WEB_AUTH_CALLBACK = `${getBaseUrl()}/auth/callback`;
-const DEEPLINK_CALLBACK = 'readest://auth-callback';
+// Where sign-in comes back to the phone app. Lis et Lead's app has used
+// lisetlead://connexion since 25 Nov 2026, and Supabase allows that address.
+const DEEPLINK_CALLBACK = process.env['NEXT_PUBLIC_DEEPLINK_CALLBACK'] || 'readest://auth-callback';
 const USE_APPLE_SIGN_IN = process.env['NEXT_PUBLIC_USE_APPLE_SIGN_IN'] === 'true';
 // On the web, Google sign-in goes through our own domain when the client ID is
 // known (see utils/googleWeb.ts); Supabase's form keeps the other providers.
