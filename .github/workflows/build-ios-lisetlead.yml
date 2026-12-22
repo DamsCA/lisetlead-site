@@ -16,12 +16,15 @@ on:
   push:
     branches:
       - appli-ios-release
+      # The same app on an Intel Mac, for the days GitHub has no Apple Silicon Mac
+      # free (22 Dec 2026: three jobs dropped after 15 minutes in the queue).
+      - appli-ios-intel
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-lisetlead
+  group: ios-lisetlead-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -30,7 +33,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ github.ref_name == 'appli-ios-intel' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
