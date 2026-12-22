@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const PKG = 'com.lisetlead.app', ACT = `${PKG}/com.bilingify.readest.MainActivity`;
+const PARTIE = process.env.PARTIE || 'tout';
 const S = 'sortie'; fs.mkdirSync(S, { recursive: true });
 const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 }); return (r.stdout || '') + (r.stderr || ''); };
 const sh = (c) => adb('shell', c);
@@ -45,7 +46,7 @@ const js = (e, d = 20000) => Promise.race([new Promise((ok) => { const id = n++;
 const appel = async (cmd, args = {}, d = 8000) => {
   const v = await js(`Promise.race([window.__TAURI_INTERNALS__.invoke('plugin:${cmd}', ${JSON.stringify(args)}).then(v=>({ok:v===undefined?null:v}),e=>({err:String(e&&e.message||e)})),new Promise(r=>setTimeout(()=>r({delai:true}),${d}))])`, d + 4000);
   let t = JSON.stringify(v) ?? 'undefined'; if (t.length > 260) t = t.slice(0, 260) + `… (${t.length})`;
-  R.commandes[cmd + (args.payload && Object.keys(args.payload).length ? '' : '')] = t; return v;
+  R.commandes[cmd + (args.directory ? ' ' + args.directory : '')] = t; return v;
 };
 const ecoute = (plugin, ev) => js(`(async()=>{window.__ev=window.__ev||{};const k='${plugin}/${ev}';const id=__TAURI_INTERNALS__.transformCallback(m=>{(window.__ev[k]=window.__ev[k]||[]).push(JSON.stringify(m).slice(0,160))});try{await __TAURI_INTERNALS__.invoke('plugin:${plugin}|registerListener',{event:'${ev}',handler:'__CHANNEL__:'+id});return 'ok'}catch(e){return 'ERR '+(e.message||e)}})()`);
 const recus = (k) => js(`(window.__ev&&window.__ev['${k}'])||[]`);
@@ -58,7 +59,8 @@ try {
   R.faits.agent = await js('navigator.userAgent');
   R.faits.texte = ((await js('document.body.innerText')) || '').replace(/\s+/g, ' ').slice(0, 400);
   const p = (o) => ({ payload: o });
-  for (const [c, a] of [
+  const CHAINES = [[/passphrase|keychain/], [/brightness/], [/iap_/], [/^native-tts/], [/clipboard/], [/haptics/], [/resolve_directory/], [/orientation|system_ui|safe_area|status_bar/]];
+  const COMMANDES = [
     ['native-bridge|get_safe_area_insets'], ['native-bridge|get_status_bar_height'], ['native-bridge|get_sys_fonts_list'],
     ['native-bridge|get_screen_brightness'], ['native-bridge|set_screen_brightness', p({ brightness: 0.5 })],
     ['native-bridge|set_system_ui_visibility', p({ visible: true, darkMode: false })],
@@ -80,8 +82,12 @@ try {
     ['biometric|status'], ['deep-link|get_current'], ['os|locale'],
     ['path|resolve_directory', { directory: 14 }], ['path|resolve_directory', { directory: 16 }],
     ['turso|ping', p({ value: 'x' })], ['sign-in-with-apple|ping', p({ value: 'x' })],
-  ]) await appel(c, a || {});
+  ];
+  const rang = ([c]) => { const k = CHAINES.findIndex(([m]) => m.test(c)); return k < 0 ? c : k; };
+  const chaines = Object.values(Object.groupBy(COMMANDES, rang));
+  if (PARTIE !== 'parcours') await Promise.all(chaines.map(async (l) => { for (const [c, a] of l) await appel(c, a || {}); }));
 
+  if (PARTIE !== 'parcours') {
   // Evenements : enregistrement d'un ecouteur, puis un partage venu d'une autre appli.
   R.faits.ecouteurs = { tts: await ecoute('native-tts', 'tts_events'), partage: await ecoute('native-bridge', 'shared-intent'), lecture: await ecoute('native-tts', 'media-session-play') };
   await appel('native-tts|speak', p({ text: 'bonjour a tous', preload: false })); await dors(4000);
@@ -116,13 +122,27 @@ try {
   R.faits.retour_connexion_app = devant();
   R.faits.lien_recu = await js(`__TAURI_INTERNALS__.invoke('plugin:deep-link|get_current').then(v=>JSON.stringify(v),e=>'ERR '+(e.message||e))`);
 
+  }
+  if (PARTIE !== 'commandes') {
   // Pages de l'appli, puis un vrai livre ouvert depuis Decouvrir.
   await connecter().catch(() => {});
   for (const page of ['library', 'decouvrir', 'user', 'defi']) {
     await js(`void(location.href='/${page}')`); await dors(9000); await connecter().catch(() => {});
     R.faits['page_' + page] = ((await js('document.body.innerText')) || '').replace(/\s+/g, ' ').slice(0, 300); photo('5-' + page);
   }
+  // Un vrai livre, ouvert comme depuis le gestionnaire de fichiers (« Ouvrir avec »).
+  adb('push', 'apps/readest-app/src/__tests__/fixtures/data/sample-alice.epub', '/sdcard/Download/essai-alice.epub');
+  sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
+  const id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-alice.epub'"`).match(/_id=(\d+)/) || [])[1];
+  R.faits.livre_fichier = id || 'introuvable';
+  R.faits.livre_ouverture = sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/epub+zip --grant-read-uri-permission`).trim().slice(0, 300);
+  await dors(20000); await connecter().catch(() => {});
+  R.faits.livre_adresse = await js('location.pathname+location.search.slice(0,12)'); photo('6-livre');
+  sh('input tap 900 1200'); await dors(3000); sh('input tap 900 1200'); await dors(4000); photo('7-livre-suite');
+  sh('uiautomator dump /sdcard/l.xml'); R.faits.livre_texte = [...sh('cat /sdcard/l.xml').matchAll(/text="([^"]{12,})"/g)].map((m) => m[1]).join(' / ').slice(0, 500);
+
   R.faits.boutons_decouvrir = await js(`fetch('/decouvrir').then(r=>r.status+' '+r.url)`);
+  }
 } catch (e) { R.arret = String(e.stack || e); photo('9-arret'); }
 R.faits.vivante = !!sh(`pidof ${PKG}`).trim();
 const log = adb('logcat', '-d', '-v', 'brief'); fs.writeFileSync(`${S}/logcat.txt`, log);
