@@ -140,6 +140,10 @@ const EVENEMENTS = new Set([
   'appli_android_vue',
   'appli_android_installer',
   'appli_android_plus_tard',
+  // The « Mise à jour » card of the phone apps (library/components/MiseAJour.tsx,
+  // 22 Dec 2026): shown, and gone to the store.
+  'maj_appli_vue',
+  'maj_appli_ouverte',
 ]);
 
 // Link previews and crawlers are not visitors. « lel-verif » marks our own

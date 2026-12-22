@@ -90,6 +90,7 @@ import FinEssai from './components/FinEssai';
 import BonRetour from './components/BonRetour';
 import ProposerNotifications from './components/ProposerNotifications';
 import AppliAndroid from './components/AppliAndroid';
+import MiseAJour from './components/MiseAJour';
 import { offrirPlus } from '@/utils/offrePlus';
 import InvitationInscription from './components/InvitationInscription';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
@@ -1691,6 +1692,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       <FinEssai />
       <BonRetour />
       <ProposerNotifications />
+      <MiseAJour />
       <AppliAndroid />
       <WelcomeGift onDiscover={openGift} />
       <InvitationInscription />
