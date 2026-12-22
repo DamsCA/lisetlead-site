@@ -136,6 +136,7 @@ try {
   sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
   const id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-alice.epub'"`).match(/_id=(\d+)/) || [])[1];
   R.faits.livre_fichier = id || 'introuvable';
+  await js("void(location.href='/library')"); await dors(9000); await connecter().catch(() => {});
   R.faits.livre_ouverture = sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/epub+zip --grant-read-uri-permission`).trim().slice(0, 300);
   await dors(20000); await connecter().catch(() => {});
   R.faits.livre_adresse = await js('location.pathname+location.search.slice(0,12)'); photo('6-livre');
