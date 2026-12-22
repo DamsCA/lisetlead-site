@@ -44,35 +44,28 @@ describe('when an update is announced', () => {
 
 describe('the version each store offers', () => {
   it('is read from their public pages', () => {
-    expect(lireVersionApple('{"resultCount":1,"results":[{"version":"1.1.5"}]}')).toBe('1.1.5');
+    const historique = '"primarySubtitle":"Version 1.1.8"}],x,"primarySubtitle":"1.1.8"},';
+    expect(lireVersionApple(`${historique}{"primarySubtitle":"1.1.5"}`)).toBe('1.1.8');
     expect(lireVersionGoogle('x,[[["1.1.5"]],[[[36]],[[[24,"7.0"]]]],y')).toBe('1.1.5');
   });
 
   it('is unknown rather than wrong when a page changes', () => {
-    expect(lireVersionApple('{"resultCount":0,"results":[]}')).toBeNull();
+    expect(lireVersionApple('"primarySubtitle":"Lecture"')).toBeNull();
     expect(lireVersionApple('<html>')).toBeNull();
     expect(lireVersionGoogle('<html>consent</html>')).toBeNull();
     expect(lireVersionGoogle('[[["VARY"]],')).toBeNull();
   });
 
-  it('is not the one Apple keeps for a day under the same address', async () => {
-    let enVente = '1.1.5';
-    const parAdresse = new Map<string, string>();
+  it('is unknown for the store that refuses us, not for the other one', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string) => {
-        const corps = url.includes('itunes')
-          ? `{"results":[{"version":"${enVente}"}]}`
-          : `[[["${enVente}"]]]`;
-        if (!parAdresse.has(url) || !url.includes('itunes')) parAdresse.set(url, corps);
-        return { ok: true, text: async () => parAdresse.get(url) };
-      }),
+      vi.fn(async (url: string) =>
+        url.includes('apple')
+          ? { ok: false, text: async () => '' }
+          : { ok: true, text: async () => '[[["1.1.7"]]]' },
+      ),
     );
-    expect(await versionsAppli(MAINTENANT)).toEqual({ android: '1.1.5', ios: '1.1.5' });
-    enVente = '1.1.8';
-    // Asked again too soon: our own 15 minutes of memory.
-    expect((await versionsAppli(MAINTENANT + 60_000)).ios).toBe('1.1.5');
-    expect((await versionsAppli(MAINTENANT + 15 * 60_000)).ios).toBe('1.1.8');
+    expect(await versionsAppli(MAINTENANT)).toEqual({ android: '1.1.7', ios: null });
     vi.unstubAllGlobals();
   });
 });
