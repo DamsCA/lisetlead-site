@@ -51,6 +51,7 @@ vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: 'highlightFn
 vi.mock('@/services/features', async (importActual) => ({
   ...(await importActual<typeof import('@/services/features')>()),
   FISH_VOICE_BY_DEFAULT: true,
+  FISH_THROUGH_OUR_SITE: true,
 }));
 vi.mock('@/services/environment', async (importActual) => ({
   ...(await importActual<typeof import('@/services/environment')>()),

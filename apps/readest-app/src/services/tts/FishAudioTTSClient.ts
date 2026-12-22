@@ -13,7 +13,8 @@ import {
   encodeWordTimings,
   parseFishTimestampStream,
 } from './fishTimestamps';
-import { getAPIBaseUrl, isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
+import { getAPIBaseUrl, isTauriAppPlatform } from '@/services/environment';
+import { FISH_THROUGH_OUR_SITE } from '@/services/features';
 import { FISH_AUDIO_VOICES } from './fishVoices';
 import { getAccessToken } from '@/utils/access';
 
@@ -395,14 +396,14 @@ export class FishAudioTTSClient implements TTSClient {
     this.#engineDown = false;
     this.#consecutiveUnreachable = 0;
     // Available when the self-hosted Claire server is configured, when the Fish
-    // relay or a Fish key is baked into the build (Tauri), or on the web
-    // platform (proxy route).
+    // relay or a Fish key is baked into the build (Tauri), or through our own
+    // site's route (the web, and the store apps).
     this.initialized =
       !!getClaireR2Url() ||
       !!getClaireServerUrl() ||
       !!getFishRelayUrl() ||
       !!getApiKey() ||
-      isWebAppPlatform();
+      FISH_THROUGH_OUR_SITE;
     return this.initialized;
   }
 
@@ -482,7 +483,9 @@ export class FishAudioTTSClient implements TTSClient {
     priority: 'high' | 'low' = 'high',
   ): Promise<{ buffer: ArrayBuffer; type: string; words?: FishWordTiming[] }> {
     let response: Response;
-    const isTauri = isTauriAppPlatform();
+    // The native HTTP client is for a relay or Fish itself; our own site answers
+    // the app's pages directly (middleware.ts allows their origin).
+    const isTauri = isTauriAppPlatform() && !FISH_THROUGH_OUR_SITE;
     const tauriFetch = isTauri ? (await import('@tauri-apps/plugin-http')).fetch : null;
     const doFetch = tauriFetch ?? fetch;
     const serverUrl = await resolveClaireServerUrl(tauriFetch, signal);
@@ -617,7 +620,8 @@ export class FishAudioTTSClient implements TTSClient {
 
     // Fish Audio cloud — the main engine since the self-hosted Claire server was
     // retired (Sept 2026). Tauri calls the API directly via the native HTTP
-    // plugin; web goes through the key-hiding proxy route.
+    // plugin (its own relay or key); the web and the store apps go through our
+    // site, which hides the key.
     //
     // Measured on 10 Oct 2026 with the free model: 10/10 sentences, x1.6 real
     // time back to back, 8/8 accepted at 8 concurrent requests, and an API
@@ -700,7 +704,7 @@ export class FishAudioTTSClient implements TTSClient {
           const detail = await response.text().catch(() => '');
           // Account-level refusals: retrying cannot help. 429 gets ONE retry
           // first, since a burst of parallel preloads can trip it transiently.
-          // On the web, 503 is the app's own server saying the premium voices
+          // Through our site, 503 is our own server saying the premium voices
           // cannot be served at all (no Fish credit left, key missing): as final
           // as a refusal, and the reading must switch voice instead of skipping
           // every sentence one by one.
@@ -708,7 +712,7 @@ export class FishAudioTTSClient implements TTSClient {
             status === 401 ||
             status === 402 ||
             status === 403 ||
-            (status === 503 && isWebAppPlatform()) ||
+            (status === 503 && FISH_THROUGH_OUR_SITE) ||
             (status === 429 && attempt > 0)
           ) {
             this.#reportEngineDown(status);

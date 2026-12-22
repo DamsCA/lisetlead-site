@@ -68,18 +68,31 @@ export const APPLE_WEB_CLIENT_ID =
   process.env['NEXT_PUBLIC_APPLE_WEB_CLIENT_ID'] || 'com.lisetlead.web';
 
 /**
+ * Whether the premium voices are asked of lisetlead.com (api/fishaudio/tts),
+ * which holds the Fish key and meters each account: on the web, and in the
+ * store apps built from the same code with our accounts (22 Dec 2026: they had
+ * no premium voice at all). A build with its own relay or key keeps using it.
+ */
+export const FISH_THROUGH_OUR_SITE =
+  process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web' ||
+  (process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri' &&
+    READEST_CLOUD_ENABLED &&
+    !process.env['NEXT_PUBLIC_FISH_RELAY_URL'] &&
+    !process.env['NEXT_PUBLIC_FISHAUDIO_API_KEY']);
+
+/**
  * The voice that reads first. Fish Audio's free model is meant for personal
- * use, so a voice sold on the stores cannot lean on it: the apps read with
- * Edge's voices (or the phone's own) by default, and Fish stays one tap away in
- * the voice menu wherever the relay is set up.
+ * use, so an app that reaches Fish on its own (relay or key) reads with Edge's
+ * voices (or the phone's own) by default, and Fish stays one tap away in the
+ * voice menu.
  *
- * On the web, Fish is the paid model behind the subscription, metered by the
+ * Through our site, Fish is the paid model behind the subscription, metered by the
  * server (api/fishaudio/tts): every reader starts with the premium voice, a
  * free reader for the few minutes offered each month, and the reading then goes
  * on by itself with a standard voice (useTTSControl, handleEngineDown). They
  * hear the difference Plus makes (22 Nov 2026).
  */
-export const FISH_VOICE_BY_DEFAULT = process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web';
+export const FISH_VOICE_BY_DEFAULT = FISH_THROUGH_OUR_SITE;
 
 /**
  * Paid plans (Stripe on the web): on once the Stripe account, its prices and

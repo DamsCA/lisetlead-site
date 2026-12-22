@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useReaderStore } from '@/store/readerStore';
 import { eventDispatcher } from '@/utils/event';
 import { getAccessToken } from '@/utils/access';
+import { ourApiUrl } from '@/services/environment';
 import { CLE_A_LU } from '@/utils/notifications';
 
 // The reading challenge's counter in the web reader (libs/ouiread/defi.ts).
@@ -25,7 +26,9 @@ const envoyer = async (chemin: string, corps: unknown) => {
   const token = await getAccessToken();
   if (!token) return null;
   try {
-    const r = await fetch(chemin, {
+    // The phone app has no server behind it: without ourApiUrl its minutes were
+    // asked of its own files and lost (22 Dec 2026).
+    const r = await fetch(ourApiUrl(chemin), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(corps),
