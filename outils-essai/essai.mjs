@@ -48,7 +48,7 @@ const appel = async (cmd, args = {}, d = 8000) => {
   let t = JSON.stringify(v) ?? 'undefined'; if (t.length > 260) t = t.slice(0, 260) + `… (${t.length})`;
   R.commandes[cmd + (args.directory ? ' ' + args.directory : '')] = t; return v;
 };
-const ecoute = (plugin, ev) => js(`(async()=>{window.__ev=window.__ev||{};const k='${plugin}/${ev}';const id=__TAURI_INTERNALS__.transformCallback(m=>{(window.__ev[k]=window.__ev[k]||[]).push(JSON.stringify(m).slice(0,160))});try{await __TAURI_INTERNALS__.invoke('plugin:${plugin}|registerListener',{event:'${ev}',handler:'__CHANNEL__:'+id});return 'ok'}catch(e){return 'ERR '+(e.message||e)}})()`);
+const ecoute = (plugin, ev) => js(`(async()=>{window.__ev=window.__ev||{};const k='${plugin}/${ev}';const id=__TAURI_INTERNALS__.transformCallback(m=>{(window.__ev[k]=window.__ev[k]||[]).push(JSON.stringify(m).slice(0,160))});try{await __TAURI_INTERNALS__.invoke('plugin:${plugin}|register_listener',{event:'${ev}',handler:'__CHANNEL__:'+id});return 'ok'}catch(e){return 'ERR '+(e.message||e)}})()`);
 const recus = (k) => js(`(window.__ev&&window.__ev['${k}'])||[]`);
 
 try {
@@ -71,7 +71,7 @@ try {
     ['native-bridge|save_image_to_gallery', p({ srcPath: '/rien.png', fileName: 'x.png', mimeType: 'image/png' })],
     ['native-bridge|is_sync_keychain_available'], ['native-bridge|set_sync_passphrase', p({ passphrase: 'essai-local' })],
     ['native-bridge|get_sync_passphrase'], ['native-bridge|clear_sync_passphrase'],
-    ['native-bridge|iap_is_available'], ['native-bridge|iap_initialize'],
+    ['native-bridge|iap_is_available'], ['native-bridge|iap_initialize', p({})],
     ['native-bridge|iap_fetch_products', p({ productIds: ['lisetlead_plus:mensuel', 'lisetlead_plus:annuel'] })],
     ['native-bridge|iap_purchase_product', p({ productId: 'inconnu' })], ['native-bridge|iap_restore_purchases'],
     ['native-tts|init'], ['native-tts|checkPermissions'], ['native-tts|get_all_voices'],
@@ -107,8 +107,9 @@ try {
   await appel('native-tts|update_media_session_metadata', p({ title: 'Titre essai', artist: 'Auteur', album: 'Livre' }));
   await appel('native-tts|update_media_session_state', p({ playing: true, position: 1000, duration: 60000 })); await dors(2500);
   R.faits.session_media = (sh('dumpsys media_session').match(new RegExp(`package=${PKG}[\\s\\S]{0,600}?description=[^\\n]*`)) || [''])[0].split('\n').filter((l) => /active=|state=|description=/.test(l)).map((l) => l.trim().replace(/(updated|position|buffered position)=\d+/g, '$1=#'));
+  R.faits.session_media_brut = sh('dumpsys media_session').split('\n').filter((l) => l.includes(PKG)).map((l) => l.trim().slice(0, 160)).slice(0, 6);
   R.faits.notification = (sh('dumpsys notification --noredact').match(new RegExp(`pkg=${PKG}`, 'g')) || []).length > 0;
-  await appel('native-tts|set_media_session_active', p({ active: false }));
+  await appel('native-tts|set_media_session_active', p({ active: false, keepAppInForeground: false }));
 
   // Choix d'un fichier (retour par « activity callback »).
   const choix = appel('dialog|open', { options: { multiple: false, directory: false } }, 20000); await dors(4000);
@@ -138,7 +139,7 @@ try {
   R.faits.livre_ouverture = sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/epub+zip --grant-read-uri-permission`).trim().slice(0, 300);
   await dors(20000); await connecter().catch(() => {});
   R.faits.livre_adresse = await js('location.pathname+location.search.slice(0,12)'); photo('6-livre');
-  sh('input tap 900 1200'); await dors(3000); sh('input tap 900 1200'); await dors(4000); photo('7-livre-suite');
+  sh('input tap 300 330'); await dors(3000); sh('input tap 300 330'); await dors(4000); photo('7-livre-suite');
   sh('uiautomator dump /sdcard/l.xml'); R.faits.livre_texte = [...sh('cat /sdcard/l.xml').matchAll(/text="([^"]{12,})"/g)].map((m) => m[1]).join(' / ').slice(0, 500);
 
   R.faits.boutons_decouvrir = await js(`fetch('/decouvrir').then(r=>r.status+' '+r.url)`);
