@@ -2,8 +2,8 @@
 #
 # Google Play asks for at least 25 % of the DEX code shrunk, optimized and
 # obfuscated from February 2027 on. Minification had been off since July 2026
-# (2a4059e): Google sign-in silently did nothing once R8 had run, because
-# nothing told R8 which code is called by name.
+# (2a4059e): Google sign-in silently did nothing once R8 had run. The exact cause
+# was never traced; these rules keep everything that is called by name.
 #
 # What is called by name, and so must keep its name here:
 #  - the plugins: the page calls each @Command by its method name, and Rust
