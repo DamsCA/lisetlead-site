@@ -19,7 +19,7 @@ vi.mock('@/app/library/utils/tutoriel', () => ({
 
 import MiseAJour from '@/app/library/components/MiseAJour';
 import { PAUSE_BOUTIQUE_MS, PAUSE_PLUS_TARD_MS, aAnnoncer } from '@/app/library/utils/miseAJour';
-import { lireVersionApple, lireVersionGoogle } from '@/libs/ouiread/versionsAppli';
+import { lireVersionApple, lireVersionGoogle, versionsAppli } from '@/libs/ouiread/versionsAppli';
 
 const TITRE = 'Une nouvelle version de Lis et Lead est disponible';
 const MAINTENANT = Date.parse('2026-12-22T04:00:00Z');
@@ -53,6 +53,27 @@ describe('the version each store offers', () => {
     expect(lireVersionApple('<html>')).toBeNull();
     expect(lireVersionGoogle('<html>consent</html>')).toBeNull();
     expect(lireVersionGoogle('[[["VARY"]],')).toBeNull();
+  });
+
+  it('is not the one Apple keeps for a day under the same address', async () => {
+    let enVente = '1.1.5';
+    const parAdresse = new Map<string, string>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const corps = url.includes('itunes')
+          ? `{"results":[{"version":"${enVente}"}]}`
+          : `[[["${enVente}"]]]`;
+        if (!parAdresse.has(url) || !url.includes('itunes')) parAdresse.set(url, corps);
+        return { ok: true, text: async () => parAdresse.get(url) };
+      }),
+    );
+    expect(await versionsAppli(MAINTENANT)).toEqual({ android: '1.1.5', ios: '1.1.5' });
+    enVente = '1.1.8';
+    // Asked again too soon: our own 15 minutes of memory.
+    expect((await versionsAppli(MAINTENANT + 60_000)).ios).toBe('1.1.5');
+    expect((await versionsAppli(MAINTENANT + 15 * 60_000)).ios).toBe('1.1.8');
+    vi.unstubAllGlobals();
   });
 });
 

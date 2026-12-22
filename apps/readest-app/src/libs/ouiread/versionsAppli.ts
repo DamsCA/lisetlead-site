@@ -7,10 +7,14 @@ import semver from 'semver';
 export type Boutique = 'android' | 'ios';
 export type VersionsAppli = Record<Boutique, string | null>;
 
-const PAGES: Record<Boutique, string> = {
-  android: 'https://play.google.com/store/apps/details?id=com.lisetlead.app&hl=fr&gl=FR',
-  ios: 'https://itunes.apple.com/lookup?id=6839031055&country=fr',
-};
+const GARDE_MS = 15 * 60_000;
+
+// Apple's servers keep an answer for 24 hours under its address (« Cache-Control:
+// max-age=86400 »): `t`, which Apple ignores, gives a new address every 15 minutes.
+const adresse = (boutique: Boutique, maintenant: number) =>
+  boutique === 'android'
+    ? 'https://play.google.com/store/apps/details?id=com.lisetlead.app&hl=fr&gl=FR'
+    : `https://itunes.apple.com/lookup?id=6839031055&country=fr&t=${Math.floor(maintenant / GARDE_MS)}`;
 
 const valide = (v: unknown) => (typeof v === 'string' && semver.valid(v) ? v : null);
 
@@ -33,9 +37,9 @@ const LIRE: Record<Boutique, (corps: string) => string | null> = {
   ios: lireVersionApple,
 };
 
-const lire = async (boutique: Boutique) => {
+const lire = async (boutique: Boutique, maintenant: number) => {
   try {
-    const r = await fetch(PAGES[boutique], {
+    const r = await fetch(adresse(boutique, maintenant), {
       headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'fr' },
       signal: AbortSignal.timeout(6000),
     });
@@ -45,14 +49,13 @@ const lire = async (boutique: Boutique) => {
   }
 };
 
-const GARDE_MS = 15 * 60_000;
 let gardees: { le: number; versions: VersionsAppli } | null = null;
 
 /** Both versions, asked of the stores at most every 15 minutes. A store that does
  * not answer gives null: the app then announces nothing. */
 export const versionsAppli = async (maintenant = Date.now()): Promise<VersionsAppli> => {
   if (gardees && maintenant - gardees.le < GARDE_MS) return gardees.versions;
-  const [android, ios] = await Promise.all([lire('android'), lire('ios')]);
+  const [android, ios] = await Promise.all([lire('android', maintenant), lire('ios', maintenant)]);
   const versions = { android, ios };
   if (android && ios) gardees = { le: maintenant, versions };
   return versions;
