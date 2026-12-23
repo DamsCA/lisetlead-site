@@ -49,6 +49,7 @@ import {
   estPlus,
   lireMois,
   MOIS_CHANGE,
+  moisMontre,
   noterAchat,
   noterArrivant,
   retrouverMois,
@@ -86,7 +87,7 @@ export default function Mois() {
   const routeur = useAppRouter();
   const { appService } = useEnv();
   const { token, refresh } = useAuth();
-  const [etat, setEtat] = useState<EtatMois>(() => lireMois() ?? etatVide(MOIS.id));
+  const [etat, setEtat] = useState<EtatMois>(() => moisMontre() ?? etatVide(MOIS.id));
   const [vue, setVue] = useState<Vue>({ nom: 'attente' });
   const [formules, setFormules] = useState<FormulesPlus | 'panne' | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -107,7 +108,7 @@ export default function Mois() {
   useClipUrlIngress();
 
   useEffect(() => {
-    const relire = () => setEtat(lireMois() ?? etatVide(MOIS.id));
+    const relire = () => setEtat(moisMontre() ?? etatVide(MOIS.id));
     window.addEventListener(MOIS_CHANGE, relire);
     return () => window.removeEventListener(MOIS_CHANGE, relire);
   }, []);

@@ -33,6 +33,7 @@ vi.mock('@/services/environment', () => ({
 import {
   acheterPlus,
   finirAchat,
+  pourNeRienPayer,
   restaurerPlus,
   tropTardPourArreter,
 } from '@/libs/payment/iap/boutiqueAppli';
@@ -153,9 +154,9 @@ describe('an iPhone', () => {
     memoire.set('token', 'plus');
     memoire.set('user', JSON.stringify({ id: 'u1' }));
     repondre.mockImplementation(async () =>
-      Response.json({ abonnements: [{ depuis: '2026-12-23T10:00:00.000Z', fin }] }),
+      Response.json({ essai: { boutique: 'android', fin, arrete: false } }),
     );
-    expect(await finirAchat()).toEqual({ ok: true, fin, essai: '' });
+    expect(await finirAchat()).toEqual({ ok: true, fin, essai: '', chez: 'android' });
     expect(await finirAchat()).toBeNull();
     expect(repondre).toHaveBeenCalledTimes(1);
     // The App Store of this phone may be somebody else's, and nothing is under way.
@@ -176,9 +177,39 @@ describe('an iPhone', () => {
     await expect(restaurerPlus()).rejects.toBe('Restore failed');
   });
 
+  it('« Restaurer », without a network: finished at the next opening, as it was asked for', async () => {
+    vi.useFakeTimers();
+    restaurer.mockResolvedValue([achat()]);
+    repondre.mockRejectedValue(new TypeError('Failed to fetch'));
+    const attente = restaurerPlus();
+    await vi.runAllTimersAsync();
+    expect(await attente).toEqual({ ok: false, raison: 'verification' });
+    vi.useRealTimers();
+    repondre.mockClear();
+    repondre.mockImplementation(async () => Response.json({ plan: 'plus', expiresAt: fin }));
+    expect((await finirAchat())?.ok).toBe(true);
+    expect(JSON.parse(repondre.mock.calls[0]![1].body).keepOwner).toBeUndefined();
+    // Looked at before a sale, nobody asked for it.
+    await acheterPlus(ANNUEL);
+    expect(JSON.parse(repondre.mock.calls[1]![1].body).keepOwner).toBe(true);
+  });
+
+  it('a trial is stopped in the store that has it', () => {
+    expect(pourNeRienPayer()).toBe(
+      'Pour ne rien payer, arrêtez-le au moins 24 heures avant, dans l’App Store.',
+    );
+    expect(pourNeRienPayer('ios', 'avec ce bouton')).toBe(
+      'Pour ne rien payer, arrêtez-le au moins 24 heures avant, avec ce bouton.',
+    );
+    expect(pourNeRienPayer('android')).toBe(
+      'Pour ne rien payer, arrêtez-le avant, dans Google Play, sur l’appareil où vous l’avez pris.',
+    );
+  });
+
   it('a trial must be stopped a day before its end', () => {
     const dans = (h: number) => new Date(Date.now() + h * 3_600_000);
     expect(tropTardPourArreter(dans(25), new Date())).toBe(false);
     expect(tropTardPourArreter(dans(23), new Date())).toBe(true);
+    expect(tropTardPourArreter(dans(23), new Date(), 'android')).toBe(false);
   });
 });

@@ -13,7 +13,7 @@ vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({ seraRenouvele: () => seraRe
 
 import { MOIS } from '@/libs/ouiread/mois/mois';
 import { type EtatMois, etatVide } from '@/libs/ouiread/mois/progression';
-import { lireMois, relireEssai } from '@/utils/moisAppli';
+import { lireMois, moisMontre, relireEssai } from '@/utils/moisAppli';
 import {
   finADire,
   noterEssai,
@@ -295,5 +295,74 @@ describe('a trial stopped in the store', () => {
     poser({ faits, heure: '21:00' });
     expect(await relireEssai()).toBe(false);
     expect(seraRenouvele).not.toHaveBeenCalled();
+  });
+});
+
+// One pays with the phone's store account; the other signs in there now and then.
+describe('two readers on the same phone', () => {
+  const le = (jour: number, h: number) => new Date(2026, 11, jour, h);
+  const connecter = (id: string) => memoire.set('user', JSON.stringify({ id }));
+  const ici = { fin: le(30, 15).toISOString(), prix: '59,99 € par an' };
+  const ailleurs = { fin: le(27, 15).toISOString(), prix: '', chez: 'android' as const };
+  const quand = () => rappelEssai().map((r) => r.at);
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    connecter('a');
+    await noterEssai(ici);
+    connecter('b');
+  });
+
+  it('the trial of the second, taken elsewhere, never hides the end of the first’s', async () => {
+    expect(await noterEssai(ailleurs)).toMatchObject({ le: '' });
+    expect(lireMois()!.essai).toEqual({ ...ici, de: 'a' });
+    expect(quand()).toEqual(['2026-12-28T10:00']);
+  });
+
+  it('once the first stopped theirs, the second’s is announced here too', async () => {
+    seraRenouvele.mockResolvedValue(false);
+    await relireEssai();
+    expect(quand()).toEqual([]);
+    expect(await noterEssai(ailleurs)).toMatchObject({ le: '25 décembre' });
+    expect(lireMois()!.essai).toEqual({ ...ailleurs, de: 'b' });
+  });
+
+  it('« vous ne paierez rien » is only for the one who stopped it', async () => {
+    seraRenouvele.mockResolvedValue(false);
+    await relireEssai();
+    expect(moisMontre()!.essai).toBeNull();
+    connecter('a');
+    expect(moisMontre()!.essai).toEqual({ ...ici, de: 'a', arrete: true });
+  });
+
+  it('its last days are shown to whoever holds the phone', () => {
+    expect(moisMontre()!.essai).toBeNull();
+    vi.setSystemTime(le(28, 11));
+    expect(moisMontre()!.essai).toEqual({ ...ici, de: 'a' });
+  });
+});
+
+describe('a trial taken with another phone', () => {
+  const connecter = (id: string) => memoire.set('user', JSON.stringify({ id }));
+  const ailleurs = { fin: dansJours(5), prix: '', chez: 'android' as const };
+  beforeEach(() => connecter('u1'));
+
+  it('is never said to be stopped by this phone’s store, which has another one', async () => {
+    seraRenouvele.mockClear();
+    seraRenouvele.mockResolvedValue(false);
+    expect((await noterEssai(ailleurs)).arrete).toBeUndefined();
+    expect(await relireEssai()).toBe(false);
+    expect(seraRenouvele).not.toHaveBeenCalled();
+    expect(rappelEssai()).toHaveLength(1);
+  });
+
+  it('found in this phone’s store after all, is stopped with it, whatever comes after', async () => {
+    await noterEssai(ailleurs);
+    const { fin } = ailleurs;
+    await noterEssai({ fin, prix: '6,99 € par mois' });
+    expect(lireMois()!.essai).toEqual({ fin, prix: '6,99 € par mois', de: 'u1' });
+    await noterEssai(ailleurs);
+    expect(lireMois()!.essai).toEqual({ fin, prix: '6,99 € par mois', de: 'u1' });
+    seraRenouvele.mockResolvedValue(false);
+    expect(await relireEssai()).toBe(true);
   });
 });

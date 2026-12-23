@@ -2,6 +2,7 @@ import {
   commence,
   type EtatMois,
   essaiEnCours,
+  etatVide,
   premierPaiement,
   prochaine,
 } from '@/libs/ouiread/mois/progression';
@@ -15,6 +16,7 @@ import {
   suiteEssai,
 } from '@/libs/ouiread/mois/rappels';
 import { jourIci, type Rappel } from '@/libs/ouiread/rappel';
+import { lecteurIci } from '@/utils/lecteurIci';
 import { changerMois, estPlus, garderMois, lireMois, relireEssai } from '@/utils/moisAppli';
 import { type EtatRappel, etatRappel, replanifierRappel } from '@/utils/rappelAppli';
 
@@ -49,19 +51,34 @@ export interface Annonce {
  * closed now, and not opened again before that end. Null: there was none after all.
  */
 export const noterEssai = async (essai: EtatMois['essai']): Promise<Annonce> => {
-  // Free days are given once: the ones noted already are these. Their price is kept
-  // (see Achat), and that they were stopped, or their end said.
+  const moi = lecteurIci();
+  const note = essaiEnCours(lireMois() ?? etatVide(''), new Date());
+  const autrui = !!note?.de && note.de !== moi;
+  // Another reader's, taken with this phone: the offer promised them that warning. This
+  // one was taken elsewhere, where it is announced.
+  if (essai?.chez && autrui && !note.arrete) return { le: '', etat: await etatRappel() };
   changerMois((e) => {
-    const avant = essaiEnCours(e, new Date());
+    // Free days are given once: the reader's, noted already, are these. Their price is
+    // kept (see Achat), and that they were stopped, or their end said.
+    const avant = autrui ? null : essaiEnCours(e, new Date());
     return {
       ...e,
-      essai: essai && { ...avant, ...essai, prix: essai.prix || (avant?.prix ?? '') },
+      essai: essai && {
+        ...avant,
+        ...essai,
+        prix: essai.prix || (avant?.prix ?? ''),
+        // This phone's store has it, whatever our server says after.
+        chez: avant && !avant.chez ? undefined : essai.chez,
+        ...(moi && { de: moi }),
+      },
     };
   });
+  // At once: the app may be closed before the store has answered.
+  await replanifierRappel();
   // Our check may come long after the purchase: it may have been stopped since.
   if (essai) await Promise.race([relireEssai(), new Promise((r) => setTimeout(r, 2000))]);
   const arrete = !!lireMois()?.essai?.arrete;
-  await replanifierRappel();
+  if (arrete) await replanifierRappel();
   const at = rappelEssai()[0]?.at;
   return {
     le: at ? jourEnMots(new Date(at)) : '',

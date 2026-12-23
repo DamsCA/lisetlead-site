@@ -65,8 +65,9 @@ const heureChoisie = (e: EtatMois) => {
 /** The trial's warning, for a reader without a daily reminder. */
 const HEURE_ESSAI = [10, 0] as const;
 
+const ICI = process.env['NEXT_PUBLIC_DIST_CHANNEL'] === 'appstore' ? 'ios' : 'android';
 /** An iPhone's trial is stopped a day before its end (boutiqueAppli.ts, AVANT_LA_FIN). */
-const MARGE_MS = process.env['NEXT_PUBLIC_DIST_CHANNEL'] === 'appstore' ? 86_400_000 : 0;
+const margeDe = (e: EtatMois) => ((e.essai?.chez ?? ICI) === 'ios' ? 86_400_000 : 0);
 
 /** When the reader is warned of the first payment; null when none is to come. */
 export const avertissement = (e: EtatMois, maintenant: Date): Date | null => {
@@ -115,7 +116,7 @@ export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
         ici > jour &&
         !finDite(e, quandPrevenir) &&
         // Later than that, an iPhone's reader could only be told of a payment.
-        fin.getTime() - quand.getTime() > MARGE_MS;
+        fin.getTime() - quand.getTime() > margeDe(e);
       if (ici === jour || manque) {
         rappels.push(prevenir(at, fin));
         averti = true;

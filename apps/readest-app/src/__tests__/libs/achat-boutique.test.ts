@@ -40,6 +40,7 @@ import {
   acheterPlus,
   finirAchat,
   gererAbonnement,
+  REFUS,
   restaurerPlus,
   seraRenouvele,
 } from '@/libs/payment/iap/boutiqueAppli';
@@ -360,20 +361,19 @@ describe('paid while the app was closed: it never received the purchase', () => 
 
 describe('Plus is open, and this phone does not know by what', () => {
   let appli: Awaited<ReturnType<typeof rouvrir>>;
-  const depuis = '2026-12-23T10:00:00.000Z';
   const fin = '2026-12-30T10:00:00.000Z';
-  /** What our server says this account has. */
-  const compte = (...abonnements: { depuis: string; fin: string }[]) =>
-    repondre.mockImplementation(async () => Response.json({ abonnements }));
+  /** What our server says of this account's free days. */
+  const compte = (essai: { boutique: string; fin: string; arrete: boolean } | null) =>
+    repondre.mockImplementation(async () => Response.json({ essai }));
   beforeEach(async () => {
     memoire.set('token', 'plus');
     appli = await rouvrir();
   });
 
   it('free days taken with another phone, or before the app was installed again', async () => {
-    compte({ depuis, fin });
-    // Their price is not known here.
-    expect(await appli.finirAchat()).toEqual({ ok: true, fin, essai: '' });
+    compte({ boutique: 'ios', fin, arrete: false });
+    // Their price is not known here; where they are stopped is.
+    expect(await appli.finirAchat()).toEqual({ ok: true, fin, essai: '', chez: 'ios' });
     expect(await appli.finirAchat()).toBeNull();
     expect(repondre).toHaveBeenCalledTimes(1);
     const [url, init] = repondre.mock.calls[0]!;
@@ -381,8 +381,14 @@ describe('Plus is open, and this phone does not know by what', () => {
     expect(init.headers).toEqual({ Authorization: 'Bearer jeton' });
   });
 
+  it('stopped already, there: nothing is to be paid, and nothing is said', async () => {
+    compte({ boutique: 'ios', fin, arrete: true });
+    expect(await appli.finirAchat()).toBeNull();
+    expect(memoire.get('lel-achat-connu')).toBe('u1');
+  });
+
   it('what this phone’s store has may be somebody else’s: it is left to them', async () => {
-    compte({ depuis: '2026-11-02T10:00:00.000Z', fin: '2027-11-02T10:00:00.000Z' });
+    compte(null);
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
     expect(await appli.finirAchat()).toBeNull();
     expect(await appli.finirAchat()).toBeNull();
@@ -396,20 +402,12 @@ describe('Plus is open, and this phone does not know by what', () => {
     repondre.mockResolvedValueOnce(new Response(null, { status: 405 }));
     expect(await appli.finirAchat()).toBeNull();
     expect(memoire.has('lel-achat-connu')).toBe(false);
-    // Opened by the site, or given: nothing from the stores, and never asked again.
-    compte();
+    // Opened by the site, or given: no free days, and never asked again.
+    compte(null);
     expect(await appli.finirAchat()).toBeNull();
     expect(memoire.get('lel-achat-connu')).toBe('u1');
     expect(await appli.finirAchat()).toBeNull();
     expect(repondre).toHaveBeenCalledTimes(3);
-  });
-
-  it('a paid period, and the stores’ own test purchases, are no free days', async () => {
-    compte(
-      { depuis, fin: '2027-01-23T10:00:00.000Z' },
-      { depuis, fin: '2026-12-24T10:00:00.000Z' },
-    );
-    expect(await appli.finirAchat()).toBeNull();
   });
 
   it('known already after a purchase here', async () => {
@@ -418,6 +416,67 @@ describe('Plus is open, and this phone does not know by what', () => {
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
     expect(await appli.finirAchat()).toBeNull();
     expect(repondre).toHaveBeenCalledTimes(1);
+  });
+});
+
+// One of them pays, with the phone's store account. The other one, signed in there with
+// a free account, taps the Plus offer: the store has a subscription, not theirs.
+describe('two readers on the same phone', () => {
+  /** What our server was told about each purchase sent to it. */
+  const envoyes = () => repondre.mock.calls.map(([, init]) => JSON.parse(init.body).keepOwner);
+  const oui = () =>
+    repondre.mockImplementation(async () =>
+      Response.json({ plan: 'plus', expiresAt: '2027-12-23T10:00:00Z' }),
+    );
+  const silence = async (faire: () => Promise<unknown>) => {
+    vi.useFakeTimers();
+    repondre.mockRejectedValue(new TypeError('Failed to fetch'));
+    const attente = faire();
+    await vi.runAllTimersAsync();
+    await attente;
+    vi.useRealTimers();
+    repondre.mockClear();
+    oui();
+  };
+
+  it('the offer never takes the subscription of the one who pays: it says whose it is', async () => {
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    restaurer.mockResolvedValue([achat()]);
+    repondre.mockResolvedValue(Response.json({ error: 'x' }, { status: 409 }));
+    expect(await acheterPlus('lisetlead_plus:annuel')).toEqual({ ok: false, raison: 'partage' });
+    expect(envoyes()).toEqual([true]);
+    expect(note()).toBe(false);
+    // Tied to it by the store: « Restaurer mes achats » cannot bring it here.
+    repondre.mockResolvedValue(Response.json({ error: 'x' }, { status: 409 }));
+    expect(await restaurerPlus()).toEqual({ ok: false, raison: 'autre_compte' });
+    expect(REFUS.partage).toContain('Restaurer mes achats');
+    expect(REFUS.autre_compte).not.toContain('Restaurer mes achats');
+  });
+
+  it('« Restaurer mes achats » does, for it was asked; and so does a sale', async () => {
+    oui();
+    restaurer.mockResolvedValue([achat()]);
+    expect((await restaurerPlus()).ok).toBe(true);
+    acheter.mockResolvedValue(achat());
+    expect((await acheterPlus('lisetlead_plus:annuel')).ok).toBe(true);
+    expect(envoyes()).toEqual([undefined, undefined]);
+  });
+
+  it('our check never answered: asked again at the next opening, in the same words', async () => {
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    restaurer.mockResolvedValue([achat()]);
+    await silence(() => acheterPlus('lisetlead_plus:annuel'));
+    await (await rouvrir()).finirAchat();
+    expect(envoyes()).toEqual([true]);
+    await silence(() => restaurerPlus());
+    await (await rouvrir()).finirAchat();
+    expect(envoyes()).toEqual([undefined]);
+  });
+
+  it('one that the app never received is come across too', async () => {
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
+    await (await rouvrir()).finirAchat();
+    expect(envoyes()).toEqual([true]);
   });
 });
 

@@ -6,6 +6,7 @@
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
 import {
+  essaiEnBoutique,
   statutDeLErreur,
   verifyApple,
   verifyGoogle,
@@ -18,17 +19,21 @@ const json = (status: number, body: unknown) => Response.json(body, { status });
 
 // ---------- Routes ----------
 
+const JOUR_MS = 86_400_000;
+/** Shorter than any paid period. */
+const ESSAI_AU_PLUS_MS = 28 * JOUR_MS;
+
 /**
- * What this account has in the stores, whichever phone it was taken with: since when,
- * and until when. The app tells the end of the free days by it. Read only: what a
- * phone's store has may be somebody else's, and would be moved to this account.
+ * The free trial this account is in, whichever phone it was taken with: its store,
+ * its end, and whether it was stopped. The app tells the reader when it ends. Read
+ * only: what a phone's store has may be somebody else's, and is never moved here.
  */
 export async function GET(req: Request): Promise<Response> {
   const { user } = await validateUserAndToken(req.headers.get('authorization'));
   if (!user) return json(401, { error: 'NOT_AUTHENTICATED' });
   const { data, error } = await createSupabaseAdminClient()
     .from('store_subscriptions')
-    .select('created_at, expires_at')
+    .select('platform, original_id, created_at, expires_at')
     .eq('user_id', user.id)
     .eq('status', 'active')
     .gt('expires_at', new Date().toISOString());
@@ -36,9 +41,23 @@ export async function GET(req: Request): Promise<Response> {
     console.error('store_subscriptions read', error);
     return json(503, { error: 'read failed' });
   }
-  return json(200, {
-    abonnements: (data ?? []).map((l) => ({ depuis: l.created_at, fin: l.expires_at })),
-  });
+  for (const l of data ?? []) {
+    // Recorded once bought: what goes on for longer than that is paid already.
+    if (Date.parse(l.expires_at) - Date.parse(l.created_at) > ESSAI_AU_PLUS_MS) continue;
+    try {
+      const essai = await essaiEnBoutique(l.platform, l.original_id);
+      if (!essai) continue;
+      return json(200, {
+        essai: { boutique: l.platform, fin: essai.fin.toISOString(), arrete: essai.arrete },
+      });
+    } catch (e) {
+      const code = String((e as Error)?.message || e);
+      console.error('store trial read failed', l.platform, code);
+      // Out of reach: the app asks again. Unknown to the store: no trial.
+      if (statutDeLErreur(code) === 503) return json(503, { error: code });
+    }
+  }
+  return json(200, { essai: null });
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -50,6 +69,11 @@ export async function POST(req: Request): Promise<Response> {
     productId?: string;
     purchaseToken?: string;
     transactionId?: string;
+    /**
+     * The app came across this purchase in the phone's store: nobody has just paid
+     * for it, nor asked for it (« Restaurer mes achats »).
+     */
+    keepOwner?: boolean;
   };
   try {
     body = await req.json();
@@ -93,21 +117,37 @@ export async function POST(req: Request): Promise<Response> {
     }
   }
 
+  const { data: ligne, error: lecture } = await admin
+    .from('store_subscriptions')
+    .select('user_id, status, expires_at')
+    .eq('platform', platform)
+    .eq('original_id', v.originalId)
+    .maybeSingle();
+
+  // Two readers share a phone, and one of them pays: the subscription in its store
+  // stays with that one, unless the other asks for it (23 Dec 2026).
+  if (body.keepOwner) {
+    if (lecture) {
+      console.error('store_subscriptions owner read', lecture);
+      return json(503, { error: 'read failed' });
+    }
+    if (ligne && ligne.status === 'active' && ligne.user_id !== user.id) {
+      return json(409, { error: 'HELD_BY_OTHER_ACCOUNT' });
+    }
+  }
+
   // An iPhone may send an earlier period of a subscription that went on since:
   // what the App Store told us of the latest one stays (23 Dec 2026). Also while the
   // earlier one lasts: the next is paid up to a day before.
-  if (platform === 'ios') {
-    const { data: suite } = await admin
-      .from('store_subscriptions')
-      .select('expires_at')
-      .eq('platform', platform)
-      .eq('original_id', v.originalId)
-      .eq('user_id', user.id)
-      .eq('status', 'active')
-      .gt('expires_at', new Date(Math.max(Date.now(), v.expiresAt.getTime())).toISOString())
-      .maybeSingle();
-    if (suite) return json(200, { plan: 'plus', expiresAt: suite.expires_at });
-  }
+  const suite =
+    platform === 'ios' &&
+    ligne?.status === 'active' &&
+    Date.parse(ligne.expires_at) > Math.max(Date.now(), v.expiresAt.getTime())
+      ? ligne.expires_at
+      : null;
+  if (suite && ligne?.user_id === user.id) return json(200, { plan: 'plus', expiresAt: suite });
+  const actif = v.active || !!suite;
+  const fin = suite ?? v.expiresAt.toISOString();
 
   const { error } = await admin.from('store_subscriptions').upsert(
     {
@@ -115,8 +155,8 @@ export async function POST(req: Request): Promise<Response> {
       platform,
       original_id: v.originalId,
       product_id: v.productId,
-      status: v.active ? 'active' : 'expired',
-      expires_at: v.expiresAt.toISOString(),
+      status: actif ? 'active' : 'expired',
+      expires_at: fin,
       environment: v.environment ?? null,
       checked_at: new Date().toISOString(),
     },
@@ -126,5 +166,5 @@ export async function POST(req: Request): Promise<Response> {
     console.error('store_subscriptions upsert', error);
     return json(500, { error: 'save failed' });
   }
-  return json(200, { plan: v.active ? 'plus' : 'free', expiresAt: v.expiresAt.toISOString() });
+  return json(200, { plan: actif ? 'plus' : 'free', expiresAt: fin });
 }

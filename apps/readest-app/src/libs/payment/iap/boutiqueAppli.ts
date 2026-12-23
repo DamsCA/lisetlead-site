@@ -3,6 +3,7 @@ import { ourApiUrl } from '@/services/environment';
 import { getAccessToken, getSubscriptionPlan } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import type { IAPPurchase } from '@/utils/iap';
+import { lecteurIci } from '@/utils/lecteurIci';
 import { openExternalUrl } from '@/utils/open';
 import {
   fetchAndTransformIAPPlans,
@@ -21,6 +22,8 @@ export const STORE_APP = ['playstore', 'appstore'].includes(
   process.env['NEXT_PUBLIC_DIST_CHANNEL'] ?? '',
 );
 const SUR_IPHONE = process.env['NEXT_PUBLIC_DIST_CHANNEL'] === 'appstore';
+/** A store, by the phones it sells to. */
+export type Boutique = 'ios' | 'android';
 export const STORE_IDS = (process.env['NEXT_PUBLIC_IAP_PRODUCT_IDS'] ?? '')
   .split(',')
   .map((id) => id.trim())
@@ -79,13 +82,16 @@ export type Achat =
   /**
    * `essai`: it begins with free days, and this comes after (« 59,99 € par an »);
    * empty when they were taken with another phone, which alone knows the price.
+   * `chez`: said by our server, and by it alone: the store they were taken in.
    */
-  | { ok: true; fin: string; essai?: string }
+  | { ok: true; fin: string; essai?: string; chez?: Boutique }
   /** The reader closed the store's window: nothing to say. */
   | { ok: false; raison: 'ferme' }
   /** Paid, and our check did not answer: « Restaurer mes achats » finishes it. */
   | { ok: false; raison: 'verification' }
   | { ok: false; raison: 'autre_compte' }
+  /** The same, come across in the store: « Restaurer mes achats » may bring it here. */
+  | { ok: false; raison: 'partage' }
   | { ok: false; raison: 'aucun' }
   /** Agreed later: by a parent (iPhone), or with cash or a bank (Google Play). */
   | { ok: false; raison: 'attente' }
@@ -99,7 +105,10 @@ export const BOUTIQUE_MUETTE =
 export const REFUS: Record<Exclude<Extract<Achat, { ok: false }>['raison'], 'ferme'>, string> = {
   verification:
     'Votre achat est bien passé, mais nous n’avons pas pu ouvrir Lis et Lead Plus. Touchez « Restaurer mes achats » dans un instant.',
-  autre_compte: 'Cet abonnement est déjà lié à un autre compte Lis et Lead.',
+  autre_compte:
+    'Cet abonnement est lié à un autre compte Lis et Lead. Connectez-vous avec ce compte.',
+  partage:
+    'L’abonnement de ce téléphone est ouvert sur un autre compte Lis et Lead. Connectez-vous avec ce compte, ou touchez « Restaurer mes achats » pour l’ouvrir ici à la place.',
   aucun: 'Aucun abonnement en cours n’a été trouvé.',
   attente:
     'Votre demande est partie. Lis et Lead Plus s’ouvrira ici dès que le paiement sera accepté.',
@@ -134,6 +143,8 @@ interface EnCours {
    * for the other since.
    */
   essais?: Record<string, Offert>;
+  /** Come across in the store, not sold here, nor asked for (see api/store/verify, keepOwner). */
+  trouve?: boolean;
   de: string | null;
   le: number;
 }
@@ -158,19 +169,11 @@ const garderEnCours = (p: EnCours | null) => {
 export const ACHAT_RECU = 'lel-achat-recu';
 const memeAchat = (a: AVerifier, b: AVerifier) =>
   (a.purchaseToken || a.transactionId) === (b.purchaseToken || b.transactionId);
-/** From the phone's own copy: the session may wait half a minute for the network. */
-const lecteur = (): string | null => {
-  try {
-    return (JSON.parse(localStorage.getItem('user') ?? '{}') as { id?: string }).id ?? null;
-  } catch {
-    return null;
-  }
-};
 /** This phone has already looked at what this reader has in the store. */
 const CLE_CONNU = 'lel-achat-connu';
 const noterConnu = () => {
   try {
-    localStorage.setItem(CLE_CONNU, lecteur() ?? '');
+    localStorage.setItem(CLE_CONNU, lecteurIci() ?? '');
   } catch {
     // Looked at again at the next opening.
   }
@@ -182,7 +185,7 @@ const prisAilleurs = () => {
     return (
       !!jeton &&
       getSubscriptionPlan(jeton) !== 'free' &&
-      localStorage.getItem(CLE_CONNU) !== lecteur()
+      localStorage.getItem(CLE_CONNU) !== lecteurIci()
     );
   } catch {
     return false;
@@ -215,9 +218,13 @@ const suiteDe = (
 const PATIENCE_MS = 15_000;
 interface Reponse {
   statut: number;
-  corps: { plan?: string; expiresAt?: string; abonnements?: { depuis: string; fin: string }[] };
+  corps: {
+    plan?: string;
+    expiresAt?: string;
+    essai?: { boutique: Boutique; fin: string; arrete: boolean } | null;
+  };
 }
-/** Our server, about a purchase (`corps`), or about what the account has; null without an answer. */
+/** Our server, about a purchase (`corps`), or the account's free trial; null without an answer. */
 const demander = async (corps?: object): Promise<Reponse | null> => {
   // Not AbortSignal.timeout: an iPhone on iOS 15 has none.
   const arret = new AbortController();
@@ -243,7 +250,7 @@ const demander = async (corps?: object): Promise<Reponse | null> => {
   }
 };
 
-const controler = async (achat: AVerifier, prix?: string): Promise<Achat> => {
+const controler = async (achat: AVerifier, trouve: boolean, prix?: string): Promise<Achat> => {
   for (let essai = 0; essai < 3; essai++) {
     if (essai) await new Promise((r) => setTimeout(r, 2000 * essai));
     const r = await demander({
@@ -251,11 +258,12 @@ const controler = async (achat: AVerifier, prix?: string): Promise<Achat> => {
       productId: sansFormule(achat.productId),
       purchaseToken: achat.purchaseToken || undefined,
       transactionId: achat.transactionId || undefined,
+      keepOwner: trouve || undefined,
     });
     if (r?.statut !== 200 && r?.statut !== 409) continue;
     garderEnCours(null);
     noterConnu();
-    if (r.statut === 409) return { ok: false, raison: 'autre_compte' };
+    if (r.statut === 409) return { ok: false, raison: trouve ? 'partage' : 'autre_compte' };
     if (r.corps.plan !== 'plus') return { ok: false, raison: 'aucun' };
     const fin = r.corps.expiresAt ?? '';
     const suite = suiteDe(achat, fin, prix);
@@ -273,10 +281,14 @@ const noterFin = async (essai: { fin: string; prix: string } | null) => {
   }
 };
 
-/** Our own check of what the store sold: it opens Plus on the reader's account. */
+/**
+ * Our own check of what the store sold: it opens Plus on the reader's account. Unless it
+ * is somebody else's, for one that was only come across (`trouve`): two readers may share
+ * a phone, and its store.
+ */
 export const verifierAchat = async (
   achat: AVerifier,
-  offert = offertAvec(achat),
+  { offert = offertAvec(achat), trouve = false }: { offert?: Offert; trouve?: boolean } = {},
 ): Promise<Achat> => {
   const { platform, productId, purchaseToken, transactionId, purchaseDate } = achat;
   const avant = lireEnCours();
@@ -286,10 +298,11 @@ export const verifierAchat = async (
     id: productId,
     achat: { platform, productId, purchaseToken, transactionId, purchaseDate } as AVerifier,
     essais: offert ? { [productId]: offert } : undefined,
-    de: lecteur(),
+    trouve: trouve || undefined,
+    de: lecteurIci(),
     le: avant?.achat && memeAchat(avant.achat, achat) ? avant.le : Date.now(),
   });
-  const controle = controler(achat, offert?.prix);
+  const controle = controler(achat, trouve, offert?.prix);
   // Our check may not answer, and the app not be opened again before the first
   // payment: its end is announced already, by what the store sold.
   const fin = (Date.parse(purchaseDate) || Date.now()) + (offert?.jours ?? 0) * JOUR_MS;
@@ -301,26 +314,25 @@ export const verifierAchat = async (
 };
 
 /**
- * What this account has, taken with another phone, or before the app was installed
- * again: the end of its free days is said here too. Our server knows it, not this
- * phone's store: what that one has may be somebody else's. Asked once: a store gives
- * free days only once.
+ * The free trial this account is in, taken with another phone, or before the app was
+ * installed again: its end is said here too. Our server knows it, not this phone's
+ * store: what that one has may be somebody else's. Asked once: a store gives free days
+ * only once.
  */
 const duCompte = async (): Promise<Achat | null> => {
   const r = await demander();
   // Asked again at the next opening.
   if (r?.statut !== 200) return null;
   noterConnu();
-  for (const { depuis, fin } of r.corps.abonnements ?? []) {
-    const essai = suiteDe({ purchaseDate: depuis }, fin);
-    if (essai !== undefined) return { ok: true, fin, essai };
-  }
-  return null;
+  const { essai } = r.corps;
+  // Stopped: nothing is to be paid.
+  if (!essai || essai.arrete) return null;
+  return { ok: true, fin: essai.fin, essai: '', chez: essai.boutique };
 };
 
 /** Already paid, says the store without any window; null when it knows of nothing. */
-const dejaPaye = async (): Promise<Achat | null> => {
-  const deja = await restaurerPlus(true).catch(() => null);
+const dejaPaye = async (trouve = true): Promise<Achat | null> => {
+  const deja = await restaurerPlus(true, trouve).catch(() => null);
   return deja && (deja.ok || deja.raison !== 'aucun') ? deja : null;
 };
 
@@ -352,7 +364,7 @@ const vendre = async (id: string, apres?: string, jours = 0): Promise<Achat> => 
   // any more, but this one still has its end to be said.
   const avant = lireEnCours();
   const essais = { ...avant?.essais, ...(apres && { [id]: { jours, prix: apres } }) };
-  garderEnCours({ id, achat: null, essais, de: lecteur(), le: Date.now() });
+  garderEnCours({ id, achat: null, essais, de: lecteurIci(), le: Date.now() });
   let dit = '';
   const achat: IAPPurchase | null = await purchaseIAPProduct(id).catch((e) => {
     dit = String(e?.message ?? e);
@@ -364,7 +376,7 @@ const vendre = async (id: string, apres?: string, jours = 0): Promise<Achat> => 
   }
   if (achat) {
     // An iPhone may sell just now the other formula, asked for before this one.
-    return verifierAchat(achat, essais[SUR_IPHONE ? achat.productId : id]);
+    return verifierAchat(achat, { offert: essais[SUR_IPHONE ? achat.productId : id] });
   }
   // Google Play refuses to sell a subscription this reader already has (our check
   // had not answered, or the app was installed again), in the same words as a
@@ -380,8 +392,8 @@ const vendre = async (id: string, apres?: string, jours = 0): Promise<Achat> => 
   return { ok: false, raison: /Product not found/.test(dit) ? 'muette' : 'ferme' };
 };
 
-/** `silent`: see restoreIAPPurchases. */
-export const restaurerPlus = async (silent = false): Promise<Achat> => {
+/** `silent`: see restoreIAPPurchases. `trouve`: see verifierAchat. */
+export const restaurerPlus = async (silent = false, trouve = silent): Promise<Achat> => {
   let achats: IAPPurchase[];
   try {
     achats = await restoreIAPPurchases(silent);
@@ -393,7 +405,7 @@ export const restaurerPlus = async (silent = false): Promise<Achat> => {
   const dernier = achats
     .filter((a) => a.productId.startsWith('lisetlead'))
     .sort((a, b) => Date.parse(b.purchaseDate) - Date.parse(a.purchaseDate))[0];
-  return dernier ? verifierAchat(dernier) : { ok: false, raison: 'aucun' };
+  return dernier ? verifierAchat(dernier, { trouve }) : { ok: false, raison: 'aucun' };
 };
 
 /**
@@ -416,9 +428,12 @@ export const finirAchat = async (): Promise<Achat | null> => {
 
 const chercherAchat = async (): Promise<Achat | null> => {
   const p = lireEnCours();
-  if (p?.de && p.de !== lecteur()) return null;
+  if (p?.de && p.de !== lecteurIci()) return null;
   // The one noted may be over: after its free days, an iPhone has another one, paid.
-  if (p?.achat) return (SUR_IPHONE && (await dejaPaye())) || verifierAchat(p.achat);
+  if (p?.achat) {
+    const { achat, trouve = false } = p;
+    return (SUR_IPHONE && (await dejaPaye(trouve))) || verifierAchat(achat, { trouve });
+  }
   const ailleurs = !p && prisAilleurs() ? await duCompte() : null;
   if (ailleurs) return ailleurs;
   // Listens to the store: what is paid later is said at once (ACHAT_RECU). An iPhone
@@ -429,7 +444,7 @@ const chercherAchat = async (): Promise<Achat | null> => {
   const jamaisRecu = (await restoreIAPPurchases()).find(
     (a) => a.purchaseState === 'purchased' && a.productId.startsWith('lisetlead'),
   );
-  return jamaisRecu ? verifierAchat(jamaisRecu) : null;
+  return jamaisRecu ? verifierAchat(jamaisRecu, { trouve: true }) : null;
 };
 
 /** Where the subscription is stopped: the store's own page. */
@@ -437,16 +452,28 @@ const PAGE_ABONNEMENT = SUR_IPHONE
   ? 'https://apps.apple.com/account/subscriptions'
   : 'https://play.google.com/store/account/subscriptions?sku=lisetlead_plus&package=com.lisetlead.app';
 
-export const NOM_BOUTIQUE = SUR_IPHONE ? 'l’App Store' : 'Google Play';
+const ICI: Boutique = SUR_IPHONE ? 'ios' : 'android';
+const nomBoutique = (chez = ICI) => (chez === 'ios' ? 'l’App Store' : 'Google Play');
+export const NOM_BOUTIQUE = nomBoutique();
+const LA_OU_PRIS = 'sur l’appareil où vous l’avez pris';
+/** The other phones' store, for a trial that was taken there: nothing here can stop it. */
+export const autreBoutique = (chez?: Boutique) => (chez && chez !== ICI ? chez : undefined);
 
 /**
  * How long before its end a free trial must be stopped, for nothing to be paid.
  * Apple asks for a day (support.apple.com/118428), Google Play for nothing.
  */
-export const AVANT_LA_FIN = SUR_IPHONE ? 'au moins 24 heures avant' : 'avant';
+const avantLaFin = (chez = ICI) => (chez === 'ios' ? 'au moins 24 heures avant' : 'avant');
+export const AVANT_LA_FIN = avantLaFin();
+/** The same, in a sentence that says where. */
+export const pourNeRienPayer = (chez?: Boutique, ou = `dans ${nomBoutique(chez)}`) =>
+  `Pour ne rien payer, arrêtez-le ${avantLaFin(chez)}, ${ou}${autreBoutique(chez) ? `, ${LA_OU_PRIS}` : ''}.`;
+/** The same subscription, once it is too late for that. */
+export const pourArreterAilleurs = (chez: Boutique) =>
+  `Pour arrêter votre abonnement, ouvrez ${nomBoutique(chez)} ${LA_OU_PRIS}.`;
 /** Too late for that: the App Store may already have taken the first payment. */
-export const tropTardPourArreter = (fin: Date, maintenant: Date) =>
-  SUR_IPHONE && fin.getTime() - maintenant.getTime() < JOUR_MS;
+export const tropTardPourArreter = (fin: Date, maintenant: Date, chez = ICI) =>
+  chez === 'ios' && fin.getTime() - maintenant.getTime() < JOUR_MS;
 
 /**
  * To the store's page, in one tap. A subscription taken on the site, or with

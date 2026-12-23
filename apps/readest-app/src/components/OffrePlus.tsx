@@ -16,11 +16,12 @@ import {
   ACHAT_RECU,
   type Achat,
   acheterPlus,
-  AVANT_LA_FIN,
+  type Boutique,
   BOUTIQUE_MUETTE,
   chargerFormules,
   finirAchat,
   NOM_BOUTIQUE,
+  pourNeRienPayer,
   REFUS,
   restaurerPlus,
   STORE_APP,
@@ -135,19 +136,21 @@ type Reussi = Extract<Achat, { ok: true }>;
 interface Ouvert {
   /** « 30 décembre », when it begins with free days. */
   finEssai: string;
+  /** See Achat, `chez`. */
+  chez?: Boutique;
   /** What the phone will say before that end. */
   annonce?: Annonce;
 }
 
 /** Begun with free days: their end is noted, and announced (utils/moisRappel.ts). */
-const preparer = async ({ essai, fin }: Reussi): Promise<Ouvert> => {
+const preparer = async ({ essai, fin, chez }: Reussi): Promise<Ouvert> => {
   if (essai === undefined) return { finEssai: '' };
   // Loaded here only: the site never needs the month.
   const { noterEssai } = await import('@/utils/moisRappel');
-  const annonce = await noterEssai({ fin, prix: essai });
+  const annonce = await noterEssai({ fin, prix: essai, chez });
   if (annonce.arrete) return { finEssai: '' };
   const jour = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-  return { finEssai: jour, annonce };
+  return { finEssai: jour, chez, annonce };
 };
 
 /** What the reader is told of that announcement; when it is still to be allowed, a button is. */
@@ -285,7 +288,7 @@ export default function OffrePlus() {
   if (!user) return null;
 
   if (ouvert) {
-    const { finEssai, annonce } = ouvert;
+    const { finEssai, chez, annonce } = ouvert;
     const proposer = !!annonce?.le && annonce.etat === 'a_proposer';
     return createPortal(
       <div className='lel-offre' role='dialog' aria-modal='true' aria-labelledby='lel-offre-titre'>
@@ -296,8 +299,7 @@ export default function OffrePlus() {
           </h2>
           <p className='lel-offre__texte'>
             Toute la bibliothèque, la traduction IA et les voix premium vous attendent.
-            {finEssai &&
-              ` Votre essai se termine le ${finEssai}. Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, dans ${NOM_BOUTIQUE}.`}
+            {finEssai && ` Votre essai se termine le ${finEssai}. ${pourNeRienPayer(chez)}`}
             {annonce && motAnnonce(annonce)}
           </p>
           {proposer && (

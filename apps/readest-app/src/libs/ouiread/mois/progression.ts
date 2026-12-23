@@ -28,9 +28,18 @@ export interface EtatMois {
   /**
    * The free trial under way: its end (ISO), and what comes after, in words.
    * `arrete`: stopped in the store, so that nothing comes after. `dit`: the last day
-   * the app itself showed the reader when it ends.
+   * the app itself showed the reader when it ends. `de`: whose account has it: two
+   * readers may share a phone. `chez`: taken with another phone, in this store, says
+   * our server; this phone's own knows nothing of it.
    */
-  essai: { fin: string; prix: string; arrete?: boolean; dit?: string } | null;
+  essai: {
+    fin: string;
+    prix: string;
+    arrete?: boolean;
+    dit?: string;
+    de?: string;
+    chez?: 'ios' | 'android';
+  } | null;
 }
 
 export const etatVide = (id: string): EtatMois => ({

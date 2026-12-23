@@ -102,7 +102,8 @@ export type Verified = {
   owner?: string;
 };
 
-export const verifyApple = async (transactionId: string): Promise<Verified> => {
+/** What the App Store answers about one of our purchases; null when it knows of none. */
+const demanderApple = async <T>(chemin: string): Promise<T | null> => {
   const issuer = process.env['APPLE_IAP_ISSUER_ID'];
   const keyId = process.env['APPLE_IAP_KEY_ID'];
   const pem = process.env['APPLE_IAP_PRIVATE_KEY'];
@@ -121,24 +122,25 @@ export const verifyApple = async (transactionId: string): Promise<Verified> => {
   // live on the App Store, production answers 401 to our key, not 404: measured on
   // 27 Nov 2026, same key accepted by the sandbox. Stopping at that 401 left every
   // TestFlight purchase unactivated (« nous n'avons pas pu l'activer »).
-  let body: { signedTransactionInfo?: string } | null = null;
   const refus: number[] = [];
   for (const host of ['api.storekit.itunes.apple.com', 'api.storekit-sandbox.itunes.apple.com']) {
     const res = await joindre('APPLE', () =>
-      fetch(`https://${host}/inApps/v1/transactions/${encodeURIComponent(transactionId)}`, {
+      fetch(`https://${host}/inApps/v1/${chemin}`, {
         headers: { Authorization: `Bearer ${token}` },
       }),
     );
-    if (res.ok) {
-      body = await res.json();
-      break;
-    }
+    if (res.ok) return (await res.json()) as T;
     refus.push(res.status);
   }
-  if (!body && refus.some((s) => s !== 404 && s !== 401)) {
-    throw new Error(`APPLE_${refus.join('_')}`);
-  }
-  if (!body && refus.every((s) => s === 401)) throw new Error('APPLE_401');
+  if (refus.some((s) => s !== 404 && s !== 401)) throw new Error(`APPLE_${refus.join('_')}`);
+  if (refus.every((s) => s === 401)) throw new Error('APPLE_401');
+  return null;
+};
+
+export const verifyApple = async (transactionId: string): Promise<Verified> => {
+  const body = await demanderApple<{ signedTransactionInfo?: string }>(
+    `transactions/${encodeURIComponent(transactionId)}`,
+  );
   if (!body?.signedTransactionInfo) throw new Error('APPLE_UNKNOWN_TRANSACTION');
   const t = decodeJwsPayload(body.signedTransactionInfo);
   if (t.bundleId !== BUNDLE_ID || !APPLE_PRODUCTS.has(t.productId))
@@ -194,7 +196,7 @@ const googleAccessToken = async () => {
   return ((await res.json()) as { access_token: string }).access_token;
 };
 
-export const verifyGoogle = async (purchaseToken: string): Promise<Verified> => {
+const lireGoogle = async (purchaseToken: string) => {
   const access = await googleAccessToken();
   const res = await joindre('GOOGLE', () =>
     fetch(
@@ -205,12 +207,21 @@ export const verifyGoogle = async (purchaseToken: string): Promise<Verified> => 
   if (!res.ok) throw new Error(`GOOGLE_${res.status}`);
   const s = (await res.json()) as {
     subscriptionState?: string;
-    lineItems?: { productId: string; expiryTime: string }[];
+    lineItems?: {
+      productId: string;
+      expiryTime: string;
+      offerPhase?: { freeTrial?: unknown };
+    }[];
     externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
     testPurchase?: unknown;
   };
   const item = s.lineItems?.find((l) => l.productId === GOOGLE_SUBSCRIPTION);
   if (!item) throw new Error('GOOGLE_WRONG_PRODUCT');
+  return { s, item };
+};
+
+export const verifyGoogle = async (purchaseToken: string): Promise<Verified> => {
+  const { s, item } = await lireGoogle(purchaseToken);
   const owner = s.externalAccountIdentifiers?.obfuscatedExternalAccountId;
   const expiresAt = new Date(item.expiryTime);
   const valid = [
@@ -226,6 +237,52 @@ export const verifyGoogle = async (purchaseToken: string): Promise<Verified> => 
     environment: s.testPurchase ? 'test' : 'production',
     owner: owner || undefined,
   };
+};
+
+// ---------- Free trials ----------
+
+/** Until when, and whether the reader stopped it. */
+export interface EssaiBoutique {
+  fin: Date;
+  arrete: boolean;
+}
+
+/**
+ * The free trial a purchase of store_subscriptions is in, as its own store tells it;
+ * null when it is in none (23 Dec 2026). Our table cannot say: its dates are those of
+ * our checks, not of the purchase.
+ */
+export const essaiEnBoutique = async (
+  platform: 'ios' | 'android',
+  originalId: string,
+): Promise<EssaiBoutique | null> => {
+  if (platform === 'android') {
+    const { s, item } = await lireGoogle(originalId);
+    return item.offerPhase?.freeTrial
+      ? {
+          fin: new Date(item.expiryTime),
+          arrete: s.subscriptionState === 'SUBSCRIPTION_STATE_CANCELED',
+        }
+      : null;
+  }
+  // The purchase itself is its first period: the latest one is asked for.
+  const r = await demanderApple<{
+    data?: {
+      lastTransactions?: {
+        originalTransactionId: string;
+        signedTransactionInfo?: string;
+        signedRenewalInfo?: string;
+      }[];
+    }[];
+  }>(`subscriptions/${encodeURIComponent(originalId)}`);
+  const derniere = r?.data
+    ?.flatMap((g) => g.lastTransactions ?? [])
+    .find((l) => l.originalTransactionId === originalId);
+  if (!derniere?.signedTransactionInfo) return null;
+  const t = decodeJwsPayload(derniere.signedTransactionInfo);
+  if (t.offerDiscountType !== 'FREE_TRIAL') return null;
+  const suite = derniere.signedRenewalInfo ? decodeJwsPayload(derniere.signedRenewalInfo) : null;
+  return { fin: new Date(Number(t.expiresDate)), arrete: suite?.autoRenewStatus === 0 };
 };
 
 // ---------- The stores' server notifications ----------

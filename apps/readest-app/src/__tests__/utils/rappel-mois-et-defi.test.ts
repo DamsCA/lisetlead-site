@@ -18,6 +18,9 @@ vi.mock('@/utils/access', () => ({
 }));
 vi.mock('@/libs/ouiread/mois/possible', () => ({ APERCU: false, MOIS_POSSIBLE: true }));
 vi.mock('@/utils/supabase', () => ({ supabase: {} }));
+/** Whether the store will renew the subscription; null when it does not say. */
+let seraRenouvele: () => Promise<boolean | null>;
+vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({ seraRenouvele: () => seraRenouvele() }));
 vi.mock('@/utils/rappelNatif', () => ({
   readingReminderState: async () => ({
     enabled: telephone.enabled,
@@ -62,6 +65,7 @@ beforeEach(() => {
   memoire.clear();
   memoire.set('token', 'plus');
   Object.assign(telephone, { enabled: false, permission: 'granted', prevus: [] });
+  seraRenouvele = async () => null;
   vi.stubGlobal('localStorage', {
     getItem: (c: string) => memoire.get(c) ?? null,
     setItem: (c: string, v: string) => void memoire.set(c, v),
@@ -244,6 +248,21 @@ describe('a free trial begun elsewhere than in the month', () => {
     expect(await etatNotifications()).toBe('a_proposer');
     await rafraichirRappel();
     expect(titres()).toEqual([FIN]);
+  });
+
+  it('planned before the store has answered: the app may be closed by then', async () => {
+    seraRenouvele = () => new Promise(() => {});
+    const attente = noterEssai(essai);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(telephone.prevus.map((r) => r.title)).toEqual([FIN]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await attente).toMatchObject({ etat: 'actives' });
+  });
+
+  it('stopped already, says the store: nothing of it is left on the phone', async () => {
+    seraRenouvele = async () => false;
+    expect(await noterEssai(essai)).toMatchObject({ le: '', arrete: true });
+    expect(telephone.prevus).toEqual([]);
   });
 
   it('the phone was never asked: the reader is, and it is planned with a yes', async () => {

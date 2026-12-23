@@ -13,9 +13,11 @@ import {
 } from '@/libs/ouiread/mois/progression';
 import { debutDeLaFin, jourEnMots, suiteEssai } from '@/libs/ouiread/mois/rappels';
 import {
-  AVANT_LA_FIN,
+  autreBoutique,
   gererAbonnement,
   NOM_BOUTIQUE,
+  pourArreterAilleurs,
+  pourNeRienPayer,
   tropTardPourArreter,
 } from '@/libs/payment/iap/boutiqueAppli';
 import { noterFinDite } from '@/utils/moisRappel';
@@ -40,36 +42,40 @@ const Carte: React.FC<{ children: React.ReactNode; className?: string }> = ({
   </section>
 );
 
-const FinEssai: React.FC<{ fin: Date; prix: string; arrete: boolean; tard: boolean }> = ({
-  fin,
-  prix,
-  arrete,
+const FinEssai: React.FC<{ essai: NonNullable<EtatMois['essai']>; tard: boolean }> = ({
+  essai: { fin, prix, arrete, chez },
   tard,
-}) => (
-  <Carte className='mt-5'>
-    <h2 className='text-balance text-lg font-bold leading-snug'>
-      {arrete ? 'Votre essai est arrêté.' : `Votre essai se termine le ${jourEnMots(fin)}.`}
-    </h2>
-    <p className='mt-1.5 text-[15px] leading-relaxed text-[#f3ecdd]/80'>
-      {arrete
-        ? `${tard ? '' : 'Vous ne paierez rien. '}Vos séances restent ouvertes jusqu’au ${jourEnMots(fin)}.`
-        : `${suiteEssai(prix)} ${
-            tard
-              ? 'Pour arrêter votre abonnement, touchez le bouton.'
-              : `Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, avec ce bouton.`
-          }`}
-    </p>
-    {!arrete && (
-      <button
-        type='button'
-        onClick={() => void gererAbonnement()}
-        className='mt-3 min-h-12 w-full rounded-full text-[15px] font-semibold text-[#f3d48d] shadow-[inset_0_0_0_1.5px_rgba(232,192,106,0.55)]'
-      >
-        Arrêter dans {NOM_BOUTIQUE}
-      </button>
-    )}
-  </Carte>
-);
+}) => {
+  const jour = jourEnMots(new Date(fin));
+  const ailleurs = autreBoutique(chez);
+  const quoiFaire = () => {
+    if (ailleurs) return tard ? pourArreterAilleurs(ailleurs) : pourNeRienPayer(ailleurs);
+    return tard
+      ? 'Pour arrêter votre abonnement, touchez le bouton.'
+      : pourNeRienPayer(chez, 'avec ce bouton');
+  };
+  return (
+    <Carte className='mt-5'>
+      <h2 className='text-balance text-lg font-bold leading-snug'>
+        {arrete ? 'Votre essai est arrêté.' : `Votre essai se termine le ${jour}.`}
+      </h2>
+      <p className='mt-1.5 text-[15px] leading-relaxed text-[#f3ecdd]/80'>
+        {arrete
+          ? `${tard ? '' : 'Vous ne paierez rien. '}Vos séances restent ouvertes jusqu’au ${jour}.`
+          : `${suiteEssai(prix)} ${quoiFaire()}`}
+      </p>
+      {!arrete && !ailleurs && (
+        <button
+          type='button'
+          onClick={() => void gererAbonnement()}
+          className='mt-3 min-h-12 w-full rounded-full text-[15px] font-semibold text-[#f3d48d] shadow-[inset_0_0_0_1.5px_rgba(232,192,106,0.55)]'
+        >
+          Arrêter dans {NOM_BOUTIQUE}
+        </button>
+      )}
+    </Carte>
+  );
+};
 
 export const Programme: React.FC<{
   etat: EtatMois;
@@ -107,7 +113,7 @@ export const Programme: React.FC<{
   const ouvrir = (jour: number) => (ouverte(jour) ? onSeance(jour) : onOffre(jour));
   const fin = etat.essai ? new Date(etat.essai.fin) : null;
   const enEssai = !!fin && fin > maintenant;
-  const tard = !!fin && tropTardPourArreter(fin, maintenant);
+  const tard = !!fin && tropTardPourArreter(fin, maintenant, etat.essai?.chez);
   const finMontree = enEssai && maintenant >= debutDeLaFin(fin);
   // Noted for the day.
   useEffect(() => {
@@ -146,9 +152,7 @@ export const Programme: React.FC<{
         </div>
       </div>
 
-      {fin && finMontree && (
-        <FinEssai fin={fin} prix={etat.essai!.prix} arrete={!!etat.essai!.arrete} tard={tard} />
-      )}
+      {etat.essai && finMontree && <FinEssai essai={etat.essai} tard={tard} />}
 
       {!demandee && notee && (
         <p className='mt-5 flex items-center gap-2.5 px-1 text-[15px] font-semibold'>

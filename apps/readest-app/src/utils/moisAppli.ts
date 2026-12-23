@@ -10,7 +10,9 @@ import {
   etatVide,
   nbFaits,
 } from '@/libs/ouiread/mois/progression';
+import { finProche } from '@/libs/ouiread/mois/rappels';
 import { getSubscriptionPlan } from '@/utils/access';
+import { lecteurIci } from '@/utils/lecteurIci';
 import { supabase } from '@/utils/supabase';
 
 // The guided month on this phone (libs/ouiread/mois). Kept on the phone, and its
@@ -53,13 +55,25 @@ export const changerMois = (changer: (e: EtatMois) => EtatMois): EtatMois => {
 };
 
 /**
+ * The month as its screens show it. On a phone that two readers share, the free trial
+ * noted may be the other one's: « vous ne paierez rien » is not for this one. Its last
+ * days are shown to whoever holds the phone, as the offer promised.
+ */
+export const moisMontre = (): EtatMois | null => {
+  const e = lireMois();
+  const autrui = !!e?.essai?.de && e.essai.de !== lecteurIci();
+  return e && autrui && !finProche(e, new Date()) ? { ...e, essai: null } : e;
+};
+
+/**
  * A trial stopped in the store is no longer followed by a payment. The store is
- * asked at each opening while the trial lasts. True when that changed.
+ * asked at each opening while the trial lasts: this phone's, which has nothing to say of
+ * one taken elsewhere. True when that changed.
  */
 export const relireEssai = async (): Promise<boolean> => {
   const e = lireMois();
   const essai = e && essaiEnCours(e, new Date());
-  if (!essai) return false;
+  if (!essai || essai.chez) return false;
   const { seraRenouvele } = await import('@/libs/payment/iap/boutiqueAppli');
   const suite = await seraRenouvele().catch(() => null);
   if (suite === null || suite === !essai.arrete) return false;

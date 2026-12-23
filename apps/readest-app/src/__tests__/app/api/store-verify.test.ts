@@ -12,8 +12,15 @@ const enregistre = vi.fn(async (_row: Record<string, unknown>) => ({ error: null
 let qui: string | null = moi;
 let lignes: { data: unknown[] | null; error: unknown } = { data: [], error: null };
 const filtres: unknown[][] = [];
-/** The later period of this subscription that is already recorded, if any. */
-let suite: { expires_at: string } | null = null;
+/** This subscription, as it is recorded already; none by default. */
+type Ligne = { user_id: string; status: string; expires_at: string };
+let ligne: Ligne | null = null;
+let lecture: { message: string } | null = null;
+const enCours = (user_id: string, expires_at = '2027-12-23T10:00:00+00:00'): Ligne => ({
+  user_id,
+  status: 'active',
+  expires_at,
+});
 const cherche = (): Record<string, unknown> => {
   const garde =
     (nom: string) =>
@@ -24,7 +31,7 @@ const cherche = (): Record<string, unknown> => {
   return {
     eq: garde('eq'),
     gt: garde('gt'),
-    maybeSingle: async () => ({ data: suite, error: null }),
+    maybeSingle: async () => ({ data: ligne, error: lecture }),
     // Awaited as it is: every row.
     // biome-ignore lint/suspicious/noThenProperty: the database's own way to answer.
     then: (suivre: (r: typeof lignes) => unknown) => suivre(lignes),
@@ -77,14 +84,34 @@ const apple = (owner?: string, sandbox = 200) =>
     return new Response('', { status: 401 });
   });
 
-const demande = () =>
+const demande = (plus: object = {}) =>
   POST(
     new Request('https://lisetlead.com/api/store/verify', {
       method: 'POST',
       headers: { authorization: 'Bearer x' },
-      body: JSON.stringify({ platform: 'ios', transactionId: '2000001' }),
+      body: JSON.stringify({ platform: 'ios', transactionId: '2000001', ...plus }),
     }),
   );
+/** Google's key, with which the server asks for its own access. */
+const cleGoogle = async () => {
+  const rsa = await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign'],
+  );
+  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rsa.privateKey));
+  let bin = '';
+  for (const b of der) bin += String.fromCharCode(b);
+  process.env['GOOGLE_PLAY_SERVICE_ACCOUNT'] = JSON.stringify({
+    client_email: 'x@y',
+    private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(bin)}\n-----END PRIVATE KEY-----`,
+  });
+};
 
 beforeAll(async () => {
   const cle = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -101,7 +128,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   enregistre.mockClear();
-  suite = null;
+  ligne = null;
+  lecture = null;
   finPeriode = 86_400_000;
   qui = moi;
   lignes = { data: [], error: null };
@@ -140,18 +168,29 @@ describe('an earlier period of a subscription that went on since', () => {
   });
 
   it('never closes Plus', async () => {
-    suite = { expires_at: '2027-12-23T10:00:00+00:00' };
+    ligne = enCours(moi);
     const res = await demande();
-    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: suite.expires_at });
+    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: ligne.expires_at });
     expect(enregistre).not.toHaveBeenCalled();
   });
 
   it('never shortens Plus either, while that earlier period still lasts', async () => {
     finPeriode = 3_600_000;
-    suite = { expires_at: '2027-12-23T10:00:00+00:00' };
+    ligne = enCours(moi);
     const res = await demande();
-    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: suite.expires_at });
+    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: ligne.expires_at });
     expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('asked for by somebody else, goes to them for as long as it lasts', async () => {
+    ligne = enCours(encore);
+    const res = await demande();
+    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: ligne.expires_at });
+    expect(enregistre.mock.calls[0]?.[0]).toMatchObject({
+      user_id: moi,
+      status: 'active',
+      expires_at: ligne.expires_at,
+    });
   });
 
   it('is recorded as over when there is nothing after it', async () => {
@@ -182,23 +221,7 @@ describe('Apple or Google out of reach (audit of 30 Nov 2026)', () => {
   });
 
   it('answers 503 when Google cannot be reached', async () => {
-    const rsa = await crypto.subtle.generateKey(
-      {
-        name: 'RSASSA-PKCS1-v1_5',
-        modulusLength: 2048,
-        publicExponent: new Uint8Array([1, 0, 1]),
-        hash: 'SHA-256',
-      },
-      true,
-      ['sign'],
-    );
-    const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rsa.privateKey));
-    let bin = '';
-    for (const b of der) bin += String.fromCharCode(b);
-    process.env['GOOGLE_PLAY_SERVICE_ACCOUNT'] = JSON.stringify({
-      client_email: 'x@y',
-      private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(bin)}\n-----END PRIVATE KEY-----`,
-    });
+    await cleGoogle();
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('', { status: 500 })),
@@ -231,28 +254,157 @@ describe('a purchase tied to another Lis et Lead account', () => {
   });
 });
 
+// One of the two readers of a phone pays, and the other one's app comes across that
+// subscription in the phone's store (23 Dec 2026).
+describe('a purchase that nobody asked for', () => {
+  beforeEach(() => vi.stubGlobal('fetch', apple()));
+
+  it('stays with the account that has it, also when it was renewed since', async () => {
+    for (const fin of ['2027-12-23T10:00:00+00:00', '2026-01-01T10:00:00+00:00']) {
+      ligne = enCours(encore, fin);
+      const res = await demande({ keepOwner: true });
+      expect(res.status).toBe(409);
+    }
+    expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('goes to who has the phone when nobody has it, or has it no more', async () => {
+    for (const l of [null, enCours(moi, '2026-01-01T10:00:00+00:00')]) {
+      ligne = l;
+      expect((await demande({ keepOwner: true })).status).toBe(200);
+    }
+    ligne = { ...enCours(encore), status: 'expired' };
+    expect((await demande({ keepOwner: true })).status).toBe(200);
+    expect(enregistre.mock.calls.map(([l]) => l['user_id'])).toEqual([moi, moi, moi]);
+  });
+
+  it('is asked about again when we cannot tell whose it is', async () => {
+    lecture = { message: 'down' };
+    expect((await demande({ keepOwner: true })).status).toBe(503);
+    expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('asked for, or just paid, it goes to who has the phone', async () => {
+    ligne = enCours(encore, '2026-12-24T10:00:00+00:00');
+    expect((await demande()).status).toBe(200);
+    expect(enregistre.mock.calls[0]?.[0]).toMatchObject({ user_id: moi });
+  });
+});
+
 // The app of a reader who took Plus with another phone tells the end of the free
 // days by this. It must never move a subscription to whoever asks.
-describe('what an account has in the stores', () => {
+describe('the free trial an account is in', () => {
   const demander = () =>
     GET(
       new Request('https://lisetlead.com/api/store/verify', {
         headers: { authorization: 'Bearer x' },
       }),
     );
+  const dans = (jours: number) => new Date(Date.now() + jours * 86_400_000).toISOString();
+  const recu = (platform: string, original_id: string, jours: number, depuis = 0) => ({
+    platform,
+    original_id,
+    created_at: dans(-depuis),
+    expires_at: dans(jours),
+  });
+  const fin = dans(5);
+  const jws = (o: unknown) => `${b64({ alg: 'ES256' })}.${b64(o)}.sig`;
+  /** The App Store, about the latest period of « 2000001 ». */
+  const statut = (offre: string | undefined, renouvele: number) =>
+    vi.fn(async (url: string) =>
+      url.endsWith('/inApps/v1/subscriptions/2000001')
+        ? Response.json({
+            data: [
+              {
+                lastTransactions: [
+                  { originalTransactionId: 'autre' },
+                  {
+                    originalTransactionId: '2000001',
+                    signedTransactionInfo: jws({
+                      expiresDate: Date.parse(fin),
+                      ...(offre && { offerType: 1, offerDiscountType: offre }),
+                    }),
+                    signedRenewalInfo: jws({ autoRenewStatus: renouvele }),
+                  },
+                ],
+              },
+            ],
+          })
+        : new Response('', { status: 404 }),
+    );
+  /** Google Play, about the token « jeton ». */
+  const google = (offerPhase: object | undefined, subscriptionState: string) =>
+    vi.fn(async (url: string) =>
+      url.includes('oauth2')
+        ? Response.json({ access_token: 'a' })
+        : Response.json({
+            subscriptionState,
+            lineItems: [{ productId: 'lisetlead_plus', expiryTime: fin, offerPhase }],
+          }),
+    );
 
-  it('says since when, and until when; only what is theirs and goes on', async () => {
-    const [depuis, fin] = ['2026-12-23T10:00:00+00:00', '2026-12-30T10:00:00+00:00'];
-    lignes = { data: [{ created_at: depuis, expires_at: fin }], error: null };
-    const res = await demander();
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ abonnements: [{ depuis, fin }] });
-    expect(filtres).toEqual([
+  it('is said by the App Store: its end, and whether it was stopped', async () => {
+    lignes = { data: [recu('ios', '2000001', 5, 2)], error: null };
+    for (const [renouvele, arrete] of [
+      [1, false],
+      [0, true],
+    ] as const) {
+      vi.stubGlobal('fetch', statut('FREE_TRIAL', renouvele));
+      const res = await demander();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ essai: { boutique: 'ios', fin, arrete } });
+    }
+    expect(filtres.slice(0, 3)).toEqual([
       ['eq', 'user_id', moi],
       ['eq', 'status', 'active'],
       ['gt', 'expires_at', expect.stringMatching(/^20\d\d-/)],
     ]);
     expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('is said by Google Play too', async () => {
+    await cleGoogle();
+    lignes = { data: [recu('android', 'jeton', 5, 2)], error: null };
+    vi.stubGlobal('fetch', google({ freeTrial: {} }, 'SUBSCRIPTION_STATE_ACTIVE'));
+    expect(await (await demander()).json()).toEqual({
+      essai: { boutique: 'android', fin, arrete: false },
+    });
+    vi.stubGlobal('fetch', google({ freeTrial: {} }, 'SUBSCRIPTION_STATE_CANCELED'));
+    expect(await (await demander()).json()).toEqual({
+      essai: { boutique: 'android', fin, arrete: true },
+    });
+    vi.stubGlobal('fetch', google({ basePrice: {} }, 'SUBSCRIPTION_STATE_ACTIVE'));
+    expect(await (await demander()).json()).toEqual({ essai: null });
+    delete process.env['GOOGLE_PLAY_SERVICE_ACCOUNT'];
+  });
+
+  it('is none for who paid at once, though our own check came late', async () => {
+    // Paid for a month, and first heard of by us with five days to go.
+    lignes = { data: [recu('ios', '2000001', 5)], error: null };
+    vi.stubGlobal('fetch', statut(undefined, 1));
+    expect(await (await demander()).json()).toEqual({ essai: null });
+  });
+
+  it('is not even looked for in what goes on for a month or a year', async () => {
+    const appels = statut('FREE_TRIAL', 1);
+    vi.stubGlobal('fetch', appels);
+    lignes = { data: [recu('ios', '2000001', 300, 60)], error: null };
+    expect(await (await demander()).json()).toEqual({ essai: null });
+    expect(appels).not.toHaveBeenCalled();
+  });
+
+  it('a store out of reach is asked again; one that knows nothing of it has no trial', async () => {
+    lignes = { data: [recu('ios', '2000001', 5)], error: null };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 500 })),
+    );
+    expect((await demander()).status).toBe(503);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 })),
+    );
+    expect(await (await demander()).json()).toEqual({ essai: null });
   });
 
   it('nobody signed in, or a table that does not answer: says so', async () => {
