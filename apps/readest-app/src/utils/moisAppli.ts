@@ -3,7 +3,9 @@ import { APERCU, MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import {
   avecCopie,
   commence,
+  type CopieMois,
   enCopie,
+  essaiEnCours,
   type EtatMois,
   etatVide,
   nbFaits,
@@ -52,6 +54,21 @@ export const noterEssai = (essai: NonNullable<EtatMois['essai']>) => {
   if (e && commence(e)) garderMois({ ...e, essai });
 };
 
+/**
+ * A trial stopped in the store is no longer followed by a payment. The store is
+ * asked at each opening while the trial lasts. True when that changed.
+ */
+export const relireEssai = async (): Promise<boolean> => {
+  const e = lireMois();
+  const essai = e && essaiEnCours(e, new Date());
+  if (!essai) return false;
+  const { seraRenouvele } = await import('@/libs/payment/iap/boutiqueAppli');
+  const suite = await seraRenouvele().catch(() => null);
+  if (suite === null || suite === !essai.arrete) return false;
+  changerMois((x) => (x.essai ? { ...x, essai: { ...x.essai, arrete: !suite } } : x));
+  return true;
+};
+
 /** Started and not over. */
 export const moisEnCours = (e: EtatMois | null): e is EtatMois =>
   !!e && commence(e) && nbFaits(e) < NB_SEANCES;
@@ -76,23 +93,42 @@ export const nouveauVenu = () => {
   }
 };
 
+const CLE_ARRIVANT = 'lel-mois-arrivant';
+/**
+ * The app opened on the month by itself, for somebody new (useMoisDabord): if they
+ * begin it, it goes on opening there. A reader who came from the library keeps the
+ * library first. For this launch only.
+ */
+export const noterArrivant = (oui: boolean) => {
+  if (oui) sessionStorage.setItem(CLE_ARRIVANT, '1');
+  else sessionStorage.removeItem(CLE_ARRIVANT);
+};
+export const arrivant = () => sessionStorage.getItem(CLE_ARRIVANT) === '1';
+
+const texteCopie = (c: Partial<CopieMois> | null | undefined) =>
+  c ? [c.id, c.d, c.f, c.t].join('|') : '';
 let derniereCopie = '';
-/** Sends the progress to the account. Best effort: sent again at the next session. */
+/**
+ * Sends the progress to the account. Best effort: sent again at the next session.
+ * Added to what the account has: another phone may be further on.
+ */
 export const copierMois = async () => {
   const e = lireMois();
-  const copie = e && enCopie(e);
-  if (!copie) return;
-  const texte = JSON.stringify(copie);
-  if (texte === derniereCopie) return;
+  const ici = e && texteCopie(enCopie(e));
+  if (!ici || ici === derniereCopie) return;
   try {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) return;
-    const la = data.session.user.user_metadata?.['mois'];
-    if (JSON.stringify(la) !== texte) {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return;
+    const la = data.user.user_metadata?.['mois'] as Partial<CopieMois> | undefined;
+    // Read again: a session may have ended while the account answered.
+    const complet = avecCopie(lireMois() ?? e, la);
+    const copie = enCopie(complet);
+    if (texteCopie(copie) !== texteCopie(la)) {
       const { error } = await supabase.auth.updateUser({ data: { mois: copie } });
       if (error) return;
     }
-    derniereCopie = texte;
+    if (nbFaits(complet) > nbFaits(e)) changerMois((x) => avecCopie(x, la));
+    derniereCopie = texteCopie(copie);
   } catch {
     // No network.
   }
@@ -115,10 +151,11 @@ export const retrouverMois = async (): Promise<boolean> => {
   }
 };
 
-/** The plan chosen before the account was made: the payment goes on after it. */
+/** What was asked for before the account was made, or found: it goes on after it. */
+export type AchatEnAttente = 'mois' | 'an' | 'restaurer';
 const DUREE_ACHAT_MS = 30 * 60_000;
 
-export const noterAchat = (formule: 'mois' | 'an' | null) => {
+export const noterAchat = (formule: AchatEnAttente | null) => {
   try {
     if (formule) localStorage.setItem(CLE_ACHAT, JSON.stringify({ formule, le: Date.now() }));
     else localStorage.removeItem(CLE_ACHAT);
@@ -127,14 +164,16 @@ export const noterAchat = (formule: 'mois' | 'an' | null) => {
   }
 };
 
-export const achatEnAttente = (): 'mois' | 'an' | null => {
+export const achatEnAttente = (): AchatEnAttente | null => {
   try {
     const a = JSON.parse(localStorage.getItem(CLE_ACHAT) || 'null') as {
       formule?: string;
       le?: number;
     } | null;
     if (!a || Date.now() - Number(a.le) > DUREE_ACHAT_MS) return null;
-    return a.formule === 'mois' || a.formule === 'an' ? a.formule : null;
+    return a.formule === 'mois' || a.formule === 'an' || a.formule === 'restaurer'
+      ? a.formule
+      : null;
   } catch {
     return null;
   }

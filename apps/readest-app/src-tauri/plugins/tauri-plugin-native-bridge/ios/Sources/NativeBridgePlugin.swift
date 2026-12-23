@@ -73,6 +73,10 @@ struct PurchaseProductRequest: Decodable {
   let productId: String
 }
 
+struct RestorePurchasesRequest: Decodable {
+  let silent: Bool?
+}
+
 struct ProductData: Codable {
   let id: String
   let title: String
@@ -83,6 +87,8 @@ struct ProductData: Codable {
   let productType: String
   // Free days this reader would get first, when the App Store offers a trial.
   let trialDays: Int
+  // Subscribed: renewed at the end of the period, or stopped. Absent otherwise.
+  let renews: Bool?
 }
 
 struct PurchaseData: Codable {
@@ -968,7 +974,7 @@ class NativeBridgePlugin: Plugin {
       let args = try invoke.parseArgs(FetchProductsRequest.self)
 
       StoreKitManager.shared.fetchProducts(productIds: args.productIds) { products in
-        StoreKitManager.shared.trialDays(productIds: args.productIds) { trials in
+        StoreKitManager.shared.subscriptionFacts(productIds: args.productIds) { facts in
           let productsData: [ProductData] = products.map { product in
             return ProductData(
               id: product.productIdentifier,
@@ -979,7 +985,8 @@ class NativeBridgePlugin: Plugin {
               priceAmountMicros: Int64(product.price.doubleValue * 1_000_000),
               productType: product.productIdentifier.contains("monthly")
                 || product.productIdentifier.contains("yearly") ? "subscription" : "consumable",
-              trialDays: trials[product.productIdentifier] ?? 0
+              trialDays: facts[product.productIdentifier]?.trialDays ?? 0,
+              renews: facts[product.productIdentifier]?.renews
             )
           }
           invoke.resolve(["products": productsData])
@@ -1024,19 +1031,27 @@ class NativeBridgePlugin: Plugin {
   }
 
   @objc public func iap_restore_purchases(_ invoke: Invoke) {
-    StoreKitManager.shared.restorePurchases { transactions in
-      let restored = transactions.map { txn -> PurchaseData in
-        return PurchaseData(
-          productId: txn.payment.productIdentifier,
-          transactionId: txn.transactionIdentifier ?? "",
-          originalTransactionId: txn.original?.transactionIdentifier ?? txn.transactionIdentifier
-            ?? "",
-          purchaseDate: ISO8601DateFormatter().string(from: txn.transactionDate ?? Date()),
-          purchaseState: "restored",
-          platform: "ios"
-        )
+    let args = try? invoke.parseArgs(RestorePurchasesRequest.self)
+    StoreKitManager.shared.ownedPurchases(silent: args?.silent ?? false) { result in
+      switch result {
+      case .success(let owned):
+        let restored = owned.map { purchase -> PurchaseData in
+          return PurchaseData(
+            productId: purchase.productId,
+            transactionId: purchase.transactionId,
+            originalTransactionId: purchase.originalTransactionId,
+            purchaseDate: ISO8601DateFormatter().string(from: purchase.date),
+            purchaseState: "restored",
+            platform: "ios"
+          )
+        }
+        invoke.resolve(["purchases": restored])
+      case .failure(.cancelled):
+        invoke.reject("Restore cancelled")
+      case .failure(.unreachable):
+        // Not « none »: the App Store did not answer.
+        invoke.reject("Restore failed")
       }
-      invoke.resolve(["purchases": restored])
     }
   }
 

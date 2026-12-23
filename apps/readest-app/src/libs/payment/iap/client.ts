@@ -1,5 +1,6 @@
 import { AvailablePlan } from '@/types/quota';
 import { IAPService, IAPPurchase, IAPProduct } from '@/utils/iap';
+import { sansDecimale } from '@/utils/prix';
 import { mapProductIdToInterval, mapProductIdToUserPlan } from './utils';
 
 const SUBSCRIPTION_SUCCESS_PATH = '/user/subscription/success';
@@ -28,9 +29,10 @@ export const purchaseIAPProduct = async (productId: string) => {
   return purchase;
 };
 
-export const restoreIAPPurchases = async () => {
+/** `silent`: without any window of the store, which then says only what it knows already. */
+export const restoreIAPPurchases = async (silent = false) => {
   const iapService = new IAPService();
-  const purchases = await iapService.restorePurchases();
+  const purchases = await iapService.restorePurchases(silent);
   return purchases;
 };
 
@@ -48,11 +50,13 @@ export const fetchIAPProducts = async (productIds: string[]) => {
 };
 
 export const transformIAPProductToAvailablePlan = (product: IAPProduct): AvailablePlan => {
+  const currency = product.priceCurrencyCode || 'USD';
   return {
     plan: mapProductIdToUserPlan(product.id),
     productId: product.id,
-    price: product.priceAmountMicros / 10000,
-    currency: product.priceCurrencyCode || 'USD',
+    // As Stripe gives them (utils/prix.ts): in cents, and the CFA francs have none.
+    price: Math.round(product.priceAmountMicros / (sansDecimale(currency) ? 1_000_000 : 10_000)),
+    currency,
     interval: mapProductIdToInterval(product.id),
     productName: product.title,
     trialDays: product.trialDays,

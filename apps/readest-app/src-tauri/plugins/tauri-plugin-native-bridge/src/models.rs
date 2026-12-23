@@ -121,6 +121,9 @@ pub struct Product {
     // Free days this reader would get first, when the store offers a trial.
     #[serde(default)]
     pub trial_days: Option<i32>,
+    // Subscribed: renewed at the end of the period, or stopped. None otherwise.
+    #[serde(default)]
+    pub renews: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -178,6 +181,13 @@ pub struct IAPPurchaseProductRequest {
 pub struct IAPPurchaseProductResponse {
     pub purchase: Option<Purchase>,
     pub cancelled_purchase: Option<Purchase>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IAPRestorePurchasesRequest {
+    /// iPhone: only what it knows already, without the App Store's password window.
+    pub silent: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

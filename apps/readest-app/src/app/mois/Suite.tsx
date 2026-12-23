@@ -64,7 +64,6 @@ export const Heure: React.FC<{
   const [voulue, setVoulue] = useState(heure || '21:00');
   const [refus, setRefus] = useState<ReponseRappel | null>(null);
   const [envoi, setEnvoi] = useState(false);
-  useRetour(onFini);
   const autre = !HEURES.includes(voulue);
 
   const choisir = async (h: string) => {
@@ -80,6 +79,9 @@ export const Heure: React.FC<{
     if (r === 'actives') onFini();
     else setRefus(r);
   };
+  // The phone's Back key, just subscribed: no hour is chosen, but the end of the
+  // trial has to be announced all the same, as the offer promised.
+  useRetour(() => (finEssai && ouverture && !refus ? void choisir('') : onFini()));
 
   if (refus) {
     return (

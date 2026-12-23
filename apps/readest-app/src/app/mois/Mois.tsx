@@ -18,6 +18,7 @@ import {
   etatVide,
   type Motif,
   nbFaits,
+  premierPaiement,
   repondre,
   terminer,
 } from '@/libs/ouiread/mois/progression';
@@ -41,15 +42,17 @@ import { eventDispatcher } from '@/utils/event';
 import { mesurer } from '@/utils/mesure';
 import {
   achatEnAttente,
+  arrivant,
   changerMois,
   copierMois,
   estPlus,
   lireMois,
   MOIS_CHANGE,
   noterAchat,
+  noterArrivant,
   retrouverMois,
 } from '@/utils/moisAppli';
-import { activerRappel, replanifierRappel } from '@/utils/rappelAppli';
+import { activerRappel, etatRappel, replanifierRappel } from '@/utils/rappelAppli';
 import { Promesse, Question } from './Accueil';
 import { type Choix, Offre, prixEnMots } from './Offre';
 import { LivreFini, Programme } from './Programme';
@@ -85,6 +88,8 @@ export default function Mois() {
   const [formules, setFormules] = useState<FormulesPlus | 'panne' | null>(null);
   const [enCours, setEnCours] = useState(false);
   const plus = estPlus(token);
+  /** The end of a free trial that nobody stopped. */
+  const paiement = premierPaiement(etat, new Date());
 
   const bibliotheque = useCallback(() => routeur.replace('/library'), [routeur]);
 
@@ -130,19 +135,17 @@ export default function Mois() {
   );
 
   const ouvert = useCallback(
-    async (achat: Achat, choix?: Choix, formule?: FormulePlus) => {
+    async (achat: Achat) => {
       if (!achat.ok) {
         if (achat.raison !== 'ferme') {
-          dire(achat.raison === 'verification' ? 'info' : 'error', REFUS[achat.raison]);
+          const enChemin = achat.raison === 'verification' || achat.raison === 'attente';
+          dire(enChemin ? 'info' : 'error', REFUS[achat.raison]);
         }
         return;
       }
       mesurer('achat_reussi');
-      const essai =
-        choix && formule?.essaiJours && achat.fin
-          ? { fin: achat.fin, prix: prixEnMots(choix, formule) }
-          : null;
-      changerMois((e) => ({ ...e, essai }));
+      const { fin, essai } = achat;
+      if (essai) changerMois((e) => ({ ...e, essai: { fin, prix: essai } }));
       // The new plan is in the next sign-in token.
       await refresh();
       setVue({ nom: 'heure', ouverture: true });
@@ -162,7 +165,8 @@ export default function Mois() {
       setEnCours(true);
       mesurer('achat_commence');
       try {
-        await ouvert(await acheterPlus(formule.id), choix, formule);
+        const apres = formule.essaiJours ? prixEnMots(choix, formule) : undefined;
+        await ouvert(await acheterPlus(formule.id, apres));
       } finally {
         setEnCours(false);
       }
@@ -172,7 +176,7 @@ export default function Mois() {
 
   const restaurer = async () => {
     if (!token) {
-      noterAchat('an');
+      noterAchat('restaurer');
       routeur.push('/auth?redirect=/mois');
       return;
     }
@@ -196,16 +200,22 @@ export default function Mois() {
       bibliotheque();
       return;
     }
-    const debut = () => {
+    const debut = async () => {
       const e = lireMois();
-      if (e && commence(e)) setVue({ nom: 'programme' });
-      else setVue({ nom: e?.motif ? 'promesse' : 'question' });
+      if (!e || !commence(e)) {
+        setVue({ nom: e?.motif ? 'promesse' : 'question' });
+        return;
+      }
+      // Closed before the hour was chosen: the end of the trial has to be announced,
+      // as the offer promised.
+      const oubli = premierPaiement(e, new Date()) && (await etatRappel()) === 'a_proposer';
+      setVue(oubli ? { nom: 'heure', ouverture: true } : { nom: 'programme' });
     };
     const choix = token ? achatEnAttente() : null;
     noterAchat(null);
     const e = lireMois();
     if (!token || (!choix && e && commence(e))) {
-      debut();
+      void debut();
       if (token) void retrouverMois().then(copierMois);
       return;
     }
@@ -214,7 +224,7 @@ export default function Mois() {
       await Promise.race([retrouverMois(), new Promise((r) => setTimeout(r, 4000))]);
       void copierMois();
       if (!choix) {
-        debut();
+        await debut();
         return;
       }
       if (estPlus(localStorage.getItem('token'))) {
@@ -226,6 +236,10 @@ export default function Mois() {
       try {
         const f = await chargerFormules();
         setFormules(f.an || f.mois ? f : 'panne');
+        if (choix === 'restaurer') {
+          await restaurer();
+          return;
+        }
         const formule = f[choix];
         if (formule) await acheter(choix, formule);
       } catch {
@@ -266,7 +280,7 @@ export default function Mois() {
 
   const choisirHeure = async (heure: string) => {
     changerMois((e) => ({ ...e, heure: heure || null }));
-    if (!heure && !etat.essai) {
+    if (!heure && !paiement) {
       void replanifierRappel();
       return 'actives' as const;
     }
@@ -287,12 +301,13 @@ export default function Mois() {
             connecte={!!token}
             onReponse={(motif: Motif) => {
               mesurer(`mois_question_${motif}`);
-              changerMois((e) => ({ ...e, accueil: true, motif }));
+              changerMois((e) => ({ ...e, accueil: e.accueil || arrivant(), motif }));
               setVue({ nom: 'promesse' });
             }}
             onMesLivres={() => {
               mesurer('mois_question_livres');
               changerMois((e) => ({ ...e, accueil: false }));
+              noterArrivant(false);
               bibliotheque();
             }}
             onCompte={() => {
@@ -351,7 +366,7 @@ export default function Mois() {
         return (
           <Heure
             heure={etat.heure}
-            finEssai={etat.essai ? new Date(etat.essai.fin) : null}
+            finEssai={paiement}
             ouverture={vue.ouverture}
             onChoisir={choisirHeure}
             onFini={() => setVue({ nom: 'programme' })}

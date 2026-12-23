@@ -4,6 +4,7 @@ import { LuCheck } from 'react-icons/lu';
 import { NB_SEANCES, seance } from '@/libs/ouiread/mois/mois';
 import { JOURS_AVANT_FIN, jourEnMots } from '@/libs/ouiread/mois/rappels';
 import {
+  AVANT_LA_FIN,
   type FormulePlus,
   type FormulesPlus,
   NOM_BOUTIQUE,
@@ -218,7 +219,7 @@ export const Offre: React.FC<{
             Un rappel vous prévient avant la fin.
           </Etape>
           <Etape quand={`Le ${dans(jours)}`} dernier>
-            Votre abonnement commence, sauf si vous l’avez arrêté.
+            Votre abonnement commence, sauf si vous l’avez arrêté {AVANT_LA_FIN}.
           </Etape>
         </ol>
       ) : (

@@ -47,7 +47,13 @@ internal object ReadingReminders {
     /** A phone switched on again late in the evening still reminds, but never at night. */
     private const val LATE_MS = 4 * 3_600_000L
 
-    private class Reminder(val time: Long, val title: String, val body: String)
+    private class Reminder(
+        val time: Long,
+        val title: String,
+        val body: String,
+        /** Shown even while the app is in use: the end of a free trial. */
+        val always: Boolean
+    )
 
     @Volatile
     private var opened = false
@@ -80,7 +86,10 @@ internal object ReadingReminders {
     fun set(context: Context, enabled: Boolean, reminders: List<ReadingReminderArgs>) {
         val list = JSONArray()
         reminders.take(MAX_REMINDERS).forEach {
-            list.put(JSONObject().put("at", it.at).put("title", it.title).put("body", it.body))
+            list.put(
+                JSONObject().put("at", it.at).put("title", it.title).put("body", it.body)
+                    .put("always", it.always)
+            )
         }
         prefs(context).edit()
             .putBoolean(PREF_ENABLED, enabled)
@@ -125,7 +134,7 @@ internal object ReadingReminders {
         val reminder = stored(context).lastOrNull { it.time <= now && it.time > now - LATE_MS }
             ?: return
         prefs(context).edit().putString(PREF_HANDLED_DAY, today).apply()
-        if (isAppInUse()) {
+        if (!reminder.always && isAppInUse()) {
             Log.d(TAG, "The app is in use: no reminder today")
             return
         }
@@ -194,7 +203,12 @@ internal object ReadingReminders {
             (0 until list.length()).mapNotNull { i ->
                 val entry = list.getJSONObject(i)
                 val time = clock.parse(entry.getString("at"))?.time ?: return@mapNotNull null
-                Reminder(time, entry.getString("title"), entry.getString("body"))
+                Reminder(
+                    time,
+                    entry.getString("title"),
+                    entry.getString("body"),
+                    entry.optBoolean("always")
+                )
             }.sortedBy { it.time }
         } catch (e: Exception) {
             Log.w(TAG, "Unreadable reminders: ${e.message}")

@@ -25,7 +25,7 @@ class BillingManager(private val activity: Activity) {
         callback(null)
     }
 
-    fun restorePurchases(callback: (List<PurchaseData>) -> Unit) {
+    fun restorePurchases(callback: (List<PurchaseData>?) -> Unit) {
         callback(emptyList())
     }
 }

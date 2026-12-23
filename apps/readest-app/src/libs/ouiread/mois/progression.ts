@@ -25,8 +25,11 @@ export interface EtatMois {
   vitesse: number;
   /** The reminder's time on the phone's clock, « 07:30 »; null without one. */
   heure: string | null;
-  /** The free trial under way: its end (ISO), and what comes after, in words. */
-  essai: { fin: string; prix: string } | null;
+  /**
+   * The free trial under way: its end (ISO), and what comes after, in words.
+   * `arrete`: stopped in the store, so that nothing comes after.
+   */
+  essai: { fin: string; prix: string; arrete?: boolean } | null;
 }
 
 export const etatVide = (id: string): EtatMois => ({
@@ -44,6 +47,16 @@ export const etatVide = (id: string): EtatMois => ({
 });
 
 export const nbFaits = (e: EtatMois) => Object.keys(e.faits).length;
+
+/** The free trial, while it lasts. */
+export const essaiEnCours = (e: EtatMois, maintenant: Date) =>
+  e.essai && new Date(e.essai.fin) > maintenant ? e.essai : null;
+
+/** When the first payment comes: the trial's end, unless the reader stopped it. */
+export const premierPaiement = (e: EtatMois, maintenant: Date): Date | null => {
+  const essai = essaiEnCours(e, maintenant);
+  return essai && !essai.arrete ? new Date(essai.fin) : null;
+};
 
 /** The next session to hear, or null once the book is read. */
 export const prochaine = (e: EtatMois): number | null => {

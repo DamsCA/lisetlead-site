@@ -10,11 +10,15 @@ export interface IAPProduct {
   productType?: 'consumable' | 'non_consumable' | 'subscription';
   /** Free days this reader would get first, when the store offers a trial. */
   trialDays?: number;
+  /** Subscribed: renewed at the end of the period, or stopped. Empty otherwise. */
+  renews?: boolean | null;
 }
 
 interface IAPPurchaseBase {
   productId: string;
   purchaseDate: string;
+  /** Among those restored (Android), « purchased » is one that the app never received. */
+  purchaseState?: string;
 }
 
 interface IOSPurchase {
@@ -65,6 +69,11 @@ interface PurchaseProductResponse {
   purchase: IAPPurchase;
 }
 
+interface RestorePurchasesRequest {
+  /** iPhone: never the App Store's password window. Google Play has none. */
+  silent: boolean;
+}
+
 interface RestorePurchasesResponse {
   purchases: IAPPurchase[];
 }
@@ -112,10 +121,13 @@ export class IAPService {
     }
   }
 
-  async restorePurchases(): Promise<IAPPurchase[]> {
+  async restorePurchases(silent = false): Promise<IAPPurchase[]> {
     try {
       const response = await invoke<RestorePurchasesResponse>(
         'plugin:native-bridge|iap_restore_purchases',
+        {
+          payload: { silent } as RestorePurchasesRequest,
+        },
       );
       return response.purchases;
     } catch (error) {

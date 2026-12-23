@@ -67,8 +67,9 @@ const chercherLivre = async (): Promise<Bloc[][]> => {
     if (bon) return bon.livre;
     throw new TexteAbsent(livre.length ? 'livre' : 'reseau');
   }
-  // An old copy beats no session on a plane; the voice checks the plan itself.
-  if (bon && r.raison === 'reseau') return bon.livre;
+  // An old copy beats no session on a plane, where the sign-in cannot be renewed
+  // either; the voice checks the plan itself.
+  if (bon && r.raison !== 'plus') return bon.livre;
   throw new TexteAbsent(r.raison === 'connexion' ? 'compte' : r.raison);
 };
 

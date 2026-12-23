@@ -24,7 +24,7 @@ export async function requestReadingReminderPermission(): Promise<
 /** Replaces every reminder planned so far. `at` is on the phone's own clock: 2026-12-23T19:00. */
 export async function setReadingReminders(request: {
   enabled: boolean;
-  reminders: Array<{ at: string; title: string; body: string }>;
+  reminders: Array<{ at: string; title: string; body: string; always?: boolean }>;
 }): Promise<void> {
   await invoke('plugin:native-bridge|set_reading_reminders', request);
 }

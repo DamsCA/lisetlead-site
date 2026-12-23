@@ -25,6 +25,18 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/**
+ * Supabase still holds a session on this device. It says « no session » both when
+ * the reader is signed out, and when theirs is an hour old and there is no network
+ * to renew it: only the first one signs them out here.
+ */
+const sessionGardee = () => {
+  for (let i = 0; i < localStorage.length; i++) {
+    if (/^sb-.+-auth-token$/.test(localStorage.key(i) ?? '')) return true;
+  }
+  return false;
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
@@ -53,7 +65,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         posthog.identify(user.id);
         setToken(access_token);
         setUser(user);
-      } else {
+      } else if (!sessionGardee()) {
         localStorage.removeItem('token');
         localStorage.removeItem('refresh_token');
         localStorage.removeItem('user');

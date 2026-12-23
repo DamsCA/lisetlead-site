@@ -14,15 +14,20 @@ import { useAvailablePlans } from '@/hooks/useAvailablePlans';
 import type { PlanType } from '@/types/quota';
 import { navigateToLibrary } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
+import { mesurer } from '@/utils/mesure';
+import { formatPrix } from '@/utils/prix';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getPlanDetails } from './utils/plan';
 import { Toast } from '@/components/Toast';
 import {
-  purchaseIAPProduct,
-  restoreIAPPurchases,
-  getSubscriptionSuccessUrl as getIAPSubscriptionSuccessUrl,
-} from '@/libs/payment/iap/client';
-import { isPurchaseProduct } from '@/libs/payment/iap/utils';
+  type Achat,
+  acheterPlus,
+  BOUTIQUE_MUETTE,
+  gererAbonnement,
+  REFUS,
+  restaurerPlus,
+  STORE_APP,
+} from '@/libs/payment/iap/boutiqueAppli';
 import {
   createStripeCheckoutSession,
   redirectToStripeCheckout,
@@ -179,54 +184,55 @@ const ProfilePage = () => {
     [router],
   );
 
-  const handleIAPSubscribe = async (productId?: string) => {
-    if (!productId) return;
-
+  /** In the store apps, as the Plus window does it (components/OffrePlus). */
+  const enBoutique = async (faire: () => Promise<Achat>) => {
     setLoading(true);
-    try {
-      const purchase = await purchaseIAPProduct(productId);
-      if (purchase) {
-        router.push(getIAPSubscriptionSuccessUrl(purchase));
+    const achat = await faire().catch(() => null);
+    if (achat?.ok) {
+      mesurer('achat_reussi');
+      if (achat.essai) {
+        // The guided month, if there is one on this phone, announces its end.
+        const { noterEssai } = await import('@/utils/moisAppli');
+        noterEssai({ fin: achat.fin, prix: achat.essai });
       }
-    } catch (error) {
-      console.error('IAP purchase error:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleIAPRestorePurchase = async () => {
-    setLoading(true);
-    try {
-      const purchases = await restoreIAPPurchases();
-      if (purchases.length > 0) {
-        const restoredSubscriptions = purchases
-          .filter((p) => !isPurchaseProduct(p.productId))
-          .sort((a, b) => new Date(b.purchaseDate).getTime() - new Date(a.purchaseDate).getTime());
-        const purchase = restoredSubscriptions[0];
-
-        if (!purchase) {
-          throw new Error('No subscription found in restored purchases');
-        }
-        router.push(getIAPSubscriptionSuccessUrl(purchase));
-      } else {
-        eventDispatcher.dispatch('toast', {
-          type: 'info',
-          message: _('No purchases found to restore.'),
-        });
-      }
-    } catch (error) {
-      console.error('Failed to restore purchases:', error);
+      // The new plan is in the next sign-in token.
+      await refresh();
+      eventDispatcher.dispatch('toast', {
+        type: 'success',
+        timeout: 6000,
+        message:
+          'Lis et Lead Plus est ouvert : toute la bibliothèque, la traduction IA et les voix premium.',
+      });
+    } else if (achat?.raison !== 'ferme') {
       eventDispatcher.dispatch('toast', {
         type: 'info',
-        message: _('Failed to restore purchases.'),
+        timeout: 8000,
+        message: achat ? REFUS[achat.raison] : BOUTIQUE_MUETTE,
       });
     }
     setLoading(false);
   };
 
+  const handleIAPSubscribe = async (productId?: string) => {
+    if (!productId) return;
+    mesurer('achat_commence');
+    const plan = availablePlans.find((p) => p.productId === productId);
+    const apres = plan?.trialDays
+      ? `${formatPrix(plan.price, plan.currency)} par ${plan.interval === 'year' ? 'an' : 'mois'}`
+      : undefined;
+    await enBoutique(() => acheterPlus(productId, apres));
+  };
+
+  const handleIAPRestorePurchase = () => enBoutique(() => restaurerPlus());
+
   const handleManageSubscription = async () => {
     setLoading(true);
+    // Bought in a store, it is stopped there: its own page, in one tap.
+    if (STORE_APP) {
+      await gererAbonnement();
+      setLoading(false);
+      return;
+    }
     try {
       const url = await createStripePortalSession();
       await redirectToStripePortal(url);

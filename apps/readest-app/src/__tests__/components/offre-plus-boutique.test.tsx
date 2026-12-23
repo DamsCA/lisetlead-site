@@ -31,25 +31,22 @@ const noterEssai = vi.fn();
 vi.mock('@/utils/moisAppli', () => ({ noterEssai }));
 vi.mock('@/utils/open', () => ({ openExternalUrl: () => {} }));
 let jours = 7;
+let joursAn = 7;
 const formules = () => ({
   mois: { id: 'mensuel', prix: 699, devise: 'EUR', essaiJours: jours },
-  an: { id: 'annuel', prix: 5999, devise: 'EUR', essaiJours: jours },
+  an: { id: 'annuel', prix: 5999, devise: 'EUR', essaiJours: joursAn },
 });
 let muette = false;
 const acheterPlus = vi.fn();
 const restaurerPlus = vi.fn();
-vi.mock('@/libs/payment/iap/boutiqueAppli', async (original) => {
-  const vrai = await original<typeof import('@/libs/payment/iap/boutiqueAppli')>();
-  return {
-    STORE_APP: true,
-    NOM_BOUTIQUE: 'l’App Store',
-    REFUS: vrai.REFUS,
-    BOUTIQUE_MUETTE: vrai.BOUTIQUE_MUETTE,
-    chargerFormules: async () => (muette ? { mois: null, an: null } : formules()),
-    acheterPlus: (id: string) => acheterPlus(id),
-    restaurerPlus: () => restaurerPlus(),
-  };
-});
+const finirAchat = vi.fn(async (): Promise<unknown> => null);
+vi.mock('@/libs/payment/iap/boutiqueAppli', async (original) => ({
+  ...(await original<typeof import('@/libs/payment/iap/boutiqueAppli')>()),
+  chargerFormules: async () => (muette ? { mois: null, an: null } : formules()),
+  acheterPlus: (...a: unknown[]) => acheterPlus(...a),
+  finirAchat: () => finirAchat(),
+  restaurerPlus: () => restaurerPlus(),
+}));
 
 import { Offre } from '@/app/mois/Offre';
 import OffrePlus from '@/components/OffrePlus';
@@ -58,6 +55,7 @@ import { offrirPlus, peutOffrirPlus } from '@/utils/offrePlus';
 beforeEach(() => {
   memoire.clear();
   jours = 7;
+  joursAn = 7;
   muette = false;
   mesures.length = 0;
   vi.clearAllMocks();
@@ -100,6 +98,7 @@ describe('OffrePlus in a store app', () => {
 
   it('without a trial, no word of one', async () => {
     jours = 0;
+    joursAn = 0;
     await ouvrir();
     expect(screen.getByRole('button', { name: 'Passer à Plus' })).toBeTruthy();
     expect(screen.getByText(/^6,99\s€ par mois, jusqu’à ce que vous l’arrêtiez dans/)).toBeTruthy();
@@ -119,18 +118,22 @@ describe('a purchase from that window', () => {
     fireEvent.click(screen.getByRole('button', { name: nom }));
 
   it('opens Plus on the spot, says when the trial ends, and leads back', async () => {
-    acheterPlus.mockResolvedValue({ ok: true, fin: '2026-12-30T10:00:00.000Z' });
+    const essai = '6,99 € par mois';
+    acheterPlus.mockResolvedValue({ ok: true, fin: '2026-12-30T10:00:00.000Z', essai });
     await ouvrir();
     toucher(/^Essayer 7 jours/);
     expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
-    expect(acheterPlus).toHaveBeenCalledWith('mensuel');
-    expect(screen.getByText(/Votre essai se termine le 30 décembre/)).toBeTruthy();
+    expect(acheterPlus).toHaveBeenCalledWith(
+      'mensuel',
+      expect.stringMatching(/^6,99\s€ par mois$/),
+    );
+    // Apple charges for a trial stopped in its last day.
+    expect(document.body.textContent).toContain(
+      'Votre essai se termine le 30 décembre. Pour ne rien payer, arrêtez-le au moins 24 heures avant, dans l’App Store.',
+    );
     expect(screen.getByRole('button', { name: 'Ouvrir le livre' })).toBeTruthy();
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(noterEssai).toHaveBeenCalledWith({
-      fin: '2026-12-30T10:00:00.000Z',
-      prix: expect.stringMatching(/^6,99\s€ par mois$/),
-    });
+    expect(noterEssai).toHaveBeenCalledWith({ fin: '2026-12-30T10:00:00.000Z', prix: essai });
     expect(mesures).toContain('achat_reussi');
   });
 
@@ -139,8 +142,32 @@ describe('a purchase from that window', () => {
     await ouvrir({ raison: 'voix' } as never);
     toucher(/^Ou à l’année/);
     expect(await screen.findByRole('button', { name: 'Reprendre ma lecture' })).toBeTruthy();
-    expect(acheterPlus).toHaveBeenCalledWith('annuel');
-    expect(noterEssai.mock.calls[0]![0].prix).toMatch(/^59,99\s€ par an$/);
+    expect(acheterPlus).toHaveBeenCalledWith('annuel', expect.stringMatching(/^59,99\s€ par an$/));
+  });
+
+  it('a formula without free days never says that its trial ends', async () => {
+    joursAn = 0;
+    acheterPlus.mockResolvedValue({ ok: true, fin: '2027-12-23T10:00:00.000Z' });
+    await ouvrir();
+    toucher(/^Ou à l’année/);
+    expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
+    expect(acheterPlus).toHaveBeenCalledWith('annuel', undefined);
+    expect(document.body.textContent).not.toMatch(/Votre essai se termine/);
+  });
+
+  it('paid the last time, and not open yet: finished without a word from the reader', async () => {
+    finirAchat.mockResolvedValueOnce({
+      ok: true,
+      fin: '2026-12-30T10:00:00.000Z',
+      essai: '59,99 € par an',
+    });
+    render(<OffrePlus />);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(noterEssai).toHaveBeenCalledWith({
+      fin: '2026-12-30T10:00:00.000Z',
+      prix: '59,99 € par an',
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('paid but not checked yet: never says that the payment failed', async () => {
@@ -217,6 +244,7 @@ describe('the month’s offer', () => {
 
   it('without a trial, no word of one', () => {
     jours = 0;
+    joursAn = 0;
     montrer();
     expect(screen.getByRole('button', { name: 'Ouvrir les 30 séances' })).toBeTruthy();
     expect(screen.getByText(/^Lis et Lead Plus : 59,99\s€ par an, jusqu’à ce que/)).toBeTruthy();

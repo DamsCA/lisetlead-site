@@ -111,6 +111,7 @@ class ReadingReminderArgs {
     var at: String = ""
     var title: String = ""
     var body: String = ""
+    var always: Boolean = false
 }
 
 @InvokeArg
@@ -138,7 +139,9 @@ data class ProductData(
     val priceAmountMicros: Long,
     val productType: String,
     // Free days this reader would get first, when Google Play offers a trial.
-    val trialDays: Int = 0
+    val trialDays: Int = 0,
+    // Subscribed: renewed at the end of the period, or stopped. Null otherwise.
+    val renews: Boolean? = null
 )
 
 data class PurchaseData(
@@ -840,6 +843,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                         put("priceAmountMicros", product.priceAmountMicros)
                         put("productType", product.productType)
                         put("trialDays", product.trialDays)
+                        product.renews?.let { put("renews", it) }
                     }
                     productsArray.put(productObject)
                 }
@@ -887,6 +891,11 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     @Command
     fun iap_restore_purchases(invoke: Invoke) {
         billingManager.restorePurchases { purchases ->
+            if (purchases == null) {
+                // Not « none »: Google Play could not be asked.
+                invoke.reject("Restore failed")
+                return@restorePurchases
+            }
             val result = JSObject()
             val purchasesArray = JSArray()
             for (purchase in purchases) {

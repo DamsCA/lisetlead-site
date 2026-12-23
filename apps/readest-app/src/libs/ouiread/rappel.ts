@@ -25,7 +25,13 @@ export const TEXTES = {
 } as const;
 
 /** One notification. `at` is a time on the phone's own clock: 2026-12-23T19:00. */
-export type Rappel = { at: string; title: string; body: string };
+export type Rappel = {
+  at: string;
+  title: string;
+  body: string;
+  /** Shown even while the app is in use; the others are then of no use. */
+  always?: boolean;
+};
 
 /** The last day whose 15 minutes were done: on the phone's calendar, and the challenge's (UTC). */
 export type JourFait = { ici: string; defi: string };

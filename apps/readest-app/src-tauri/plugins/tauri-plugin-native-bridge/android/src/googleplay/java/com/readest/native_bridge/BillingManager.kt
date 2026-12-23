@@ -41,6 +41,11 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
             callback(false)
             return
         }
+        // Asked again at every offer: one connection is enough.
+        if (::billingClient.isInitialized && billingClient.isReady) {
+            callback(true)
+            return
+        }
 
         billingClient = BillingClient.newBuilder(activity)
             .setListener(this)
@@ -82,18 +87,20 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
             }
             
             if (subsIds.isNotEmpty()) {
-                fetchProductsOfType(subsIds, BillingClient.ProductType.SUBS) { subProducts ->
-                    products.addAll(subProducts)
-                    
-                    // Then fetch in-app products
-                    val inAppIds = productIds - subsIds.toSet()
-                    if (inAppIds.isNotEmpty()) {
-                        fetchProductsOfType(inAppIds, BillingClient.ProductType.INAPP) { inAppProducts ->
-                            products.addAll(inAppProducts)
+                fetchProductsOfType(subsIds, BillingClient.ProductType.SUBS) { found ->
+                    withRenewal(found) { subProducts ->
+                        products.addAll(subProducts)
+
+                        // Then fetch in-app products
+                        val inAppIds = productIds - subsIds.toSet()
+                        if (inAppIds.isNotEmpty()) {
+                            fetchProductsOfType(inAppIds, BillingClient.ProductType.INAPP) { inAppProducts ->
+                                products.addAll(inAppProducts)
+                                callback(products)
+                            }
+                        } else {
                             callback(products)
                         }
-                    } else {
-                        callback(products)
                     }
                 }
             } else {
@@ -201,6 +208,26 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
         }
     }
 
+    // Says, for the subscriptions this reader has, whether they go on or were stopped.
+    private fun withRenewal(products: List<ProductData>, callback: (List<ProductData>) -> Unit) {
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
+            .build()
+        billingClient.queryPurchasesAsync(params) { billingResult, purchases ->
+            val held =
+                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) purchases
+                else emptyList()
+            callback(products.map { product ->
+                val own = held.filter {
+                    it.purchaseState == Purchase.PurchaseState.PURCHASED &&
+                        product.id.substringBefore(':') in it.products
+                }
+                if (own.isEmpty()) product
+                else product.copy(renews = own.any { it.isAutoRenewing })
+            })
+        }
+    }
+
     // The free days an offer starts with (its period is written « P1W », « P7D »), else 0.
     private fun freeDays(offer: ProductDetails.SubscriptionOfferDetails): Int {
         val first = offer.pricingPhases.pricingPhaseList.firstOrNull() ?: return 0
@@ -247,10 +274,11 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
         }
     }
 
-    fun restorePurchases(callback: (List<PurchaseData>) -> Unit) {
+    /** Null when Google Play could not be asked, which is not « none ». */
+    fun restorePurchases(callback: (List<PurchaseData>?) -> Unit) {
         if (!::billingClient.isInitialized || !billingClient.isReady) {
             Log.e(TAG, "Billing client not ready")
-            callback(emptyList())
+            callback(null)
             return
         }
 
@@ -264,9 +292,7 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
                 
             billingClient.queryPurchasesAsync(inappParams) { billingResult, purchases ->
                 if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                    allPurchases.addAll(purchases.map { purchase ->
-                        convertToPurchaseData(purchase, "restored")
-                    })
+                    allPurchases.addAll(paid(purchases))
                 }
                 
                 // Query subscription purchases
@@ -274,14 +300,14 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
                     .setProductType(BillingClient.ProductType.SUBS)
                     .build()
                     
-                billingClient.queryPurchasesAsync(subsParams) { billingResult, purchases ->
-                    if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        allPurchases.addAll(purchases.map { purchase ->
-                            convertToPurchaseData(purchase, "restored")
-                        })
+                billingClient.queryPurchasesAsync(subsParams) { subsResult, purchases ->
+                    if (subsResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                        allPurchases.addAll(paid(purchases))
+                        callback(allPurchases)
+                    } else {
+                        Log.e(TAG, "Failed to query subscriptions: ${subsResult.debugMessage}")
+                        callback(null)
                     }
-                    
-                    callback(allPurchases)
                 }
             }
         }
@@ -307,27 +333,41 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
         }
     }
 
-    private fun handlePurchase(purchase: Purchase) {
-        // Acknowledge the purchase
-        if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
-            if (!purchase.isAcknowledged) {
-                val acknowledgePurchaseParams = AcknowledgePurchaseParams.newBuilder()
-                    .setPurchaseToken(purchase.purchaseToken)
-                    .build()
-                    
-                billingClient.acknowledgePurchase(acknowledgePurchaseParams) { billingResult ->
-                    if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        Log.d(TAG, "Purchase acknowledged")
-                    }
-                }
+    // Google Play gives the money back, and ends the subscription, three days after a
+    // purchase that the app never acknowledged.
+    private fun acknowledge(purchase: Purchase) {
+        if (purchase.isAcknowledged) return
+        val acknowledgePurchaseParams = AcknowledgePurchaseParams.newBuilder()
+            .setPurchaseToken(purchase.purchaseToken)
+            .build()
+
+        billingClient.acknowledgePurchase(acknowledgePurchaseParams) { billingResult ->
+            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                Log.d(TAG, "Purchase acknowledged")
+            } else {
+                Log.e(TAG, "Failed to acknowledge: ${billingResult.debugMessage}")
             }
-            
+        }
+    }
+
+    // « purchased »: paid, and the app never knew (closed meanwhile, as when the
+    // bank's own app has to agree). « restored »: the others.
+    private fun paid(purchases: List<Purchase>): List<PurchaseData> =
+        purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }.map { purchase ->
+            acknowledge(purchase)
+            convertToPurchaseData(purchase, if (purchase.isAcknowledged) "restored" else "purchased")
+        }
+
+    private fun handlePurchase(purchase: Purchase) {
+        if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
+            acknowledge(purchase)
+
             val purchaseData = convertToPurchaseData(purchase, "purchased")
             purchaseCallback?.invoke(purchaseData)
             purchaseCallback = null
         } else {
             // Paid later (cash, bank): nothing is bought yet, the page must not wait.
-            purchaseCallback?.invoke(null)
+            purchaseCallback?.invoke(convertToPurchaseData(purchase, "pending"))
             purchaseCallback = null
         }
     }

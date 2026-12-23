@@ -25,12 +25,14 @@ export const useMoisDabord = (pret: boolean, vide: boolean, demande: boolean) =>
   useEffect(() => {
     if (!MOIS_POSSIBLE || !attente) return;
     let annule = false;
-    void import('@/utils/moisAppli').then(({ lireMois, moisEnCours, nouveauVenu }) => {
+    void import('@/utils/moisAppli').then((mois) => {
+      const { lireMois, moisEnCours, noterArrivant, nouveauVenu } = mois;
       if (annule) return;
       const nouveau = nouveauVenu();
       if (nouveau && !pret) return; // Books may still be on their way from the disk.
       sessionStorage.setItem(CLE_OUVERT, '1');
       const e = lireMois();
+      if (nouveau && vide) noterArrivant(true);
       if ((nouveau && vide) || (moisEnCours(e) && e.accueil)) router.replace('/mois');
       else setAttente(false);
     });

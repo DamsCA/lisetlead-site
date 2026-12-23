@@ -70,6 +70,21 @@ export async function POST(req: Request): Promise<Response> {
     }
   }
 
+  // An iPhone may send an earlier period of a subscription that went on since:
+  // what the App Store told us of the latest one stays (23 Dec 2026).
+  if (platform === 'ios' && !v.active) {
+    const { data: suite } = await admin
+      .from('store_subscriptions')
+      .select('expires_at')
+      .eq('platform', platform)
+      .eq('original_id', v.originalId)
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .gt('expires_at', new Date(Math.max(Date.now(), v.expiresAt.getTime())).toISOString())
+      .maybeSingle();
+    if (suite) return json(200, { plan: 'plus', expiresAt: suite.expires_at });
+  }
+
   const { error } = await admin.from('store_subscriptions').upsert(
     {
       user_id: user.id,

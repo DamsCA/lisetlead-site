@@ -6,8 +6,10 @@ import { type EtatMois, faiteLe, prochaine } from './progression';
 // chose, for the next days only (libs/ouiread/rappel.ts says why they are worked
 // out ahead). None on a day whose session is already heard. Two days before the
 // free trial ends, that day's reminder says so instead; it comes even to a reader
-// who wants no daily reminder. After the trial's end, none: whether they stopped
-// is known only when the app is opened again.
+// who wants no daily reminder, not to one who stopped the trial. The store is
+// asked about that at each opening of the app (utils/moisAppli.ts, relireEssai);
+// for a reader who stopped it there and did not come back, the text stays true.
+// After the trial's end, none until the app is opened again.
 
 const deux = (n: number) => String(n).padStart(2, '0');
 
@@ -25,7 +27,7 @@ export const TEXTES = {
   }),
   essai: (jour: string, prix: string) => ({
     title: 'Votre essai se termine dans 2 jours',
-    body: `Le ${jour}, votre abonnement commence : ${prix}. Pour l’arrêter avant, touchez ici.`,
+    body: `Si vous ne l’avez pas arrêté, votre abonnement commence le ${jour} : ${prix}. Pour l’arrêter à temps, touchez ici aujourd’hui.`,
   }),
 };
 
@@ -43,7 +45,7 @@ export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
   const s = n ? seance(n) : undefined;
   const fin = e.essai ? new Date(e.essai.fin) : null;
   const veilleFin =
-    fin && !Number.isNaN(fin.getTime())
+    fin && !e.essai?.arrete && !Number.isNaN(fin.getTime())
       ? jourIci(new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() - JOURS_AVANT_FIN, 12))
       : null;
   const rappels: Rappel[] = [];
@@ -62,7 +64,7 @@ export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
     const ici = jourIci(quand);
     const at = `${ici}T${deux(h)}:${deux(m)}`;
     if (fin && ici === veilleFin) {
-      rappels.push({ at, ...TEXTES.essai(jourEnMots(fin), e.essai!.prix) });
+      rappels.push({ at, ...TEXTES.essai(jourEnMots(fin), e.essai!.prix), always: true });
       premier = false;
       continue;
     }

@@ -216,8 +216,17 @@ describe('the month’s reminders', () => {
     const r = planifierMois(matin, avec({ 1: '2026-12-22' }, { heure: '21:00', essai }));
     const avis = r.filter((x) => x.title.includes('essai'));
     expect(avis).toEqual([
-      { at: '2026-12-28T21:00', ...TEXTES.essai('30 décembre', '59,99 € par an') },
+      // Shown even to who is listening at that hour.
+      { at: '2026-12-28T21:00', always: true, ...TEXTES.essai('30 décembre', '59,99 € par an') },
     ]);
+    expect(r.at(-1)!.at).toBe('2026-12-29T21:00');
+  });
+
+  it('stays true for who stopped the trial in the store, and is not planned once we know', () => {
+    expect(TEXTES.essai('30 décembre', '59,99 € par an').body).toMatch(/^Si vous ne l’avez pas/);
+    const arrete = { ...essai, arrete: true };
+    const r = planifierMois(matin, avec({ 1: '2026-12-22' }, { heure: '21:00', essai: arrete }));
+    expect(r.some((x) => x.title.includes('essai'))).toBe(false);
     expect(r.at(-1)!.at).toBe('2026-12-29T21:00');
   });
 

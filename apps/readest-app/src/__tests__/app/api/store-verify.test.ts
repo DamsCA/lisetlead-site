@@ -8,6 +8,13 @@ const parti = '22222222-2222-4222-8222-222222222222';
 const encore = '33333333-3333-4333-8333-333333333333';
 
 const enregistre = vi.fn(async (_row: Record<string, unknown>) => ({ error: null }));
+/** The later period of this subscription that is already recorded, if any. */
+let suite: { expires_at: string } | null = null;
+const cherche = (): Record<string, unknown> => ({
+  eq: () => cherche(),
+  gt: () => cherche(),
+  maybeSingle: async () => ({ data: suite, error: null }),
+});
 const comptes = new Set([moi, encore]);
 
 vi.mock('@/utils/access', () => ({
@@ -15,7 +22,7 @@ vi.mock('@/utils/access', () => ({
 }));
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
-    from: () => ({ upsert: enregistre }),
+    from: () => ({ upsert: enregistre, select: cherche }),
     auth: {
       admin: {
         getUserById: async (id: string) =>
@@ -32,13 +39,14 @@ import { POST } from '@/app/api/store/verify/route';
 const b64 = (o: unknown) =>
   btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
+let finPeriode = 86_400_000;
 const transaction = (owner?: string) =>
   `${b64({ alg: 'ES256' })}.${b64({
     bundleId: 'com.lisetlead.app',
     productId: 'lisetlead.plus.mensuel',
     transactionId: '2000001',
     originalTransactionId: '2000001',
-    expiresDate: Date.now() + 86_400_000,
+    expiresDate: Date.now() + finPeriode,
     environment: 'Sandbox',
     ...(owner ? { appAccountToken: owner } : {}),
   })}.sig`;
@@ -76,7 +84,11 @@ beforeAll(async () => {
     `-----BEGIN PRIVATE KEY-----\n${btoa(s)}\n-----END PRIVATE KEY-----`;
 });
 
-beforeEach(() => enregistre.mockClear());
+beforeEach(() => {
+  enregistre.mockClear();
+  suite = null;
+  finPeriode = 86_400_000;
+});
 
 describe('a TestFlight purchase', () => {
   it('is found in the sandbox when production refuses with 401', async () => {
@@ -100,6 +112,26 @@ describe('a TestFlight purchase', () => {
     // Apple refusing our own key is not a refused payment.
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: 'APPLE_401' });
+  });
+});
+
+describe('an earlier period of a subscription that went on since', () => {
+  beforeEach(() => {
+    finPeriode = -86_400_000;
+    vi.stubGlobal('fetch', apple());
+  });
+
+  it('never closes Plus', async () => {
+    suite = { expires_at: '2027-12-23T10:00:00+00:00' };
+    const res = await demande();
+    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: suite.expires_at });
+    expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('is recorded as over when there is nothing after it', async () => {
+    const res = await demande();
+    expect(await res.json()).toMatchObject({ plan: 'free' });
+    expect(enregistre.mock.calls[0]?.[0]).toMatchObject({ status: 'expired' });
   });
 });
 

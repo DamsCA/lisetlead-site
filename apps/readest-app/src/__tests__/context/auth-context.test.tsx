@@ -18,6 +18,7 @@ vi.mock('posthog-js', () => ({
 }));
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { supabase } from '@/utils/supabase';
 
 describe('AuthContext memoization', () => {
   beforeEach(() => {
@@ -98,5 +99,47 @@ describe('AuthContext memoization', () => {
     expect(last.login).toBe(prev.login);
     expect(last.logout).toBe(prev.logout);
     expect(last.refresh).toBe(prev.refresh);
+  });
+});
+
+describe('« no session »', () => {
+  const CLE = 'sb-essai-auth-token';
+  let dire: (evenement: string, session: unknown) => void = () => {};
+  let vu: ReturnType<typeof useAuth> | null = null;
+  const Temoin = () => {
+    vu = useAuth();
+    return null;
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem('token', 'jeton');
+    window.localStorage.setItem('user', JSON.stringify({ id: 'u1' }));
+    vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((f: typeof dire) => {
+      dire = f;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    }) as never);
+    render(
+      <AuthProvider>
+        <Temoin />
+      </AuthProvider>,
+    );
+  });
+  afterEach(cleanup);
+
+  test('without a network to renew it, the reader stays signed in', () => {
+    window.localStorage.setItem(CLE, '{}');
+    act(() => dire('INITIAL_SESSION', null));
+    expect(vu!.token).toBe('jeton');
+    expect(vu!.user?.id).toBe('u1');
+    expect(window.localStorage.getItem('token')).toBe('jeton');
+  });
+
+  test('signed out, Supabase has forgotten it: so do we', () => {
+    window.localStorage.setItem(`${CLE}-code-verifier`, 'x');
+    act(() => dire('SIGNED_OUT', null));
+    expect(vu!.token).toBeNull();
+    expect(window.localStorage.getItem('token')).toBeNull();
+    expect(window.localStorage.getItem('user')).toBeNull();
   });
 });

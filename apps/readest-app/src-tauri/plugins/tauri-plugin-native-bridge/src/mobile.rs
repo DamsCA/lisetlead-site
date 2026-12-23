@@ -166,9 +166,12 @@ impl<R: Runtime> NativeBridge<R> {
 }
 
 impl<R: Runtime> NativeBridge<R> {
-    pub fn iap_restore_purchases(&self) -> crate::Result<IAPRestorePurchasesResponse> {
+    pub fn iap_restore_purchases(
+        &self,
+        payload: IAPRestorePurchasesRequest,
+    ) -> crate::Result<IAPRestorePurchasesResponse> {
         self.0
-            .run_mobile_plugin("iap_restore_purchases", ())
+            .run_mobile_plugin("iap_restore_purchases", payload)
             .map_err(Into::into)
     }
 }

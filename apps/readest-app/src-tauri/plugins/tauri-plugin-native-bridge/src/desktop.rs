@@ -139,7 +139,10 @@ impl<R: Runtime> NativeBridge<R> {
         Err(crate::Error::UnsupportedPlatformError)
     }
 
-    pub fn iap_restore_purchases(&self) -> crate::Result<IAPRestorePurchasesResponse> {
+    pub fn iap_restore_purchases(
+        &self,
+        _payload: IAPRestorePurchasesRequest,
+    ) -> crate::Result<IAPRestorePurchasesResponse> {
         Err(crate::Error::UnsupportedPlatformError)
     }
 

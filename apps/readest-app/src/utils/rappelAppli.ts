@@ -1,7 +1,14 @@
 import { isTauriAppPlatform } from '@/services/environment';
 import { SEUIL_JOUR } from '@/libs/ouiread/defi';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
-import { jourDefi, type JourFait, jourFaitLe, planifier } from '@/libs/ouiread/rappel';
+import {
+  DUREE,
+  jourDefi,
+  type JourFait,
+  jourFaitLe,
+  planifier,
+  type Rappel,
+} from '@/libs/ouiread/rappel';
 import {
   readingReminderState,
   requestReadingReminderPermission,
@@ -16,6 +23,26 @@ import {
 const CLE_JOUR_FAIT = 'lel-rappel-jour-fait';
 /** Set while the reader who asked for the reminder is signed out. */
 const CLE_SUSPENDU = 'lel-rappel-suspendu';
+/** The reader asked for this one, the challenge's: the guided month has its own hour. */
+const CLE_DEFI = 'lel-rappel-defi';
+
+const lire = (cle: string) => {
+  try {
+    return localStorage.getItem(cle) === '1';
+  } catch {
+    return false;
+  }
+};
+const noterDefi = (voulu: boolean) => {
+  try {
+    if (voulu) localStorage.setItem(CLE_DEFI, '1');
+    else localStorage.removeItem(CLE_DEFI);
+  } catch {
+    // No storage: only the month's reminders are planned.
+  }
+};
+
+const duMois = () => (MOIS_POSSIBLE ? import('@/utils/moisRappel') : null);
 
 const jourFait = (): JourFait | null => {
   try {
@@ -34,14 +61,30 @@ const lireEtat = async () => {
   return etat;
 };
 
+/** Nothing but the end of a free trial, which was promised to be announced. */
+const garderEssai = async () => {
+  const reminders = (await duMois())?.rappelEssai() ?? [];
+  return setReadingReminders({ enabled: reminders.length > 0, reminders });
+};
+
 const planifierIci = async () => {
+  if (lire(CLE_SUSPENDU)) return garderEssai();
+  const mois = (await duMois())?.rappelsDuMois() ?? null;
+  // No month here: reminders that are on can only be the challenge's.
+  if (!mois) noterDefi(true);
   // A reader in the guided month (app/mois) is told about it, at the hour chosen
   // there, instead of the challenge: one reminder a day in all.
-  const duMois = MOIS_POSSIBLE && (await import('@/utils/moisRappel')).rappelsDuMois();
-  return setReadingReminders({
-    enabled: true,
-    reminders: duMois || planifier(new Date(), jourFait()),
-  });
+  let reminders: Rappel[] = mois?.rappels ?? [];
+  if (!mois?.quotidien && lire(CLE_DEFI)) {
+    const pris = reminders.map((r) => r.at.slice(0, 10));
+    reminders = [
+      ...reminders,
+      ...planifier(new Date(), jourFait()).filter((r) => !pris.includes(r.at.slice(0, 10))),
+    ]
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .slice(0, DUREE);
+  }
+  return setReadingReminders({ enabled: true, reminders });
 };
 
 /** The month went on, or its hour changed: planned again, when reminders are on. */
@@ -66,11 +109,26 @@ export const etatRappel = async (): Promise<
   }
 };
 
-/** Asks the phone (its own window, the first time), then plans the next days. */
-export const activerRappel = async (): Promise<'actives' | 'refusees' | 'erreur'> => {
+/**
+ * The same for the screens that offer the daily reminder: « actives » only when one
+ * really comes each day. The end of a trial alone is not that.
+ */
+export const etatRappelQuotidien = async () => {
+  const etat = await etatRappel();
+  if (etat !== 'actives' || lire(CLE_DEFI)) return etat;
+  const mois = (await duMois())?.rappelsDuMois();
+  return !mois || mois.quotidien ? etat : 'a_proposer';
+};
+
+/**
+ * Asks the phone (its own window, the first time), then plans the next days.
+ * `defi`: the reader asks for the challenge's reminder, not only for the month's.
+ */
+export const activerRappel = async (defi = false): Promise<'actives' | 'refusees' | 'erreur'> => {
   try {
     const { permission } = await requestReadingReminderPermission();
     if (permission !== 'granted') return 'refusees';
+    if (defi) noterDefi(true);
     await planifierIci();
     return 'actives';
   } catch {
@@ -78,9 +136,12 @@ export const activerRappel = async (): Promise<'actives' | 'refusees' | 'erreur'
   }
 };
 
+/** No daily reminder any more, the challenge's or the month's. */
 export const couperRappel = async () => {
   try {
-    await setReadingReminders({ enabled: false, reminders: [] });
+    noterDefi(false);
+    (await duMois())?.oublierHeure();
+    await garderEssai();
     return true;
   } catch {
     return false;
@@ -130,14 +191,17 @@ export const noterLecture = async (minutes: number, serie = 0) => {
   }
 };
 
-/** Signed out: minutes no longer count, so the reminder waits for the next sign-in. */
+/**
+ * Signed out: minutes no longer count, so the reminder waits for the next sign-in.
+ * A free trial goes on in the store all the same: its end is still announced.
+ */
 export const suspendreRappel = async () => {
   if (!isTauriAppPlatform()) return;
   try {
     localStorage.removeItem(CLE_JOUR_FAIT);
     if (!(await lireEtat()).enabled) return;
     localStorage.setItem(CLE_SUSPENDU, '1');
-    await couperRappel();
+    await garderEssai();
   } catch {
     // An app from before the reminder.
   }
@@ -146,7 +210,7 @@ export const suspendreRappel = async () => {
 export const reprendreRappel = async () => {
   if (!isTauriAppPlatform()) return;
   try {
-    if (localStorage.getItem(CLE_SUSPENDU) !== '1') return;
+    if (!lire(CLE_SUSPENDU)) return;
     localStorage.removeItem(CLE_SUSPENDU);
     await planifierIci();
   } catch {

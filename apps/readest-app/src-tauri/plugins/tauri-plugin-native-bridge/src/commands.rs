@@ -126,8 +126,9 @@ pub(crate) async fn iap_purchase_product<R: Runtime>(
 #[command]
 pub(crate) async fn iap_restore_purchases<R: Runtime>(
     app: AppHandle<R>,
+    payload: IAPRestorePurchasesRequest,
 ) -> Result<IAPRestorePurchasesResponse> {
-    app.native_bridge().iap_restore_purchases()
+    app.native_bridge().iap_restore_purchases(payload)
 }
 
 #[command]

@@ -1,7 +1,7 @@
 import { getAccessToken } from '@/utils/access';
 import { appliHote } from '@/utils/appliHote';
 import { isTauriAppPlatform, isWebAppPlatform, ourApiUrl } from '@/services/environment';
-import { activerRappel, couperRappel, etatRappel } from '@/utils/rappelAppli';
+import { activerRappel, couperRappel, etatRappelQuotidien } from '@/utils/rappelAppli';
 
 // The site's side of the notifications (libs/ouiread/notifications.ts). Where a
 // browser can receive them: Chrome on Android, computers, and the iPhone only
@@ -81,7 +81,7 @@ const confirmeParLeServeur = async (adresse: string): Promise<boolean | null> =>
 };
 
 export const etatNotifications = async (): Promise<EtatNotifications> => {
-  if (isTauriAppPlatform()) return etatRappel();
+  if (isTauriAppPlatform()) return etatRappelQuotidien();
   if (typeof window === 'undefined' || !isWebAppPlatform() || appliHote()) return 'indisponible';
   if (appleMobile() && !surEcranAccueil()) return 'appli';
   if (!pushPossible()) return 'indisponible';
@@ -109,7 +109,7 @@ const appeler = async (methode: 'POST' | 'DELETE', corps: unknown, jetonDonne?: 
  * Safari only shows its window when nothing was awaited before.
  */
 export const activerNotifications = async (): Promise<'actives' | 'refusees' | 'erreur'> => {
-  if (isTauriAppPlatform()) return activerRappel();
+  if (isTauriAppPlatform()) return activerRappel(true);
   if (!pushPossible()) return 'erreur';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'refusees';

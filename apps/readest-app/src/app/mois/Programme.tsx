@@ -12,8 +12,13 @@ import {
   serie,
 } from '@/libs/ouiread/mois/progression';
 import { jourEnMots, JOURS_AVANT_FIN } from '@/libs/ouiread/mois/rappels';
-import { NOM_BOUTIQUE, PAGE_ABONNEMENT } from '@/libs/payment/iap/boutiqueAppli';
-import { openExternalUrl } from '@/utils/open';
+import {
+  AVANT_LA_FIN,
+  gererAbonnement,
+  NOM_BOUTIQUE,
+  tropTardPourArreter,
+} from '@/libs/payment/iap/boutiqueAppli';
+import { etatRappel } from '@/utils/rappelAppli';
 import { Couverture } from './Accueil';
 import { BoutonOr, Cadre, useRetour } from './pieces';
 import { heureEnMots } from './Suite';
@@ -34,20 +39,34 @@ const Carte: React.FC<{ children: React.ReactNode; className?: string }> = ({
   </section>
 );
 
-const FinEssai: React.FC<{ fin: Date; prix: string }> = ({ fin, prix }) => (
+const FinEssai: React.FC<{ fin: Date; prix: string; arrete: boolean; tard: boolean }> = ({
+  fin,
+  prix,
+  arrete,
+  tard,
+}) => (
   <Carte className='mt-5'>
-    <h2 className='text-lg font-bold leading-snug'>Votre essai se termine le {jourEnMots(fin)}.</h2>
+    <h2 className='text-balance text-lg font-bold leading-snug'>
+      {arrete ? 'Votre essai est arrêté.' : `Votre essai se termine le ${jourEnMots(fin)}.`}
+    </h2>
     <p className='mt-1.5 text-[15px] leading-relaxed text-[#f3ecdd]/80'>
-      Ensuite, {prix}. Pour continuer, vous n’avez rien à faire. Pour l’arrêter avant, touchez le
-      bouton : vous ne paierez rien.
+      {arrete
+        ? `${tard ? '' : 'Vous ne paierez rien. '}Vos séances restent ouvertes jusqu’au ${jourEnMots(fin)}.`
+        : `Ensuite, ${prix}. Pour continuer, vous n’avez rien à faire. ${
+            tard
+              ? 'Pour arrêter votre abonnement, touchez le bouton.'
+              : `Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, avec ce bouton.`
+          }`}
     </p>
-    <button
-      type='button'
-      onClick={() => openExternalUrl(PAGE_ABONNEMENT)}
-      className='mt-3 min-h-12 w-full rounded-full text-[15px] font-semibold text-[#f3d48d] shadow-[inset_0_0_0_1.5px_rgba(232,192,106,0.55)]'
-    >
-      Arrêter dans {NOM_BOUTIQUE}
-    </button>
+    {!arrete && (
+      <button
+        type='button'
+        onClick={() => void gererAbonnement()}
+        className='mt-3 min-h-12 w-full rounded-full text-[15px] font-semibold text-[#f3d48d] shadow-[inset_0_0_0_1.5px_rgba(232,192,106,0.55)]'
+      >
+        Arrêter dans {NOM_BOUTIQUE}
+      </button>
+    )}
   </Carte>
 );
 
@@ -62,11 +81,16 @@ export const Programme: React.FC<{
 }> = ({ etat, plus, onSeance, onOffre, onRepondre, onHeure, onBibliotheque }) => {
   const [maintenant, setMaintenant] = useState(() => new Date());
   const [notee, setNotee] = useState(false);
+  /** Reminders were refused, or turned off elsewhere: the hour chosen says nothing any more. */
+  const [muet, setMuet] = useState(false);
   // Left open overnight: a new day, a new session.
   useEffect(() => {
     const revenir = () => {
-      if (!document.hidden) setMaintenant(new Date());
+      if (document.hidden) return;
+      setMaintenant(new Date());
+      void etatRappel().then((r) => setMuet(r === 'a_proposer' || r === 'bloquees'));
     };
+    revenir();
     document.addEventListener('visibilitychange', revenir);
     return () => document.removeEventListener('visibilitychange', revenir);
   }, []);
@@ -82,6 +106,8 @@ export const Programme: React.FC<{
   const ouvrir = (jour: number) => (ouverte(jour) ? onSeance(jour) : onOffre(jour));
   const fin = etat.essai ? new Date(etat.essai.fin) : null;
   const joursAvantFin = fin ? (fin.getTime() - maintenant.getTime()) / 86_400_000 : Infinity;
+  const tard = !!fin && tropTardPourArreter(fin, maintenant);
+  const heure = muet ? null : etat.heure;
   const reprise = !!s && etat.reprise?.jour === s.jour;
 
   return (
@@ -115,7 +141,7 @@ export const Programme: React.FC<{
       </div>
 
       {fin && joursAvantFin > 0 && joursAvantFin <= JOURS_AVANT_FIN + 1 && (
-        <FinEssai fin={fin} prix={etat.essai!.prix} />
+        <FinEssai fin={fin} prix={etat.essai!.prix} arrete={!!etat.essai!.arrete} tard={tard} />
       )}
 
       {!demandee && notee && (
@@ -215,10 +241,10 @@ export const Programme: React.FC<{
         >
           <LuBell aria-hidden className='h-5 w-5 shrink-0 text-[#e8c06a]' />
           <span className='flex-1'>
-            {etat.heure ? `Rappel chaque jour à ${heureEnMots(etat.heure)}` : 'Aucun rappel'}
+            {heure ? `Rappel chaque jour à ${heureEnMots(heure)}` : 'Aucun rappel pour vos séances'}
           </span>
           <span className='font-semibold text-[#f3d48d]'>
-            {etat.heure ? 'Changer' : 'Choisir une heure'}
+            {heure ? 'Changer' : 'Choisir une heure'}
           </span>
         </button>
       )}
@@ -261,14 +287,14 @@ export const Programme: React.FC<{
 
       {plus && (
         <p className='mt-6 text-[13px] leading-relaxed text-[#f3ecdd]/70'>
-          {fin && joursAvantFin > 0 && (
-            <>
-              Essai gratuit jusqu’au {jourEnMots(fin)}, puis {etat.essai!.prix}.{' '}
-            </>
-          )}
+          {fin &&
+            joursAvantFin > 0 &&
+            (etat.essai!.arrete
+              ? `Votre essai est arrêté${tard ? '' : ' : vous ne paierez rien'}. Vos séances restent ouvertes jusqu’au ${jourEnMots(fin)}. `
+              : `Essai gratuit jusqu’au ${jourEnMots(fin)}, puis ${etat.essai!.prix}. `)}
           <button
             type='button'
-            onClick={() => openExternalUrl(PAGE_ABONNEMENT)}
+            onClick={() => void gererAbonnement()}
             className='underline underline-offset-4'
           >
             Gérer mon abonnement

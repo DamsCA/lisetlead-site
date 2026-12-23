@@ -6,6 +6,8 @@ class ReadingReminderArgs: Decodable {
   let at: String
   let title: String
   let body: String
+  /// Shown even while the app is on screen: the end of a free trial.
+  let always: Bool?
 }
 
 class SetReadingRemindersArgs: Decodable {
@@ -19,13 +21,14 @@ class SetReadingRemindersArgs: Decodable {
 /// on the phone's own clock, even when the app is closed. The Android half is
 /// ReadingReminders.kt.
 ///
-/// iOS shows nothing while the app is on screen (`willPresent` is left out):
-/// someone who reads needs no reminder.
+/// Nothing is shown while the app is on screen: someone who reads needs no
+/// reminder. Only the end of a free trial is, which was promised to be announced.
 final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
   static let shared = ReadingReminders()
 
   private static let enabledKey = "readest_reading_reminders_enabled"
   private static let ids = (0..<7).map { "reading-reminder-\($0)" }
+  private static let alwaysKey = "always"
 
   private let lock = NSLock()
   private var opened = false
@@ -79,6 +82,7 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
       content.title = reminder.title
       content.body = reminder.body
       content.sound = .default
+      content.userInfo = [ReadingReminders.alwaysKey: reminder.always ?? false]
       let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
       center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
@@ -96,6 +100,14 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
     when.hour = numbers[3]
     when.minute = numbers[4]
     return when
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    let always = notification.request.content.userInfo[ReadingReminders.alwaysKey] as? Bool
+    completionHandler(always == true ? [.banner, .list, .sound] : [])
   }
 
   func userNotificationCenter(

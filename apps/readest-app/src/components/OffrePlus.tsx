@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
-import { getAccessToken } from '@/utils/access';
+import { getAccessToken, getSubscriptionPlan } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
 import { eventDispatcher } from '@/utils/event';
 import { getAPIBaseUrl } from '@/services/environment';
@@ -15,8 +15,10 @@ import {
 import {
   type Achat,
   acheterPlus,
+  AVANT_LA_FIN,
   BOUTIQUE_MUETTE,
   chargerFormules,
+  finirAchat,
   NOM_BOUTIQUE,
   REFUS,
   restaurerPlus,
@@ -41,11 +43,12 @@ import { formatPrix as prix } from '@/utils/prix';
 // The reader stays in the window until Plus is open: someone who has just paid
 // must never read that the payment failed because our own check was slow.
 
-type Formule = { id: string; prix: number; devise: string };
+/** `essaiJours`: the free days of this one, in the store apps. */
+type Formule = { id: string; prix: number; devise: string; essaiJours?: number };
 type Offre = {
   mois: Formule | null;
   an: Formule | null;
-  /** Free days first; 0 without a trial. */
+  /** Free days first, by the month; 0 without a trial. */
   essai: number;
   unite: PrixUnite | null;
 };
@@ -124,6 +127,14 @@ const textes = (d: DetailOffre) => {
   };
 };
 
+/** Begun with free days: the month, if there is one here, warns before they end. */
+const noterFinEssai = async (achat: Extract<Achat, { ok: true }>) => {
+  if (!achat.essai) return;
+  // Loaded here only: the site never needs the month.
+  const { noterEssai } = await import('@/utils/moisAppli');
+  noterEssai({ fin: achat.fin, prix: achat.essai });
+};
+
 export default function OffrePlus() {
   const { user, refresh } = useAuth();
   const [detail, setDetail] = useState<DetailOffre | null>(null);
@@ -132,6 +143,27 @@ export default function OffrePlus() {
   // Store apps: what the store or our check answered, and Plus once it is open.
   const [mot, setMot] = useState('');
   const [ouvert, setOuvert] = useState<{ finEssai: string } | null>(null);
+
+  // Store apps: paid the last time, and the app was closed, or lost its network,
+  // before Plus was open. Finished now, without the reader asking.
+  const lecteur = user?.id;
+  useEffect(() => {
+    if (!STORE_APP || !lecteur) return;
+    void (async () => {
+      const achat = await finirAchat().catch(() => null);
+      if (!achat?.ok) return;
+      await noterFinEssai(achat);
+      const jeton = localStorage.getItem('token');
+      if (jeton && getSubscriptionPlan(jeton) === 'plus') return;
+      await refresh();
+      eventDispatcher.dispatch('toast', {
+        type: 'success',
+        timeout: 6000,
+        message:
+          'Lis et Lead Plus est ouvert : toute la bibliothèque, la traduction IA et les voix premium.',
+      });
+    })();
+  }, [lecteur, refresh]);
 
   useEffect(() => {
     const ouvrir = (e: Event) => {
@@ -189,25 +221,19 @@ export default function OffrePlus() {
     void chargerOffre(detail).then(setOffre);
   };
 
-  const enBoutique = async (faire: () => Promise<Achat>, f?: Formule) => {
+  const enBoutique = async (faire: () => Promise<Achat>) => {
     if (envoi) return;
     setEnvoi(true);
     setMot('');
     const achat = await faire().catch(() => null);
     if (achat?.ok) {
       mesurer('achat_reussi');
-      const enEssai = !!f && essai > 0 && !!achat.fin;
-      if (enEssai) {
-        // Loaded here only: the site never needs the month.
-        const { noterEssai } = await import('@/utils/moisAppli');
-        const par = f === offre?.an ? 'an' : 'mois';
-        noterEssai({ fin: achat.fin, prix: `${prix(f.prix, f.devise)} par ${par}` });
-      }
+      await noterFinEssai(achat);
       // The new plan is in the next sign-in token.
       await refresh();
       const jour = { day: 'numeric', month: 'long' } as const;
       setOuvert({
-        finEssai: enEssai ? new Date(achat.fin).toLocaleDateString('fr-FR', jour) : '',
+        finEssai: achat.essai ? new Date(achat.fin).toLocaleDateString('fr-FR', jour) : '',
       });
     } else if (!achat) setMot(BOUTIQUE_MUETTE);
     else if (achat.raison !== 'ferme') setMot(REFUS[achat.raison]);
@@ -223,7 +249,9 @@ export default function OffrePlus() {
     }
     if (STORE_APP) {
       mesurer('achat_commence');
-      await enBoutique(() => acheterPlus(f.id), f);
+      const par = f === offre?.an ? 'an' : 'mois';
+      const apres = f.essaiJours ? `${prix(f.prix, f.devise)} par ${par}` : undefined;
+      await enBoutique(() => acheterPlus(f.id, apres));
       return;
     }
     setEnvoi(true);
@@ -267,7 +295,7 @@ export default function OffrePlus() {
           <p className='lel-offre__texte'>
             Toute la bibliothèque, la traduction IA et les voix premium vous attendent.
             {ouvert.finEssai &&
-              ` Votre essai se termine le ${ouvert.finEssai} : vous pouvez l’arrêter avant, dans ${NOM_BOUTIQUE}.`}
+              ` Votre essai se termine le ${ouvert.finEssai}. Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, dans ${NOM_BOUTIQUE}.`}
           </p>
           <button type='button' className='lel-offre__oui' onClick={continuer}>
             {detail.raison === 'livre' && detail.id ? 'Ouvrir le livre' : 'Reprendre ma lecture'}
