@@ -1,0 +1,65 @@
+name: Essai de ce qui garde une appli eveillee
+
+# ESSAI seulement : une appli minuscule, ecran verrouille, avec un son natif, un son
+# de page, ou les deux. Rien de l'appli Lis et Lead n'est construit ici.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/garde/**'
+      - '.github/workflows/essai-garde-iphone.yml'
+permissions:
+  contents: read
+concurrency:
+  group: essai-garde-iphone-${{ github.sha }}
+jobs:
+  garde:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: xcodegen, et un Xcode qui a son simulateur
+        run: |
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: les neuf ecoutes
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; mkdir -p "$S"
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          k=max(t[0] for t in l); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])")
+          xcrun simctl bootstatus "$id" -b | tail -1
+          (cd outils-essai/garde && xcodegen generate --quiet --spec garde-project.yml)
+          P=outils-essai/garde/Garde.xcodeproj
+          xcodebuild build-for-testing -project $P -scheme Garde -destination "id=$id" -derivedDataPath /tmp/dd > "$S/construction.txt" 2>&1 || { grep -E 'error:' "$S/construction.txt"; tail -15 "$S/construction.txt"; exit 1; }
+          xcrun simctl spawn "$id" log stream --level info --style compact --predicate 'eventMessage CONTAINS "GARDE" OR (process == "runningboardd" AND eventMessage CONTAINS "lisetlead.garde" AND (eventMessage CONTAINS "cquiring assertion" OR eventMessage CONTAINS "nvalidating assertion" OR eventMessage CONTAINS "suspended")) OR (process IN {"mediaserverd","audiomxd","mediaplaybackd","audioaccessoryd"} AND eventMessage CONTAINS[c] "assertion")' > "$S/journal.txt" 2>&1 &
+          sleep 2
+          muet=$(python3 -c "import re;print(re.search(r\"'(data:audio/mp3;base64,[^']+)'\", open('apps/readest-app/src/services/tts/TTSData.ts').read()).group(1))")
+          echo "son muet : ${#muet} signes"
+          TEST_RUNNER_MUET="$muet" xcodebuild test-without-building -project $P -scheme Garde -destination "id=$id" -derivedDataPath /tmp/dd 2>&1 | tee "$S/xcodebuild.txt" | grep -E 'error:|Test Case|\*\* TEST'
+          kill $(jobs -p) 2>/dev/null
+          grep -a "GARDE" "$S/journal.txt" | sed -E 's/^[0-9-]+ ([0-9:.]+).*GARDE /\1 /' | cut -c1-150
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: garde-${{ matrix.mac }}
+          path: sortie
+          retention-days: 5

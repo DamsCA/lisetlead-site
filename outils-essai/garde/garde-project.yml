@@ -1,0 +1,22 @@
+name: Garde
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  Garde:
+    type: application
+    platform: iOS
+    sources: [App.swift]
+    info:
+      path: Info.plist
+      properties: { UIBackgroundModes: [audio], UILaunchScreen: {}, CFBundleDisplayName: Garde }
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.garde, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+  GardeUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Garde.swift]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.gardeui, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+schemes:
+  Garde:
+    build: { targets: { Garde: all, GardeUI: [test] } }
+    test: { targets: [GardeUI] }
