@@ -75,6 +75,7 @@ try {
     await toucher('Je n’ai pas le temps'); note('la promesse', !!(await voir('Moins de dix minutes par jour suffisent')), true); photo('promesse');
     await toucher('Écouter la première séance'); await dors(9000); photo('seance'); note('marge du haut', await marges());
     const a = await lu(); await dors(5000); const b = await lu(); note('la voix avance', `${a} s puis ${b} s`, b - a >= 3 && b - a <= 8);
+    if (b - a < 3) { await toucher('Écouter'); await dors(5000); const c = await lu(); await dors(5000); const d = await lu(); photo('second-appui'); note('apres un second appui, la voix avance', `${c} s puis ${d} s`, d - c >= 3 && d - c <= 8); }
     // Ecran eteint, comme telephone en poche.
     const t0 = Date.now(), avant = await lu(); sh('input keyevent 223'); await dors(3000);
     note('ecran', (sh('dumpsys power').match(/mWakefulness=\w+/) || ['?'])[0], /Asleep|Dozing/.test(sh('dumpsys power').match(/mWakefulness=\w+/)?.[0] || ''));
@@ -88,6 +89,12 @@ try {
     await toucher('Continuer gratuitement'); await dors(2000); photo('programme'); note('puis le programme', (await ecran()).slice(0, 260));
     await toucher('Ma bibliothèque'); await dors(4500); photo('bibliotheque'); note('la bibliotheque', `${await chemin()} ${(await ecran()).slice(0, 260)}`, (await chemin()) === '/library');
     sh(`am force-stop ${PKG}`); await dors(1500); sh(`am start -n ${ACT}`); await connecter(); await dors(6000); photo('rouverte'); note('rouverte plus tard', `${await chemin()} ${(await ecran()).slice(0, 200)}`);
+    if (await toucher('Reprendre')) {
+      await dors(4000); if (await js("!![...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Écouter')")) await toucher('Écouter');
+      const reste = () => js("(()=>{const m=document.body.innerText.match(/[-\\u2212\\u2013](\\d+):(\\d\\d)/);return m?+m[1]*60+ +m[2]:null})()");
+      for (let i = 0; i < 45 && (await reste()) > 25; i++) await toucher('Avancer de 15 secondes');
+      note('reste a ecouter', `${await reste()} s`); await dors(35000); photo('action'); note('la fin de la seance', (await ecran()).slice(0, 400));
+    }
   } else if (PARTIE === 'rappels') {
     note('heure', heure('2026-12-23T12:00')); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
     const etat = { v: 1, id: 'concentration', accueil: true, motif: 'temps', faits: { 1: '2026-12-23' }, actions: { 1: true }, heure: '07:30', essai: { fin: '2026-12-30T11:00:00.000Z', prix: '59,99 € par an' } };
@@ -105,14 +112,25 @@ try {
     await suite('2026-12-24', '07:24', '07:36', 'Séance 2 : Aller au bout de ce que vous commencez | 7 minutes, et c’est fait pour aujourd’hui.', 'rappel du 24');
     await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine dans 2 jours | Le 30 décembre, votre abonnement commence : 59,99 € par an. Pour l’arrêter avant, touchez ici.', 'fin d’essai');
   } else {
-    await js("localStorage.setItem('lel-mois', JSON.stringify({v:1,id:'concentration',accueil:false,motif:null,faits:{},actions:{},heure:null}))");
     adb('push', 'outils-essai/essai.pdf', '/sdcard/Download/essai-francais.pdf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
     const id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-francais.pdf'"`).match(/_id=(\d+)/) || [])[1]; note('fichier', id || 'introuvable', !!id);
-    sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`); await dors(15000); await connecter(); await dors(4000);
-    note('le PDF s’ouvre', `${await chemin()}`, (await chemin()) === '/reader'); photo('pdf');
-    if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) await toucher('Passer');
-    sh('input tap 360 780'); await dors(1500); photo('pdf-outils');
-    await toucher('Écouter'); await dors(9000); photo('pdf-lu-1'); await dors(6000); photo('pdf-lu-2'); note('ecran pendant la lecture', (await ecran()).slice(0, 400));
+    const ouvrirPdf = () => sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`);
+    const lire = async (nom) => {
+      await dors(12000); await connecter(); await dors(4000); photo(nom); const c = await chemin();
+      note(`${nom} : le PDF s’ouvre`, `${c} ${(await ecran()).slice(0, 160)}`, c === '/reader'); return c === '/reader';
+    };
+    if (PARTIE === 'pdf-mois') { note('ecran de depart', await chemin(), (await chemin()) === '/mois'); ouvrirPdf(); await lire('depuis le mois'); }
+    else if (PARTIE === 'pdf-neuf') { sh(`pm clear ${PKG}`); await dors(2000); ouvrirPdf(); await lire('premier lancement'); }
+    else {
+      await toucher('J’ai déjà mes livres'); await dors(6000); photo('bibliotheque'); note('bibliotheque', `${await chemin()} ${(await ecran()).slice(0, 300)}`);
+      if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) { await toucher('Passer'); await dors(1500); }
+      ouvrirPdf();
+      if (await lire('depuis la bibliotheque')) {
+        sh('input tap 360 780'); await dors(2000); photo('pdf-outils'); note('boutons', String(await js("[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.title||'').replace(/\\s+/g,' ').trim()).filter(Boolean).join(' | ')")).slice(0, 700));
+        await toucher('Écouter'); await dors(9000); photo('pdf-lu-1'); await dors(7000); photo('pdf-lu-2'); note('ecran pendant la lecture', (await ecran()).slice(0, 400));
+        note('lecture vue par le telephone', (sh('dumpsys media_session').match(new RegExp(`${PKG}[\\s\\S]{0,1500}?state=PlaybackState \\{state=[^,]+, position=\\d+`)) || ['?'])[0].slice(-60));
+      }
+    }
   }
 } catch (e) { rates++; note('ARRET', String(e.stack || e)); photo('arret'); }
 const log = adb('logcat', '-d', '-v', 'brief'); fs.writeFileSync(`${S}/logcat.txt`, log);
