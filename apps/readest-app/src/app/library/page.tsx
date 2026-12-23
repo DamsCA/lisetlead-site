@@ -1690,11 +1690,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }}
         />
       )}
-      <ImportFromUrlDialog
-        isOpen={showImportFromUrl}
-        onClose={() => setShowImportFromUrl(false)}
-        onSubmit={handleImportBookFromUrl}
-      />
+      {/* Only once asked for: hidden, its field still takes the focus, and on Android
+          the keyboard comes up over the library (seen on the emulator, 23 Dec 2026). */}
+      {showImportFromUrl && (
+        <ImportFromUrlDialog
+          isOpen
+          onClose={() => setShowImportFromUrl(false)}
+          onSubmit={handleImportBookFromUrl}
+        />
+      )}
       {/* Before the tour and the gift: their effects find the pseudo awaited. */}
       <PseudoDefi />
       <FinEssai />
