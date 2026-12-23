@@ -22,6 +22,8 @@ const consoles = [];
 const entendre = (m) => {
   const h = new Date().toISOString().slice(11, 19);
   if (m.method === 'Runtime.consoleAPICalled') consoles.push(`${h} ${m.params.type} ${m.params.args.map((a) => a.value !== undefined ? String(a.value) : a.description || (a.preview ? JSON.stringify(a.preview.properties?.map((x) => `${x.name}:${x.value}`)) : a.type)).join(' ').slice(0, 600)}`);
+  else if (m.method === 'Network.requestWillBeSent' && /ipc\.localhost.*listener/i.test(m.params.request.url)) consoles.push(`${h} IPC ${decodeURIComponent(m.params.request.url.split('ipc.localhost/')[1])} ${m.params.request.postData || ''} (${m.params.requestId})`);
+  else if (m.method === 'Network.responseReceived' && /ipc\.localhost.*listener/i.test(m.params.response.url)) consoles.push(`${h} IPC reponse ${m.params.response.status} (${m.params.requestId})`);
   else if (m.method === 'Runtime.exceptionThrown') consoles.push(`${h} EXCEPTION ${(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').slice(0, 600)}`);
 };
 const SANS_AUDIENCE = "(()=>{const b=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=(u,d)=>String(u).includes('stats/evenement')?true:b(u,d);const f=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('stats/evenement')?Promise.resolve(new Response('{}')):f(u,o)})()";
@@ -133,7 +135,8 @@ try {
     else {
       await toucher('J’ai déjà mes livres'); await dors(6000); photo('bibliotheque'); note('bibliotheque', `${await chemin()} ${(await ecran()).slice(0, 300)}`);
       if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) { await toucher('Passer'); await dors(1500); }
-      ouvrirPdf();
+      note('oreille de l’essai', String(await js(`(async()=>{window.__recu=[];const id=__TAURI_INTERNALS__.transformCallback(m=>{window.__recu.push(JSON.stringify(m).slice(0,200));console.log('OREILLE',JSON.stringify(m).slice(0,200))});try{await __TAURI_INTERNALS__.invoke('plugin:native-bridge|register_listener',{event:'shared-intent',handler:'__CHANNEL__:'+id});return 'ok '+id}catch(e){return 'ERR '+(e.message||e)}})()`)));
+      ouvrirPdf(); await dors(4000); note('recu par l’oreille', String(await js('JSON.stringify(window.__recu||null)')));
       if (await lire('depuis la bibliotheque')) {
         sh('input tap 360 780'); await dors(2000); photo('pdf-outils'); note('boutons', String(await js("[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.title||'').replace(/\\s+/g,' ').trim()).filter(Boolean).join(' | ')")).slice(0, 700));
         await toucher('Écouter'); await dors(9000); photo('pdf-lu-1'); await dors(7000); photo('pdf-lu-2'); note('ecran pendant la lecture', (await ecran()).slice(0, 400));
