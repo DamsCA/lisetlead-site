@@ -111,6 +111,7 @@ try {
     note('plus d’alarme', alarmes(), alarmes().length === 0); note('et plus de rappel affiche', affichees(), affichees().length === 0);
     await accueil(); note('heure', heure(4, '19:11')); await dors(20000); note('rien une fois coupe', affichees(), affichees().length === 0);
   } else {
+    let a;
     if (PARTIE === 'redemarre') { await cliquer(); await dors(3500); note('autorisation touchee', toucher('permission_allow_button')); await dors(3500); note('alarmes', jours(alarmes()), jours(alarmes()).length === 7); }
     else {
     // Refus, deux fois : Android ne repose plus la question.
@@ -120,7 +121,7 @@ try {
     e = await appel('reading_reminder_state'); note('apres deux refus', e, e?.permission === 'denied' && !e?.enabled); await aller('defi'); note('le bouton disparait', await bouton(), (await bouton()) === false);
     // Autorise dans les reglages du telephone.
     sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`); await aller('defi'); note('de nouveau propose', await bouton(), (await bouton()) === true);
-    await cliquer(); await dors(3000); let a = alarmes(); note('alarmes', jours(a), jours(a).length === 7);
+    await cliquer(); await dors(3000); a = alarmes(); note('alarmes', jours(a), jours(a).length === 7);
     }
     diagnostic('avant'); // Redemarrage, appli jamais rouverte.
     adb('reboot'); await dors(15000); adb('wait-for-device'); await jusqua(() => sh('getprop sys.boot_completed').trim() === '1', 150000); await dors(20000); adb('root'); await dors(2500); adb('wait-for-device');
