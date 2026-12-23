@@ -15,11 +15,11 @@ permissions:
   actions: read
 
 concurrency:
-  group: essai-mois-iphone
+  group: essai-mois-iphone-final
   cancel-in-progress: true
 
 env:
-  CODE: 7e5c65a87649be91b83c01a064d2329001849522
+  CODE: '58108f19432e5ccd4ff9591fbc4475c5cb9e3f7d'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
 
@@ -67,6 +67,18 @@ jobs:
         run: |
           git log -1 --format='%h %s'
           git submodule update --init --recursive
+      - name: tao corrige, comme dans la vraie construction
+        if: env.RUN == ''
+        working-directory: code
+        run: |
+          set -euo pipefail
+          c="$PWD/.github/patches/tao-iphone-vue-detachee.patch"
+          if [ ! -f "$c" ]; then echo "ce code n'a pas la correction"; exit 0; fi
+          t="$RUNNER_TEMP/tao"
+          git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
+          git -C "$t" apply --verbose "$c"
+          TAO="$t" perl -0pi -e 's|^\[patch\.crates-io\]$|[patch.crates-io]\ntao = { path = "$ENV{TAO}" }|m' Cargo.toml
+          grep -qxF "tao = { path = \"$t\" }" Cargo.toml
       - name: setup pnpm
         if: env.RUN == ''
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
@@ -108,6 +120,10 @@ jobs:
           m=apps/readest-app/src/utils/mesure.ts
           perl -0pi -e "s/if \(typeof window === 'undefined' \|\| !\(isWebAppPlatform\(\) \|\| isTauriAppPlatform\(\)\)\) return;/if (evenement || isWebAppPlatform() || isTauriAppPlatform()) return;/" $m
           grep -q 'if (evenement || isWebAppPlatform' $m
+          # Une bibliotheque vide n'a pas de lien vers les pages du site : un lien d'essai.
+          v=apps/readest-app/src/app/library/components/LibraryEmptyState.tsx
+          perl -0pi -e "s|(        <PiBooks aria-hidden)|        <a href='/defi'>Essai du defi</a>\n\$1|" $v
+          grep -q "Essai du defi" $v
       - name: install Rust stable
         if: env.RUN == ''
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
@@ -171,7 +187,7 @@ jobs:
       - name: les gestes
         run: |
           set -euo pipefail
-          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S
+          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S/arrets; touch /tmp/debut
           U=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
@@ -187,12 +203,16 @@ jobs:
           xcrun simctl install "$U" appli/Readest.app
           xcrun simctl listapps "$U" | grep -A3 'com.lisetlead.app' | head -8
           (xcrun simctl spawn "$U" log stream --style compact --predicate 'process == "Readest" OR process CONTAINS "WebKit"' > $S/journal.txt 2>&1 &)
+          # Pourquoi iOS ferme une appli : dit par le telephone lui-meme.
+          (xcrun simctl spawn "$U" log stream --level info --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS[c] "exited" OR eventMessage CONTAINS[c] "terminat")' > $S/arrets/systeme.txt 2>&1 &)
           cd essai/outils-essai/iphone && xcodegen generate --quiet
           set +e
           TEST_RUNNER_ESSAI_SORTIE=$S xcodebuild test -project Essai.xcodeproj -scheme Essai \
             -destination "platform=iOS Simulator,id=$U" -derivedDataPath /tmp/dd -resultBundlePath /tmp/essai.xcresult 2>&1 | tee $S/xcodebuild.txt | grep -E 'ESSAI|error|failed|passed' | cut -c1-900
           c=${PIPESTATUS[0]}
           tail -c 30000000 $S/journal.txt > $S/j && mv $S/j $S/journal.txt
+          find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*eadest*.ips' -exec cp {} $S/arrets/ \; 2>/dev/null
+          grep -aE 'Process exited|watchdog' $S/arrets/systeme.txt | cut -c1-260 | tail -12
           cat $S/resultat.txt; exit $c
       - name: les photos et les notes
         if: always()

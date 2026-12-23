@@ -115,6 +115,19 @@ final class EssaiMois: XCTestCase {
     toucher("Ma bibliothèque"); dors(6); photo("bibliotheque")
     note("la bibliotheque", ecran(), voir("Importer des livres", 3)); note("clavier a l’arrivee", clavier() ? "ouvert" : "ferme", !clavier())
 
+    // Une page faite aussi pour le site : l'heure et la batterie ne la couvrent plus.
+    // (Le lien « Essai du defi » n'existe que dans cette construction d'essai.)
+    if toucher("Essai du defi") {
+      dors(5); photo("page-du-defi")
+      let l = bouton("Ouvrir la liseuse"), zone = app.windows.firstMatch.frame
+      let y = l.exists ? Int(l.frame.minY) : -1
+      note("le haut de la page du defi", "« Ouvrir la liseuse » a \(y) pt du haut, ecran de \(Int(zone.width)) x \(Int(zone.height)) pt", y >= 47)
+      app.swipeUp(); dors(1.5); photo("page-du-defi-defilee")
+      app.swipeDown(); app.swipeDown(); dors(1.5)
+      toucher("Ouvrir la liseuse"); dors(4); photo("retour-du-defi")
+      note("retour du defi a la bibliotheque", ecran(200), voir("Importer des livres", 5))
+    }
+
     app.terminate(); dors(2); app.launch(); dors(8); photo("rouverte"); note("rouverte plus tard", ecran(260), voir("Reprendre", 4))
     if toucher("Reprendre") {
       dors(4)
