@@ -33,9 +33,12 @@ const silenceDuneMinute = (): Blob => {
 };
 
 /**
- * An iPhone must hear that this is a reading before the first sound. Left to guess, it opens
- * the sound as one that mixes with the others until the first recording has loaded, and iOS
- * may then keep the locked screen's buttons from the app for the whole reading.
+ * An iPhone must hear that this is a reading before the first sound. Left to guess, the web
+ * view opens the sound as one that mixes with the others, and changes its mind a moment
+ * later, once the first recording has loaded (18 starts out of 18, simulated iPhone, 23 Dec
+ * 2026). iOS gives the locked screen's buttons to a sound that opens as a reading: a real
+ * iPhone logs « [MediaPlayback] [NonMixable] going active NowPlayingApp:YES »
+ * (github.com/bookorbit/bookorbit-ios-support/issues/29).
  */
 const annoncer = (type: 'playback' | 'auto') => {
   const son = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;

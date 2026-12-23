@@ -6,22 +6,25 @@ import os
 private let log = Logger(
   subsystem: Bundle.main.bundleIdentifier ?? "com.lisetlead.app", category: "SoundKeeper")
 
-/// Keeps the app awake behind a locked screen for as long as a voice reads.
+/// Keeps the app awake behind a locked screen for as long as a voice reads, and through a
+/// pause.
 ///
-/// The voice is played by the web view, in a process of its own. iOS is meant to count that
-/// sound as the app's. When it does not, it puts the app to sleep half a minute after the
-/// screen goes dark, and the voice stops in the middle of a sentence. So the app plays a
-/// silent sound of its own, from the second it goes to the background. The buttons of the
-/// lock screen stay the web view's.
+/// The voice is played by the web view, in a process of its own. A real iPhone counts that
+/// sound as the app's. A simulated one does not: it puts the app to sleep half a minute after
+/// the screen goes dark, and the voice stops in the middle of a sentence. And neither keeps
+/// the app awake once the voice is paused. So the app plays a silent sound of its own, from
+/// the second it goes to the background. The buttons of the lock screen stay the web view's.
 ///
 /// It does not ask iOS how long is left: the answer was « no limit » for up to 28 seconds,
 /// then « nothing left ». The web view had already set the page aside, and the voice went
 /// silent for 20 seconds between two recordings (simulated iPhone, 23 Dec 2026).
 ///
 /// The page must stay awake too. Ten seconds after its last sound, a voice paused or a
-/// recording slow to come, the web view puts it to sleep: the lock screen's « play » would
-/// speak to nobody. It spares a page that still owes the app the answer to a script, so the
-/// page is asked for one that only comes with the end of the voice.
+/// recording slow to come, the web view puts it to sleep: the lock screen's « play » wakes the
+/// app, not the page, and nothing reads (seen on a real iPhone:
+/// github.com/bookorbit/bookorbit-ios-support/issues/29). It spares a page that still owes the
+/// app the answer to a script, so the page is asked for one that only comes with the end of
+/// the voice.
 ///
 /// Everything here runs on the main thread.
 final class SoundKeeper: NSObject {
@@ -112,6 +115,8 @@ final class SoundKeeper: NSObject {
     guard player?.isPlaying != true else { return }
     do {
       let session = AVAudioSession.sharedInstance()
+      // It must mix: the web view interrupts a session that does not, is told of it, and
+      // pauses its own voice (same issue).
       try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
       try session.setActive(true)
       if player == nil {
