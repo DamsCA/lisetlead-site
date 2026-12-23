@@ -14,6 +14,7 @@ class FauxAudio extends EventTarget {
   readyState = 1;
   paused = true;
   ended = false;
+  muted = false;
   playbackRate = 1;
   defaultPlaybackRate = 1;
   constructor() {
@@ -181,5 +182,49 @@ describe('LecteurSeance', () => {
     voix!.dispatchEvent(new Event('playing'));
     expect(dernier().phase).toBe('pause');
     expect(l.ecoute).toBe(false);
+  });
+
+  // Its locked screen shows the last element loaded, even at rest: the button said
+  // « play » while the voice was reading, and could not stop it.
+  it('mutes the element that waits, on an iPhone only', async () => {
+    const telephone = vi.spyOn(navigator, 'userAgent', 'get');
+    const trois = [...UNITES, unite('Ffff.')];
+    const sons = () => FauxAudio.tous.map((a) => a.muted);
+    const ouvrir = async (nom: string) => {
+      telephone.mockReturnValue(nom);
+      FauxAudio.tous = [];
+      const l = new LecteurSeance(
+        trois,
+        async () => morceau(),
+        (i) => dits.push(i),
+      );
+      l.jouer();
+      await l.aller(0);
+      await tour();
+      expect(FauxAudio.tous.every((a) => a.src)).toBe(true); // The next one is loaded.
+      return l;
+    };
+
+    const l = await ouvrir('Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X)');
+    expect(sons()).toEqual([false, true]);
+    quiJoue()[0]!.finir();
+    expect(quiJoue()[0]!.muted).toBe(false);
+    expect(sons()).toEqual([true, false]);
+    await tour();
+    quiJoue()[0]!.finir();
+    expect(sons()).toEqual([false, true]);
+    await tour();
+
+    l.pause(); // At rest, it is still the one the locked screen must show.
+    expect(sons()).toEqual([false, true]);
+    await l.aller(1); // Held by the other element.
+    expect(sons()).toEqual([true, false]);
+    l.jouer();
+    await tour();
+    expect(quiJoue()).toHaveLength(1);
+    expect(quiJoue()[0]!.muted).toBe(false);
+
+    await ouvrir('Mozilla/5.0 (Linux; Android 14)');
+    expect(sons()).toEqual([false, false]);
   });
 });

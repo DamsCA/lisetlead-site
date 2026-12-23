@@ -17,6 +17,7 @@ import { getAPIBaseUrl, isTauriAppPlatform } from '@/services/environment';
 import { FISH_THROUGH_OUR_SITE } from '@/services/features';
 import { FISH_AUDIO_VOICES } from './fishVoices';
 import { getAccessToken } from '@/utils/access';
+import { donnerLaParole } from '@/utils/parole';
 
 // Fish Audio's most advanced model, currently free for developers
 // (s2.1-pro-free, $0.00 / M UTF-8 bytes — no API credit required).
@@ -942,6 +943,7 @@ export class FishAudioTTSClient implements TTSClient {
               if (!signal.aborted && primedUrl && standby.src === primedUrl) {
                 standby.volume = this.#volumeFor(marks[nextIdx]?.language ?? mark.language);
                 standby.playbackRate = this.#rate;
+                donnerLaParole(standby, audio);
                 void standby.play().catch(() => {});
               }
               finish({ code: 'end', message: `Chunk finished: ${mark.name}` });
@@ -951,6 +953,7 @@ export class FishAudioTTSClient implements TTSClient {
               finish({ code: 'error', message: 'Audio playback error' });
             };
             audio.volume = this.#volumeFor(mark.language);
+            donnerLaParole(audio, standby);
             if (audio.src !== url) {
               audio.src = url;
             }
