@@ -104,7 +104,7 @@ final class EssaiMois: XCTestCase {
     let ap2 = temps().0 ?? -1, mur2 = Int(Date().timeIntervalSince(t2).rounded())
     note("la voix a continue derriere une autre appli", "\(av2) s, puis \(ap2) s apres \(mur2) s", av2 >= 0 && abs(ap2 - av2 - mur2) <= 6)
 
-    toucher("Retour"); dors(3.5); photo("offre")
+    toucher("Quitter la séance"); dors(3.5); photo("offre")
     let o = textes().joined(separator: " · ")
     note("retour apres plus d’une minute : l’offre", String(o.prefix(700)), o.contains("30 séances") && o.contains("Continuer gratuitement"))
     toucher("Continuer gratuitement"); dors(2); photo("programme"); note("puis le programme", ecran())
