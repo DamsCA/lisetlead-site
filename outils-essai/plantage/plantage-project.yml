@@ -1,0 +1,16 @@
+name: Plantage
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  PlantageUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Plantage.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.essai
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  PlantageUI:
+    build: { targets: { PlantageUI: [test] } }
+    test: { targets: [PlantageUI] }
