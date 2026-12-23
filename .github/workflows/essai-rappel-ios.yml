@@ -9,7 +9,13 @@ env:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: macos-26, rust: aarch64-apple-ios-sim, cible: aarch64-sim }
+          - { mac: macos-26-intel, rust: x86_64-apple-ios, cible: x86_64 }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -58,7 +64,7 @@ jobs:
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
-          targets: aarch64-apple-ios-sim
+          targets: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           workspaces: apps/readest-app/src-tauri
@@ -130,7 +136,7 @@ jobs:
           (cd src-tauri/gen/apple && xcodegen generate --spec project.yml)
           grep -q 'com.lisetlead.app' src-tauri/gen/apple/Readest.xcodeproj/project.pbxproj
           ! grep -q 'ShareExtension' src-tauri/gen/apple/Readest.xcodeproj/project.pbxproj
-          pnpm tauri ios build --debug --target aarch64-sim --config src-tauri/lisetlead-ios.conf.json
+          pnpm tauri ios build --debug --target ${{ matrix.cible }} --config src-tauri/lisetlead-ios.conf.json
           app=$(find src-tauri/gen/apple/build -name '*.app' -maxdepth 4 | head -1)
           test -n "$app"
           mkdir -p ../../sortie && cp -R "$app" ../../appli.app
@@ -139,6 +145,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: essai-rappel-ios
+          name: essai-rappel-ios-${{ matrix.cible }}
           path: sortie
           retention-days: 7
