@@ -21,13 +21,20 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: initialize git submodules
         run: git submodule update --init --recursive
-      # The App Store only takes apps built with a recent iOS SDK.
-      - name: newest stable Xcode
+      - name: an Xcode that has its simulator
         run: |
           ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)
-          sudo xcode-select -s "$XC"
-          xcodebuild -version
+          xcrun simctl list runtimes
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version; echo "choisi: $choix, SDK $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcrun simctl list devices available | grep -i iphone | head -5
+          test -n "$(xcrun simctl list devices available | grep -i iphone)"
       - name: setup pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
       - name: setup node
