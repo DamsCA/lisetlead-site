@@ -12,10 +12,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: essai-plantage-iphone
-  cancel-in-progress: true
-env:
-  RUN: '51281049436'
+  group: essai-plantage-iphone-${{ github.sha }}
 jobs:
   boucle:
     runs-on: macos-26-intel
@@ -23,15 +20,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mode: rappel, n: 1 }
-          - { mode: rappel, n: 2 }
-          - { mode: retour, n: 1 }
+          # Avant et apres la correction de la vue detachee (c1120cc).
+          - { mode: verrou, n: avant-1, run: '51337488825' }
+          - { mode: verrou, n: avant-2, run: '51337488825' }
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: l'appli deja construite, et xcodegen
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ matrix.run }}
         run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n appli-simulateur-x86_64 -D recu
           tar xzf recu/*.tgz && ls -d *.app
@@ -57,13 +55,17 @@ jobs:
           l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
           l.sort(key=lambda t:t[0]); print(l[-1][1]['udid'])")
           xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array fr-FR
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
           xcrun simctl install "$id" "$appli" || exit 1
+          plutil -extract CFBundleExecutable raw "$appli/Info.plist"
           touch /tmp/debut
           xcrun simctl spawn "$id" log stream --style compact --predicate 'eventMessage CONTAINS "ESSAI-RAPPEL"' > "$S/journal.txt" 2>&1 &
-          xcrun simctl spawn "$id" log stream --level info --style compact --predicate 'process == "Lis et Lead" AND NOT subsystem BEGINSWITH "com.apple.CFNetwork"' > /tmp/appli.txt 2>&1 &
+          xcrun simctl spawn "$id" log stream --level info --style compact --predicate '(process == "Lis et Lead" OR process == "Readest") AND NOT subsystem BEGINSWITH "com.apple.CFNetwork"' > /tmp/appli.txt 2>&1 &
           xcrun simctl spawn "$id" log stream --level info --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd" OR process == "ReportCrash") AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "state changed")' > "$S/systeme.txt" 2>&1 &
           (cd outils-essai/plantage && xcodegen generate --quiet --spec plantage-project.yml)
-          TEST_RUNNER_ESSAI_MODE=${{ matrix.mode }} TEST_RUNNER_ESSAI_DUREE=1500 xcodebuild test -project outils-essai/plantage/Plantage.xcodeproj -scheme PlantageUI \
+          TEST_RUNNER_ESSAI_MODE=${{ matrix.mode }} TEST_RUNNER_ESSAI_DUREE=1200 xcodebuild test -project outils-essai/plantage/Plantage.xcodeproj -scheme PlantageUI \
             -destination "id=$id" -resultBundlePath /tmp/Plantage.xcresult 2>&1 | tee "$S/xcodebuild.txt" | grep -E "error:|Test Case|\*\* TEST|=== "
           r=${PIPESTATUS[0]}
           kill $(jobs -p) 2>/dev/null
