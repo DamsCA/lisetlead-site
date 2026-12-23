@@ -32,7 +32,18 @@ const silenceDuneMinute = (): Blob => {
   return new Blob([octets], { type: 'audio/wav' });
 };
 
+/**
+ * An iPhone must hear that this is a reading before the first sound. Left to guess, it opens
+ * the sound as one that mixes with the others until the first recording has loaded, and iOS
+ * may then keep the locked screen's buttons from the app for the whole reading.
+ */
+const annoncer = (type: 'playback' | 'auto') => {
+  const son = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (son) son.type = type;
+};
+
 export const ouvrirSilence = (): HTMLAudioElement => {
+  annoncer('playback');
   const silence = document.createElement('audio');
   silence.setAttribute('x-webkit-airplay', 'deny');
   silence.preload = 'auto';
@@ -59,4 +70,5 @@ export const fermerSilence = (silence: HTMLAudioElement) => {
   silence.removeAttribute('src');
   silence.load();
   if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  annoncer('auto');
 };

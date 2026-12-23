@@ -41,6 +41,26 @@ describe('the silent element', () => {
     expect(silence.hasAttribute('src')).toBe(false);
   });
 
+  it('says it is a reading before any sound, for the locked screen to show its buttons', () => {
+    const son = { type: 'auto' };
+    Object.defineProperty(navigator, 'audioSession', { value: son, configurable: true });
+    const types: string[] = [];
+    const creer = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((nom: string) => {
+      types.push(son.type);
+      return creer(nom);
+    });
+    try {
+      const silence = ouvrirSilence();
+      expect(types).toEqual(['playback']);
+      expect(son.type).toBe('playback');
+      fermerSilence(silence);
+      expect(son.type).toBe('auto');
+    } finally {
+      Reflect.deleteProperty(navigator, 'audioSession');
+    }
+  });
+
   it('goes back to the short one when the iPhone refuses the long one', () => {
     const silence = ouvrirSilence();
     silence.dispatchEvent(new Event('error'));
