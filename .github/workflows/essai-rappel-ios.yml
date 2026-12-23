@@ -125,6 +125,11 @@ jobs:
           assert y.count(ipl) == 1
           y = y.replace(ipl, ipl + '        TARGETED_DEVICE_FAMILY: "1"\n')
           y = y.replace(sw5, sw5 + f' {dflt}/swift/$(PLATFORM_NAME) {dflt}/swift-5.0/$(PLATFORM_NAME)')
+          # On an Intel Mac, a project that only knows arm64 has no simulator at
+          # all, only « Any iOS Simulator Device », which xcodebuild refuses.
+          if '${{ matrix.cible }}' == 'x86_64':
+              assert y.count('ARCHS: [arm64]') == 1 and y.count('VALID_ARCHS: arm64') == 1
+              y = y.replace('VALID_ARCHS: arm64', 'VALID_ARCHS: x86_64').replace('ARCHS: [arm64]', 'ARCHS: [x86_64]')
           (g / 'project.yml').write_text(y)
           # Only Sign in with Apple (the App ID already has it, from the Expo app).
           ent = {'com.apple.developer.applesignin': ['Default']}
@@ -143,10 +148,19 @@ jobs:
           (cd src-tauri/gen/apple && xcodegen generate --spec project.yml)
           grep -q 'com.lisetlead.app' src-tauri/gen/apple/Readest.xcodeproj/project.pbxproj
           ! grep -q 'ShareExtension' src-tauri/gen/apple/Readest.xcodeproj/project.pbxproj
+          # Checked now, not after half an hour of building.
+          (cd src-tauri/gen/apple && xcodebuild -showdestinations -scheme Readest_iOS -project Readest.xcodeproj) | tee /tmp/destinations.txt
+          grep -q 'platform:iOS Simulator.*name:iPhone' /tmp/destinations.txt
           pnpm tauri ios build --debug --target ${{ matrix.cible }} --config src-tauri/lisetlead-ios.conf.json
           app=$(find src-tauri/gen/apple/build -name '*.app' -maxdepth 4 | head -1)
           test -n "$app"
           mkdir -p ../../sortie && cp -R "$app" ../../appli.app
+          tar czf ../../appli-simulateur.tgz -C ../.. appli.app
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: appli-simulateur-${{ matrix.cible }}
+          path: appli-simulateur.tgz
+          retention-days: 3
       - name: try the reminder
         run: bash outils-essai/essai-ios.sh
       - if: always()
