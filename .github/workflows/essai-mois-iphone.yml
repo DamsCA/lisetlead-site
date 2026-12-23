@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: '401fff5c3a74c2439cf7b17cf419c7250752454b'
+  CODE: 'a1236315f214c064c34a387980ddbd9f5580ed46'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
   # L'appli d'avant le son muet d'une minute, pour comparer sur le meme Mac.
@@ -196,7 +196,7 @@ jobs:
       - name: les gestes
         run: |
           set -euo pipefail
-          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S/arrets $S/ancien $S/neuf; touch /tmp/debut
+          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S/arrets $S/ancien $S/neuf $S/long $S/temoin; touch /tmp/debut
           U=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
@@ -212,7 +212,7 @@ jobs:
           xcrun simctl shutdown "$U"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
           xcrun simctl install "$U" appli/Readest.app
           # Peu de journal : l'ecrire tout entier fatiguait le Mac plus que l'appli.
-          (xcrun simctl spawn "$U" log stream --style compact --predicate '(process CONTAINS "WebKit" AND eventMessage CONTAINS "didEnd(") OR ((process == "Readest" OR process == "Lis et Lead") AND NOT subsystem BEGINSWITH "com.apple.")' > $S/journal.txt 2>&1 &)
+          (xcrun simctl spawn "$U" log stream --style compact --predicate '(process CONTAINS "WebKit" AND eventMessage CONTAINS "didEnd(") OR ((process == "Readest" OR process == "Lis et Lead") AND (NOT subsystem BEGINSWITH "com.apple." OR eventMessage CONTAINS "Background task expired" OR eventMessage CONTAINS "applicationIsAboutToSuspend"))' > $S/journal.txt 2>&1 &)
           # Pourquoi iOS ferme une appli : dit par le telephone lui-meme.
           (xcrun simctl spawn "$U" log stream --level info --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS "exited with context" OR eventMessage CONTAINS "exhausted" OR eventMessage CONTAINS "Received termination request" OR eventMessage CONTAINS "suspended")' > $S/arrets/systeme.txt 2>&1 &)
           (cd essai/outils-essai/iphone && xcodegen generate --quiet)
@@ -223,13 +223,19 @@ jobs:
               -derivedDataPath /tmp/dd -only-testing:EssaiUI/EssaiMois/$1 2>&1 | tee $2/xcodebuild.txt | grep -E 'ESSAI|error|failed|passed' | cut -c1-900
             return ${PIPESTATUS[0]}
           }
+          remettre() {
+            xcrun simctl terminate "$U" com.lisetlead.app; xcrun simctl uninstall "$U" com.lisetlead.app
+            xcrun simctl install "$U" $1/Readest.app
+          }
           set +e
-          passe testMois $S; c=$?
+          echo "=== la voix, telephone en poche : la nouvelle appli"; passe testVerrouLong $S/long; c1=$?
+          remettre avant
+          echo "=== la meme chose, l'appli d'avant"; passe testVerrouTemoin $S/temoin
+          remettre appli
+          echo "=== tout le chemin"; passe testMois $S; c=$(( $? + c1 ))
           for v in ancien neuf; do
             echo "=== $v"
-            xcrun simctl terminate "$U" com.lisetlead.app; xcrun simctl uninstall "$U" com.lisetlead.app
-            if [ $v = ancien ]; then a=avant; else a=appli; fi
-            xcrun simctl install "$U" $a/Readest.app
+            if [ $v = ancien ]; then remettre avant; else remettre appli; fi
             (while :; do date +%s; ps -Ao pid,time,comm; sleep 4; done > $S/$v/charge.txt) & m=$!
             passe testCharge $S/$v
             kill $m; gzip $S/$v/charge.txt
@@ -237,7 +243,8 @@ jobs:
           tail -c 30000000 $S/journal.txt > $S/j && mv $S/j $S/journal.txt
           find ~/Library/Logs/DiagnosticReports -newer /tmp/debut \( -name '*eadest*.ips' -o -name '*Lead*.ips' \) -exec cp {} $S/arrets/ \; 2>/dev/null
           grep -aE 'exhausted|exited with context' $S/arrets/systeme.txt | cut -c1-260 | tail -12
-          cat $S/resultat.txt; exit $c
+          grep -aE 'silent sound|Background task expired|AboutToSuspend' $S/journal.txt | cut -c1-200 | head -40
+          cat $S/long/resultat.txt $S/temoin/resultat.txt $S/resultat.txt; exit $c
       - name: les photos et les notes
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -138,6 +138,26 @@ final class EssaiMois: XCTestCase {
     suit("la voix a continue ecran verrouille", b, position())
   }
 
+  // Telephone en poche. iOS endort au bout d'une demi-minute une appli dont il ne compte
+  // pas le son : les essais plus courts ne pouvaient pas le voir.
+  func testVerrouLong() {
+    continueAfterFailure = true
+    _ = ecouter(); dors(6)
+    verrou("verrouille deux minutes et demie, la voix a continue", 150)
+    let c = position()
+    XCUIDevice.shared.press(.home); dors(70); app.activate(); dors(2.5)
+    suit("plus d’une minute derriere une autre appli, la voix a continue", c, position())
+    verrou("verrouille encore une minute, la voix a continue", 70)
+    note("fin", "\(rates) NON")
+  }
+
+  // Le temoin : l'appli d'avant, sur le meme Mac.
+  func testVerrouTemoin() {
+    continueAfterFailure = true
+    _ = ecouter(); dors(6)
+    verrou("verrouille une minute et quart, la voix a continue", 75)
+  }
+
   func clavier() -> Bool { app.keyboards.count > 0 }
 
   func testMois() {
