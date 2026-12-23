@@ -12,8 +12,7 @@ import { chargerMorceau, type Panne, preparerSeance } from '@/services/mois/voix
 import { getAccessToken } from '@/utils/access';
 import { changerMois, lireMois } from '@/utils/moisAppli';
 import { noterLecture } from '@/utils/rappelAppli';
-import { useThemeStore } from '@/store/themeStore';
-import { Retour, useRetour } from './pieces';
+import { Retour, useMarges, useRetour } from './pieces';
 
 // A session: the book's text, lit sentence by sentence while the voice reads it.
 // One tap on a sentence reads from there.
@@ -150,7 +149,6 @@ export const Seance: React.FC<{
   onOffre: () => void;
 }> = ({ jour, onQuitter, onFini, onCompte, onOffre }) => {
   const s = seance(jour)!;
-  const { safeAreaInsets } = useThemeStore();
   const depart = useRef(lireMois());
   const [voix, setVoix] = useState<VoixMois>(depart.current?.voix ?? 'claire');
   const [vitesse, setVitesse] = useState(depart.current?.vitesse ?? 1);
@@ -341,7 +339,7 @@ export const Seance: React.FC<{
   const total = instant?.total ?? s.minutes * 60;
   const ecoule = instant?.ecoule ?? 0;
   const part = total ? Math.min(100, (ecoule / total) * 100) : 0;
-  const { top = 0, right = 0, bottom = 0, left = 0 } = safeAreaInsets ?? {};
+  const { top, right, bottom, left } = useMarges();
 
   return (
     <main

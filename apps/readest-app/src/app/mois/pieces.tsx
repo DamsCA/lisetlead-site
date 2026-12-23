@@ -8,12 +8,22 @@ import { eventDispatcher } from '@/utils/event';
 
 // What the month's screens share: the night-blue page, the gold button, Back.
 
+/**
+ * What the phone keeps for itself on each side of the screen. Android gives only
+ * the camera's cutout: on a phone without one the top is 0, under the status bar
+ * these screens leave visible.
+ */
+export const useMarges = () => {
+  const { safeAreaInsets, systemUIVisible, statusBarHeight } = useThemeStore();
+  const { top = 0, right = 0, bottom = 0, left = 0 } = safeAreaInsets ?? {};
+  return { top: systemUIVisible ? Math.max(top, statusBarHeight) : top, right, bottom, left };
+};
+
 export const Cadre: React.FC<{ children: React.ReactNode; pied?: React.ReactNode }> = ({
   children,
   pied,
 }) => {
-  const { safeAreaInsets } = useThemeStore();
-  const { top = 0, right = 0, bottom = 0, left = 0 } = safeAreaInsets ?? {};
+  const { top, right, bottom, left } = useMarges();
   return (
     <main
       className='fixed inset-0 flex select-none flex-col overflow-hidden bg-[#0b1120] bg-[radial-gradient(120%_62%_at_50%_-8%,#2a3a6b_0%,#152040_46%,#0b1120_100%)] text-[#f3ecdd] antialiased'
