@@ -181,8 +181,11 @@ export class EcranVerrouille {
     this.#lit = lit;
     void invokeUseBackgroundAudio({ enabled: true, reading: lit }).catch(() => {});
     clearTimeout(this.#repos);
-    if (lit) void this.#silence?.play().catch(() => {});
-    else this.#repos = setTimeout(() => this.#silence?.pause(), PAUSE_LONGUE_MS);
+    // Only if it stopped: a « play » for nothing would put it before the voice, and the
+    // headphones' button pauses or plays according to the first of the two.
+    if (lit) {
+      if (this.#silence?.paused) void this.#silence.play().catch(() => {});
+    } else this.#repos = setTimeout(() => this.#silence?.pause(), PAUSE_LONGUE_MS);
   }
 
   dire(...etat: Etat) {
@@ -220,6 +223,7 @@ export class EcranVerrouille {
     if (!this.#ouvert) return;
     this.#ouvert = false;
     this.#garde = false;
+    this.#lit = true;
     clearTimeout(this.#repos);
     if (this.#silence) {
       this.#silence.pause();

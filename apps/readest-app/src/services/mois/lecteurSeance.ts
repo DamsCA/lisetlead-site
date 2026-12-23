@@ -1,4 +1,5 @@
 import { debutsPhrases, dureeEstimee, phraseA, type Unite } from '@/libs/ouiread/mois/texte';
+import { donnerLaParole } from '@/utils/parole';
 import { type Morceau, type Panne, PanneVoix } from './voixSeance';
 
 // Plays a session, recording after recording, on two audio elements: while one
@@ -64,6 +65,13 @@ export class LecteurSeance {
       return avant;
     });
     this.#platines = [this.#platine(0), this.#platine(1)];
+    this.#tour(0);
+  }
+
+  /** The element that reads from now on; the other one waits. */
+  #tour(cote: Cote) {
+    this.#cote = cote;
+    donnerLaParole(this.#platines[cote], this.#platines[autre(cote)]);
   }
 
   #platine(cote: Cote) {
@@ -188,7 +196,7 @@ export class LecteurSeance {
       return;
     }
     const jeton = ++this.#jeton;
-    this.#cote = cote;
+    this.#tour(cote);
     this.#unite = i;
     this.#s = 0;
     void this.#lancer(cote, jeton);
@@ -216,7 +224,7 @@ export class LecteurSeance {
       this.#passer('panne', e instanceof PanneVoix ? e.panne : 'reseau');
       return;
     }
-    this.#cote = cote;
+    this.#tour(cote);
     if (phrase) this.#s = this.#debuts[this.#unite]![phrase] ?? this.#s;
     const a = this.#platines[cote];
     if (a.readyState < 1) {
