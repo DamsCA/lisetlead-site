@@ -69,7 +69,8 @@ final class Carte: XCTestCase {
   }
   func ecris(_ nom: String, _ t: String) { try? t.write(toFile: "\(dossier)/\(nom).txt", atomically: true, encoding: .utf8) }
   func photo(_ nom: String) {
-    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dossier)/\(nom).png"))
+    // Prise par le Mac : sur une machine lente, celle de l'outil d'essai arrete tout.
+    try? "oui".write(toFile: "\(dossier)/photo-\(nom)", atomically: true, encoding: .utf8); dors(2)
   }
 
   // 1. La voix de la premiere seance, au premier plan.
@@ -106,7 +107,7 @@ final class Carte: XCTestCase {
       if etat("hasBlankedScreen") == 1 { verrou(); dors(2) }
       d = ecran.debugDescription
       let vu = d.contains(titre), pause = d.contains("label: 'Pause'")
-      if vu || pause {
+      if vu || pause || d.contains("UIA.MediaControls.LockscreenView") {
         note("\(nom) : CARTE en \(Int(Date().timeIntervalSince(t))) s, titre \(vu), pause \(pause)")
         ecris("arbre-\(nom)", d); photo("carte-\(nom)")
         return true
@@ -142,6 +143,9 @@ final class Carte: XCTestCase {
       let d = ecran.debugDescription
       photo("pause-longue-\(n)"); ecris("pause-longue-\(n)", d)
       note("appli \(n) : une minute apres (touche \(trouve)), bouton Lecture \(d.contains("label: 'Lecture'")), bouton Pause \(d.contains("label: 'Pause'"))")
+      deverrouiller(); if app.state != .runningForeground { app.activate(); dors(3) }
+      note("appli \(n) : voix pendant la pause \(voix())")
+      note("appli \(n) : reverrouille \(verrouiller() ? "oui" : "NON")"); dors(6)
       if touche(["Lecture"]) { dors(6); photo("reprise-\(n)"); ecris("reprise-\(n)", ecran.debugDescription) }
       dors(60)
     }

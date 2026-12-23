@@ -20,8 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: b1, mac: macos-26-intel, run: '51444074142' }
-          - { n: b2, mac: macos-26-intel, run: '51444074142' }
+          - { n: r1, mac: macos-15-intel, run: '51444074142' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -67,6 +66,8 @@ jobs:
           j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "playback state" OR eventMessage CONTAINS "emoteCommand")'
           j autres '(process == "Lis et Lead" OR process == "Readest" OR process CONTAINS "WebKit") AND (category == "SoundKeeper" OR category == "ProcessSuspension" OR category == "NowPlaying" OR eventMessage CONTAINS "isPlaying = ")'
           touch $S/springboard.txt
+          (while sleep 1; do for f in $S/photo-*; do [ -f "$f" ] || continue; m=${f#$S/photo-}; rm "$f"; xcrun simctl io "$id" screenshot "$S/$m.png" >/dev/null 2>&1; done; done) &
+          (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
           (cd outils-essai/carte && xcodegen generate --quiet --spec carte-project.yml)
           P=outils-essai/carte/Carte.xcodeproj
           if [ -n "$appli" ]; then xcrun simctl install "$id" "$appli" || exit 1; xcrun simctl launch "$id" com.lisetlead.app; fi
