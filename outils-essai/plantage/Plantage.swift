@@ -49,30 +49,44 @@ final class Plantage: XCTestCase {
     dors(8)
     note("ecoute lancee (\(neuf ? "premiere fois" : "reprise")), etat \(app.state.rawValue)")
   }
-  func verrouEnBoucle() {
-    ecouter()
-    let fin = Date().addingTimeInterval(duree)
-    var tour = 0, morts = 0
-    while Date() < fin {
-      tour += 1
-      let d = [6.0, 20, 60, 12][tour % 4]
-      note("tour \(tour) : verrouille, \(Int(d)) s"); verrou(); dors(d); verrou(); dors(2.5)
-      note("tour \(tour) : rallume, etat \(app.state.rawValue)"); XCUIDevice.shared.press(.home)
-      var vivante = tient(10)
-      if vivante {
-        note("tour \(tour) : deverrouille, OK")
-        XCUIDevice.shared.press(.home); dors(6); app.activate(); vivante = tient(8)
-        if vivante { note("tour \(tour) : revenue de l'accueil, OK") }
-      }
-      if !vivante { morts += 1; note("tour \(tour) : ARRETEE, etat \(app.state.rawValue)"); dors(15); ecouter() }
+  /// Les secondes ecoulees de la seance, lues a l'ecran ; -1 si elles n'y sont pas.
+  func voix() -> Int {
+    let d = app.debugDescription
+    let r = try! NSRegularExpression(pattern: "label: '(\\d+):(\\d\\d)'")
+    guard let m = r.firstMatch(in: d, range: NSRange(d.startIndex..., in: d)),
+      let x = Int(d[Range(m.range(at: 1), in: d)!]), let y = Int(d[Range(m.range(at: 2), in: d)!]) else { return -1 }
+    return x * 60 + y
+  }
+  func verdict(_ quoi: String, _ secondes: Double) -> Bool {
+    if tient(secondes) { note("\(quoi) : OK, voix a \(voix()) s"); return true }
+    if app.state != .notRunning {
+      note("\(quoi) : pas revenue seule, etat \(app.state.rawValue)"); app.activate()
+      if tient(secondes) { note("\(quoi) : rappelee, OK, voix a \(voix()) s"); return true }
     }
-    note("FIN verrou : \(tour) tours, \(morts) arrets")
-    XCTAssertEqual(morts, 0)
+    note("\(quoi) : ARRETEE, etat \(app.state.rawValue)"); dors(20)
+    XCTFail("ARRETEE : \(quoi)")
+    return false
+  }
+  // Un tour par essai : xcodebuild les enchaine (-test-iterations), meme apres un echec.
+  func testVerrou() throws {
+    let fin = Double((try? String(contentsOfFile: "/tmp/fin", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "0") ?? 0
+    if Date().timeIntervalSince1970 > fin { throw XCTSkip("fini") }
+    note("DEBUT")
+    ecouter()
+    note("voix a \(voix()) s")
+    for d in [8.0, 25, 45, 15] {
+      note("verrouille, \(Int(d)) s"); verrou(); dors(d); verrou(); dors(2.5)
+      note("rallume, etat \(app.state.rawValue)"); XCUIDevice.shared.press(.home)
+      if !verdict("deverrouille apres \(Int(d)) s", 9) { return }
+      XCUIDevice.shared.press(.home); dors(5); app.activate()
+      if !verdict("revenue de l'accueil", 7) { return }
+    }
+    note("TOUR COMPLET")
   }
 
   func testBoucle() throws {
     continueAfterFailure = true
-    if mode == "verrou" { verrouEnBoucle(); return }
+    if mode == "verrou" { throw XCTSkip("voir testVerrou") }
     app.launch()
     let oui = sb.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow','Autoriser'}")).firstMatch
     _ = oui.waitForExistence(timeout: 240)
