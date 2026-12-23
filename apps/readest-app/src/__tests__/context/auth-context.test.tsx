@@ -146,13 +146,21 @@ describe('« no session »', () => {
   });
 
   test('signs out at once, whatever time Supabase takes', async () => {
+    vi.useFakeTimers();
+    window.localStorage.setItem(CLE, '{}');
     vi.mocked(supabase.auth.signOut).mockReturnValueOnce(new Promise(() => {}) as never);
+    let sorti = false;
     await act(async () => {
-      void vu!.logout();
+      void Promise.resolve(vu!.logout()).then(() => (sorti = true));
     });
     expect(vu!.token).toBeNull();
     expect(vu!.user).toBeNull();
     expect(window.localStorage.getItem('token')).toBeNull();
+    // The page that asked for it does not wait half a minute to move on.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(sorti).toBe(true);
+    expect(window.localStorage.getItem(CLE)).toBeNull();
+    vi.useRealTimers();
   });
 
   test('signed out, Supabase has forgotten it: so do we', () => {

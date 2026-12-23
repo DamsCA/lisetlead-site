@@ -25,6 +25,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** How long a page waits for Supabase to sign the reader out. */
+const PATIENCE_SORTIE_MS = 3000;
+
 /**
  * Supabase still holds a session on this device. It says « no session » both when
  * the reader is signed out, and when theirs is an hour old and there is no network
@@ -120,20 +123,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setToken(null);
       setUser(null);
     };
-    // At once: without a network Supabase may take half a minute to answer.
     oublier();
     // Here too: without a network Supabase does not say SIGNED_OUT.
     void suspendreRappel();
-    try {
-      // Renews a session that is over by itself.
-      await supabase.auth.signOut();
-    } catch {
-    } finally {
-      // Without a network Supabase keeps the session: the reader would be signed in
-      // again at the next opening.
-      sessionsGardees().forEach((cle) => localStorage.removeItem(cle));
-      oublier();
-    }
+    // It renews a session that is over by itself. Without a network, that takes it
+    // half a minute: whoever waits for us goes on before.
+    await Promise.race([
+      supabase.auth.signOut().catch(() => {}),
+      new Promise((r) => setTimeout(r, PATIENCE_SORTIE_MS)),
+    ]);
+    // Without a network it also keeps the session: the reader would be signed in
+    // again at the next opening.
+    sessionsGardees().forEach((cle) => localStorage.removeItem(cle));
+    oublier();
   }, []);
 
   const refresh = useCallback(async () => {
