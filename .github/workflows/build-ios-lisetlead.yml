@@ -161,6 +161,9 @@ jobs:
           info['CFBundleDevelopmentRegion'] = 'fr'
           info['CFBundleURLTypes'] = [{'CFBundleURLName': 'com.lisetlead.app', 'CFBundleURLSchemes': ['lisetlead']}]
           info['ITSAppUsesNonExemptEncryption'] = False
+          # The voice goes on with the iPhone locked. Readest says it in a file it
+          # keeps out of git: 1.1.4 to 1.1.8 went out without it.
+          info['UIBackgroundModes'] = ['audio']
           p.write_bytes(plistlib.dumps(info))
           print(y[-400:])
           PY
@@ -170,6 +173,8 @@ jobs:
           pnpm tauri ios build --export-method app-store-connect --config src-tauri/lisetlead-ios.conf.json
           ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)
           test -n "$ipa"
+          unzip -p "$ipa" 'Payload/*.app/Info.plist' > "$RUNNER_TEMP/Info.plist"
+          plutil -extract UIBackgroundModes xml1 -o - "$RUNNER_TEMP/Info.plist" | grep '<string>audio</string>'
           mkdir -p ../../dist-ios
           cp "$ipa" "../../dist-ios/lisetlead-${version}-${build}.ipa"
           echo "${version} ${build}" > ../../dist-ios/version.txt
