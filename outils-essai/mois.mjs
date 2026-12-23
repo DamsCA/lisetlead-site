@@ -1,0 +1,121 @@
+// Le mois guide sur un emulateur, avec de vrais appuis : la seance et l'ecran
+// eteint, l'offre, les rappels a leur heure, un PDF francais lu a voix haute.
+// L'audience du site ne compte rien de tout cela.
+import http from 'node:http';
+import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const PKG = 'com.lisetlead.app', ACT = `${PKG}/com.bilingify.readest.MainActivity`;
+const PARTIE = process.env.PARTIE;
+const S = 'sortie'; fs.mkdirSync(S, { recursive: true });
+const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 }); return (r.stdout || '') + (r.stderr || ''); };
+const sh = (c) => adb('shell', c);
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+let np = 0;
+const photo = (n) => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }); fs.writeFileSync(`${S}/${String(++np).padStart(2, '0')}-${n}.png`, r.stdout); };
+const R = []; let rates = 0;
+const note = (nom, vu, bon) => { if (bon === false) rates++; const l = `${bon === undefined ? '   ' : bon ? 'OK ' : 'NON'} ${nom} : ${typeof vu === 'string' ? vu : JSON.stringify(vu)}`; R.push(l); console.log(l); };
+const json = (path) => new Promise((ok, ko) => { const q = http.get({ host: '127.0.0.1', port: 9333, path, headers: { Host: 'localhost' } }, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { ko(e); } }); }); q.on('error', ko); });
+let ws, n = 1; const att = new Map();
+const envoie = (method, params = {}) => new Promise((ok) => { const id = n++; att.set(id, ok); ws.send(JSON.stringify({ id, method, params })); });
+const SANS_AUDIENCE = "(()=>{const b=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=(u,d)=>String(u).includes('stats/evenement')?true:b(u,d);const f=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('stats/evenement')?Promise.resolve(new Response('{}')):f(u,o)})()";
+async function connecter() {
+  for (let i = 0; i < 60; i++) {
+    const pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
+    if (pid && sh('cat /proc/net/unix').includes(`webview_devtools_remote_${pid}`)) {
+      adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
+      try {
+        const p = (await json('/json/list')).find((x) => x.type === 'page' && /tauri/.test(x.url));
+        if (p) {
+          ws = new WebSocket(`ws://127.0.0.1:9333/devtools/page/${p.id}`);
+          await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('ws')); });
+          ws.onmessage = (e) => { const m = JSON.parse(e.data); if (att.has(m.id)) { att.get(m.id)(m); att.delete(m.id); } };
+          await envoie('Page.enable'); await envoie('Network.enable'); await envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*'] });
+          await envoie('Page.addScriptToEvaluateOnNewDocument', { source: SANS_AUDIENCE });
+          return p.url;
+        }
+      } catch {}
+    }
+    await dors(1000);
+  }
+  throw new Error('pas de page');
+}
+const js = (e, d = 15000) => Promise.race([envoie('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }).then((m) => m.result?.exceptionDetails ? 'EXC ' + (m.result.exceptionDetails.exception?.description || '').slice(0, 300) : m.result?.result?.value), dors(d).then(() => 'DELAI')]);
+const jusqua = async (f, ms = 20000) => { const t = Date.now(); for (;;) { const v = await f(); if (v && v !== 'DELAI') return v; if (Date.now() - t > ms) return null; await dors(700); } };
+const ecran = () => js('document.body.innerText').then((t) => String(t || '').replace(/\s+/g, ' ').trim());
+const voir = (t, ms) => jusqua(async () => (await ecran()).includes(t), ms);
+// Un vrai doigt : l'endroit du bouton dans la page, puis un appui du telephone.
+const toucher = async (t) => {
+  const c = await jusqua(() => js(`(()=>{const t=${JSON.stringify(t)};const b=[...document.querySelectorAll('button,a,[role=button]')].filter(b=>b.offsetParent).find(b=>b.innerText.replace(/\\s+/g,' ').includes(t)||(b.getAttribute('aria-label')||'').includes(t));if(!b)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return [Math.round((r.x+r.width/2)*devicePixelRatio),Math.round((r.y+r.height/2)*devicePixelRatio)]})()`), 12000);
+  if (!c || !Array.isArray(c)) { note(`bouton « ${t} »`, await ecran(), false); return false; }
+  sh(`input tap ${c[0]} ${c[1]}`); await dors(1200); return true;
+};
+const chemin = () => js('location.pathname');
+const lu = () => js("(()=>{const m=document.body.innerText.match(/(\\d+):(\\d\\d)\\s+[-\\u2212\\u2013]/);return m?+m[1]*60+ +m[2]:null})()");
+const marges = () => js("(()=>{const h=document.querySelector('main');const e=h&&[...h.querySelectorAll('header,h1,p,button')].map(x=>x.getBoundingClientRect().top).filter(x=>x>=0);return {haut:Math.round(Math.min(...e)),dpr:devicePixelRatio,l:innerWidth,h:innerHeight,langue:navigator.language}})()");
+const FUSEAU = 3600e3;
+const heure = (iso) => { sh(`cmd alarm set-time ${Date.parse(`${iso}:00Z`) - FUSEAU}`); return sh('date "+%Y-%m-%d %H:%M %Z"').trim(); };
+const affichees = () => sh('dumpsys notification --noredact').split(/(?=NotificationRecord\()/).filter((b) => new RegExp(`^NotificationRecord\\([^\\n]*pkg=${PKG}`).test(b)).map((b) => `${(b.match(/android\.title=\w+ \((.*)\)/) || [])[1]} | ${(b.match(/android\.(?:bigText|text)=\w+ \((.*)\)/) || [])[1]}`);
+
+async function preparer(hors) {
+  adb('root'); await dors(2500); adb('wait-for-device');
+  sh('wm size 720x1560'); sh('wm density 280'); sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`);
+  sh('svc wifi disable'); sh('svc data disable'); sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0');
+  for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 40000 && Date.now() - t0 < 200000; await dors(3000)) { const p = sh('pidof com.google.android.gms.persistent').trim(); if (p !== vu) { vu = p; t = Date.now(); } }
+  sh('cmd alarm set-timezone Europe/Paris'); sh('logcat -G 8M'); sh('logcat -c');
+  note('demarrage', sh(`am start -W -n ${ACT}`).match(/TotalTime: \d+/)?.[0] || '?'); await connecter(); await dors(2500);
+  if (!hors) { sh('svc wifi enable'); sh('svc data enable'); await dors(6000); }
+  await js('void(location.reload())'); await dors(3500);
+  note('audience neutralisee', String(await js("navigator.sendBeacon.toString().includes('stats/evenement')")), true);
+}
+
+try {
+  await preparer(PARTIE === 'rappels');
+  if (PARTIE === 'seance') {
+    note('la question', (await voir('Qu’est-ce qui vous empêche de lire', 30000)) ? 'affichee' : await ecran(), await voir('Qu’est-ce qui vous empêche de lire', 1000)); await dors(800); photo('question'); note('marge du haut', await marges());
+    await toucher('Je n’ai pas le temps'); note('la promesse', !!(await voir('Moins de dix minutes par jour suffisent')), true); photo('promesse');
+    await toucher('Écouter la première séance'); await dors(9000); photo('seance'); note('marge du haut', await marges());
+    const a = await lu(); await dors(5000); const b = await lu(); note('la voix avance', `${a} s puis ${b} s`, b - a >= 3 && b - a <= 8);
+    // Ecran eteint, comme telephone en poche.
+    const t0 = Date.now(), avant = await lu(); sh('input keyevent 223'); await dors(3000);
+    note('ecran', (sh('dumpsys power').match(/mWakefulness=\w+/) || ['?'])[0], /Asleep|Dozing/.test(sh('dumpsys power').match(/mWakefulness=\w+/)?.[0] || ''));
+    await dors(60000);
+    note('lecture vue par le telephone', (sh('dumpsys media_session').match(new RegExp(`${PKG}[\\s\\S]{0,1500}?state=PlaybackState \\{state=[^,]+, position=\\d+`)) || ['?'])[0].slice(-60));
+    note('service au premier plan', (sh(`dumpsys activity services ${PKG}`).match(/isForeground=\w+[^\n]*/) || ['?'])[0].slice(0, 90));
+    sh('input keyevent 224'); await dors(2500); photo('ecran-verrouille');
+    sh('wm dismiss-keyguard'); await dors(2500); const apres = await lu(), mur = Math.round((Date.now() - t0) / 1000);
+    note('la voix a continue ecran eteint', `${avant} s, puis ${apres} s apres ${mur} s`, Math.abs(apres - avant - mur) <= 8); photo('apres-deverrouillage');
+    sh('input keyevent 4'); await dors(3500); photo('offre'); const o = await ecran(); note('retour apres plus d’une minute : l’offre', o.slice(0, 500), /30 séances/.test(o) && /Continuer gratuitement/.test(o));
+    await toucher('Continuer gratuitement'); await dors(2000); photo('programme'); note('puis le programme', (await ecran()).slice(0, 260));
+    await toucher('Ma bibliothèque'); await dors(4500); photo('bibliotheque'); note('la bibliotheque', `${await chemin()} ${(await ecran()).slice(0, 260)}`, (await chemin()) === '/library');
+    sh(`am force-stop ${PKG}`); await dors(1500); sh(`am start -n ${ACT}`); await connecter(); await dors(6000); photo('rouverte'); note('rouverte plus tard', `${await chemin()} ${(await ecran()).slice(0, 200)}`);
+  } else if (PARTIE === 'rappels') {
+    note('heure', heure('2026-12-23T12:00')); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+    const etat = { v: 1, id: 'concentration', accueil: true, motif: 'temps', faits: { 1: '2026-12-23' }, actions: { 1: true }, heure: '07:30', essai: { fin: '2026-12-30T11:00:00.000Z', prix: '59,99 € par an' } };
+    note('etat pose', await js(`localStorage.setItem('lel-mois', ${JSON.stringify(JSON.stringify(etat))});window.__TAURI_INTERNALS__.invoke('plugin:native-bridge|set_reading_reminders',{enabled:true,reminders:[]}).then(()=>'ok',e=>'ERR '+(e.message||e))`));
+    sh(`am force-stop ${PKG}`); await dors(1000); sh(`am start -n ${ACT}`); await connecter(); await dors(7000); photo('programme'); note('ouverture', `${await chemin()} ${(await ecran()).slice(0, 220)}`, (await chemin()) === '/mois');
+    note('rappels gardes par le telephone', sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ').slice(0, 1500));
+    const attendre = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
+    const suite = async (jour, avant, apres, attendu, nom) => {
+      sh('input keyevent 3'); await dors(2000); note('heure', heure(`${jour}T${avant}`)); await dors(6000); note('rien avant l’heure', affichees(), affichees().length === 0);
+      note('heure', heure(`${jour}T${apres}`)); const r = await attendre(); note(nom, r, r?.length === 1 && r[0] === attendu);
+      sh('cmd statusbar expand-notifications'); await dors(2500); photo(nom.replace(/\W+/g, '-'));
+      sh('uiautomator dump /sdcard/u.xml'); const u = sh('cat /sdcard/u.xml'); const b = u.match(new RegExp(`text="${attendu.split(' | ')[0].slice(0, 18)}[^"]*"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`));
+      if (b) sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await dors(8000); await connecter(); await dors(2500); note('un appui ouvre', `${await chemin()} ${(await ecran()).slice(0, 200)}`, !!b && (await chemin()) === '/mois'); photo(`${nom.replace(/\W+/g, '-')}-ouvert`);
+    };
+    await suite('2026-12-24', '07:24', '07:36', 'Séance 2 : Aller au bout de ce que vous commencez | 7 minutes, et c’est fait pour aujourd’hui.', 'rappel du 24');
+    await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine dans 2 jours | Le 30 décembre, votre abonnement commence : 59,99 € par an. Pour l’arrêter avant, touchez ici.', 'fin d’essai');
+  } else {
+    await js("localStorage.setItem('lel-mois', JSON.stringify({v:1,id:'concentration',accueil:false,motif:null,faits:{},actions:{},heure:null}))");
+    adb('push', 'outils-essai/essai.pdf', '/sdcard/Download/essai-francais.pdf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
+    const id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-francais.pdf'"`).match(/_id=(\d+)/) || [])[1]; note('fichier', id || 'introuvable', !!id);
+    sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`); await dors(15000); await connecter(); await dors(4000);
+    note('le PDF s’ouvre', `${await chemin()}`, (await chemin()) === '/reader'); photo('pdf');
+    if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) await toucher('Passer');
+    sh('input tap 360 780'); await dors(1500); photo('pdf-outils');
+    await toucher('Écouter'); await dors(9000); photo('pdf-lu-1'); await dors(6000); photo('pdf-lu-2'); note('ecran pendant la lecture', (await ecran()).slice(0, 400));
+  }
+} catch (e) { rates++; note('ARRET', String(e.stack || e)); photo('arret'); }
+const log = adb('logcat', '-d', '-v', 'brief'); fs.writeFileSync(`${S}/logcat.txt`, log);
+note('plantages', [...new Set(log.split('\n').filter((l) => /FATAL EXCEPTION|InvalidDefinition|jackson.*Exception|No command|chromium.*(Uncaught|Error)/i.test(l)).map((l) => l.trim().slice(0, 220)))].slice(0, 15));
+fs.writeFileSync(`${S}/resultat.txt`, R.join('\n') + `\n${rates} NON\n`);
+process.exit(rates ? 1 : 0);
