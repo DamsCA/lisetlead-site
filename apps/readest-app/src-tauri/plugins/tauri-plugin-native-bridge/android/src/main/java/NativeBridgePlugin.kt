@@ -1380,11 +1380,6 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         }
         controller.show()
     }
-}
-
-@app.tauri.annotation.InvokeArg
-class SyncPassphraseSetArgs {
-    lateinit var passphrase: String
 
     // ── Daily reading reminder (ReadingReminders.kt) ─────────────────────
     // Called straight from the page, which reaches the plugin by its camelCase
@@ -1433,4 +1428,9 @@ class SyncPassphraseSetArgs {
         ReadingReminders.set(activity.applicationContext, args.enabled, args.reminders)
         invoke.resolve()
     }
+}
+
+@app.tauri.annotation.InvokeArg
+class SyncPassphraseSetArgs {
+    lateinit var passphrase: String
 }
