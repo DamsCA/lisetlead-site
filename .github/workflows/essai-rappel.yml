@@ -6,15 +6,15 @@ permissions:
   contents: read
   actions: read
 env:
-  RUN: '51282061396'
+  RUN: '51344085366'
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        partie: [soir, redemarre, froid, commandes, parcours]
+        partie: [plat, encoche]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: enable KVM
@@ -40,7 +40,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: adb install -r appli.apk && PARTIE=${{ matrix.partie }} node outils-essai/${{ (matrix.partie != 'commandes' && matrix.partie != 'parcours') && 'rappel' || 'essai' }}.mjs
+          script: adb install -r appli.apk && PARTIE=${{ matrix.partie }} node outils-essai/bande.mjs
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
