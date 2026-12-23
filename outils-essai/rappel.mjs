@@ -53,7 +53,7 @@ const FUSEAUX = { 'Europe/Paris': 1, 'Indian/Reunion': 4 };
 let tz = 'Europe/Paris';
 const fuseau = (z) => { tz = z; return sh(`cmd alarm set-timezone ${z}`).trim(); };
 const heure = (i, hm) => { const t = Date.parse(`2026-12-${String(24 + i).padStart(2, '0')}T${hm}:00Z`) - FUSEAUX[tz] * 3600e3; sh(`cmd alarm set-time ${t}`); return sh('date "+%Y-%m-%d %H:%M %Z"').trim(); };
-const alarmes = () => [...sh('dumpsys alarm').matchAll(/Alarm\{[^\n]*com\.lisetlead\.app\}\s*\n\s*tag=[^\n]*READING_REMINDER\s*\n\s*type=\S+ origWhen=(\S+ \d\d:\d\d)[^\n]*? window=(\S+)/g)].map((m) => `${m[1].slice(5)} ${m[2].replace(/^\+/, '')}`).sort();
+const alarmes = () => [...sh('dumpsys alarm').matchAll(/Alarm\{[^\n]*com\.lisetlead\.app\}\s*\n\s*tag=[^\n]*READING_REMINDER\s*\n\s*type=\S+ origWhen=(\S+ \d\d:\d\d)[^\n]*? window=(\S+)/g)].map((m) => `${m[1]} ${m[2].replace(/^\+/, '')}`).sort().map((x) => x.slice(5));
 const jours = (a) => [...new Set(a.map((x) => x.slice(0, 11)))];
 const affichees = () => sh('dumpsys notification --noredact').split(/(?=NotificationRecord\()/).filter((b) => new RegExp(`^NotificationRecord\\([^\\n]*pkg=${PKG}`).test(b)).map((b) => `${(b.match(/android\.title=\w+ \((.*)\)/) || [])[1]} | ${(b.match(/android\.text=\w+ \((.*)\)/) || [])[1]}`).filter((x, i, l) => l.indexOf(x) === i);
 const arrivee = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
@@ -116,7 +116,8 @@ try {
     adb('reboot'); await dors(15000); adb('wait-for-device'); await jusqua(() => sh('getprop sys.boot_completed').trim() === '1', 150000); await dors(20000); adb('root'); await dors(2500); adb('wait-for-device');
     note('heure apres redemarrage', sh('date "+%Y-%m-%d %H:%M %Z"').trim());
     { const x = await jusqua(() => { const l = alarmes(); return l.length ? l : null; }, 60000); note(`alarmes remises (${x.s} s)`, jours(x.v || []), jours(x.v || []).length === 7); }
-    sh('input keyevent 82'); note('heure', heure(0, '19:11')); let r = await arrivee(); note(`rappel apres redemarrage (${r.s} s)`, r.v, r.v?.length === 1);
+    sh('input keyevent 82'); note('fuseau remis (l’emulateur l’oublie)', fuseau('Europe/Paris') || sh('date +%Z').trim()); await dors(4000); note('alarmes a l’heure du fuseau', alarmes().slice(0, 2), alarmes().every((x) => x.includes(' 19:00')));
+    note('heure', heure(0, '18:58')); await dors(6000); note('rien avant 19 h', affichees(), affichees().length === 0); note('heure', heure(0, '19:11')); let r = await arrivee(); note(`rappel apres redemarrage (${r.s} s)`, r.v, r.v?.length === 1);
     sh('am kill ' + PKG); await dors(1500); note('appli fermee', !sh(`pidof ${PKG}`).trim());
     note('rappel touche', await toucherRappel()); note('demarrage a froid ouvre', await chemin(), /^\/defi/.test(await chemin())); photo('froid');
     // Retour par les applis recentes : pas de second passage par le defi.
