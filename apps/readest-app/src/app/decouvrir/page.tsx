@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import BandeHaut from '@/components/BandeHaut';
 
 // lisetlead.com/decouvrir: what Lis et Lead is, in plain text, for search
 // engines and AI assistants (owner's ask, 27 Nov 2026: « Fais maintenant le
@@ -205,6 +206,7 @@ const Etape = ({ n, titre, texte }: { n: number; titre: string; texte: string })
 export default function DecouvrirPage() {
   return (
     <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
+      <BandeHaut />
       <script
         type='application/ld+json'
         // Fixed text of our own, not user input.
