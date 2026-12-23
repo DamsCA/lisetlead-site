@@ -19,7 +19,7 @@ vi.mock('@/app/library/utils/tutoriel', () => ({
 
 import MiseAJour from '@/app/library/components/MiseAJour';
 import { PAUSE_BOUTIQUE_MS, PAUSE_PLUS_TARD_MS, aAnnoncer } from '@/app/library/utils/miseAJour';
-import { lireVersionApple, lireVersionGoogle } from '@/libs/ouiread/versionsAppli';
+import { lireVersionApple, lireVersionGoogle, versionsAppli } from '@/libs/ouiread/versionsAppli';
 
 const TITRE = 'Une nouvelle version de Lis et Lead est disponible';
 const MAINTENANT = Date.parse('2026-12-22T04:00:00Z');
@@ -44,15 +44,29 @@ describe('when an update is announced', () => {
 
 describe('the version each store offers', () => {
   it('is read from their public pages', () => {
-    expect(lireVersionApple('{"resultCount":1,"results":[{"version":"1.1.5"}]}')).toBe('1.1.5');
+    const historique = '"primarySubtitle":"Version 1.1.8"}],x,"primarySubtitle":"1.1.8"},';
+    expect(lireVersionApple(`${historique}{"primarySubtitle":"1.1.5"}`)).toBe('1.1.8');
     expect(lireVersionGoogle('x,[[["1.1.5"]],[[[36]],[[[24,"7.0"]]]],y')).toBe('1.1.5');
   });
 
   it('is unknown rather than wrong when a page changes', () => {
-    expect(lireVersionApple('{"resultCount":0,"results":[]}')).toBeNull();
+    expect(lireVersionApple('"primarySubtitle":"Lecture"')).toBeNull();
     expect(lireVersionApple('<html>')).toBeNull();
     expect(lireVersionGoogle('<html>consent</html>')).toBeNull();
     expect(lireVersionGoogle('[[["VARY"]],')).toBeNull();
+  });
+
+  it('is unknown for the store that refuses us, not for the other one', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('apple')
+          ? { ok: false, text: async () => '' }
+          : { ok: true, text: async () => '[[["1.1.7"]]]' },
+      ),
+    );
+    expect(await versionsAppli(MAINTENANT)).toEqual({ android: '1.1.7', ios: null });
+    vi.unstubAllGlobals();
   });
 });
 
