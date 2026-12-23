@@ -1,0 +1,86 @@
+diff --git a/crates/tauri/src/manager/mod.rs b/crates/tauri/src/manager/mod.rs
+index ca46ded..a697cef 100644
+--- a/crates/tauri/src/manager/mod.rs
++++ b/crates/tauri/src/manager/mod.rs
+@@ -465,6 +465,19 @@ impl<R: Runtime> AppManager<R> {
+   }
+ 
+   pub fn extend_api(&self, plugin: &str, invoke: Invoke<R>) -> bool {
++    // The store is not kept locked while the command runs: on Android a command
++    // may wait for the main thread (run_mobile_plugin), and the main thread locks
++    // the store each time a page has loaded. Each then waited for the other, and
++    // the app stayed frozen.
++    let handler = self
++      .plugins
++      .lock()
++      .expect("poisoned plugin store")
++      .shared_invoke_handler(plugin);
++    if let Some(handler) = handler {
++      return handler(invoke);
++    }
++
+     self
+       .plugins
+       .lock()
+diff --git a/crates/tauri/src/plugin.rs b/crates/tauri/src/plugin.rs
+index 3a22de7..11c6822 100644
+--- a/crates/tauri/src/plugin.rs
++++ b/crates/tauri/src/plugin.rs
+@@ -109,6 +109,12 @@ pub trait Plugin<R: Runtime>: Send {
+   fn extend_api(&mut self, invoke: Invoke<R>) -> bool {
+     false
+   }
++
++  /// The handler behind [`Plugin::extend_api`], for a command to run while the plugin store is not locked.
++  #[doc(hidden)]
++  fn shared_invoke_handler(&self) -> Option<Arc<InvokeHandler<R>>> {
++    None
++  }
+ }
+ 
+ type SetupHook<R, C> =
+@@ -732,7 +738,7 @@ impl<R: Runtime, C: DeserializeOwned> Builder<R, C> {
+     Ok(TauriPlugin {
+       name: self.name,
+       app: None,
+-      invoke_handler: self.invoke_handler,
++      invoke_handler: self.invoke_handler.into(),
+       setup: self.setup,
+       js_init_script: self.js_init_script,
+       on_navigation: self.on_navigation,
+@@ -759,7 +765,7 @@ impl<R: Runtime, C: DeserializeOwned> Builder<R, C> {
+ pub struct TauriPlugin<R: Runtime, C: DeserializeOwned = ()> {
+   name: &'static str,
+   app: Option<AppHandle<R>>,
+-  invoke_handler: Box<InvokeHandler<R>>,
++  invoke_handler: Arc<InvokeHandler<R>>,
+   setup: Option<Box<SetupHook<R, C>>>,
+   js_init_script: Option<InitializationScript>,
+   on_navigation: Box<OnNavigation<R>>,
+@@ -850,6 +856,10 @@ impl<R: Runtime, C: DeserializeOwned> Plugin<R> for TauriPlugin<R, C> {
+   fn extend_api(&mut self, invoke: Invoke<R>) -> bool {
+     (self.invoke_handler)(invoke)
+   }
++
++  fn shared_invoke_handler(&self) -> Option<Arc<InvokeHandler<R>>> {
++    Some(self.invoke_handler.clone())
++  }
+ }
+ 
+ /// Plugin collection type.
+@@ -979,6 +989,15 @@ impl<R: Runtime> PluginStore<R> {
+       .for_each(|plugin| plugin.on_event(app, event))
+   }
+ 
++  /// The command handler of the given plugin, if it can run without the store.
++  pub(crate) fn shared_invoke_handler(&self, plugin: &str) -> Option<Arc<InvokeHandler<R>>> {
++    self
++      .store
++      .iter()
++      .find(|p| p.name() == plugin)
++      .and_then(|p| p.shared_invoke_handler())
++  }
++
+   /// Runs the plugin `extend_api` hook if it exists. Returns whether the invoke message was handled or not.
+   ///
+   /// The message is not handled when the plugin exists **and** the command does not.
