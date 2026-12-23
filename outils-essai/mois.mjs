@@ -179,7 +179,7 @@ try {
     sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
     const garde = () => sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ');
     const attendre = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
-    const SEANCE = /^Séance 2 : /, FIN = /^Votre essai se termine le 30 décembre \| Si vous ne l’avez pas arrêté/;
+    const SEANCE = /^(Séance 2 : |Votre séance 2 )/, FIN = /^Votre essai se termine le 30 décembre \| Si vous ne l’avez pas arrêté/;
     // L'appli ouverte a 9 h, le programme prevu, puis plus jamais rouverte.
     const poser = async (jour, h) => {
       sh(`am force-stop ${PKG}`); sh(`rm -f /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`); sh('service call notification 1'); note('heure', heure(`${jour}T09:00`));
@@ -201,9 +201,9 @@ try {
     await venir('2026-12-28T00:30', 'eteint le soir : le rappel vient apres minuit', SEANCE);
     note('garde', (garde().match(/name="(?:handled|shown)_day">[^<]*/g) || []).join(' '));
     await venir('2026-12-28T20:50', 'rien de plus dans la journee', SEANCE);
-    note('heure', heure('2026-12-28T21:06')); const fin = await jusqua(() => { const v = affichees(); return v.some((x) => FIN.test(x)) ? v : null; }, 90000); photo('annonce-le-soir'); note('l’annonce vient le soir meme', fin || affichees(), !!fin && fin.length === 1);
+    note('heure', heure('2026-12-28T21:06')); await jusqua(() => affichees().some((x) => FIN.test(x)), 90000); await dors(4000); const fin = affichees(); photo('annonce-le-soir'); note('l’annonce vient le soir meme', fin, fin.length === 1 && FIN.test(fin[0]));
     // Le lendemain : un seul rappel, et l'essai fini, plus rien.
-    note('heure', heure('2026-12-29T21:06')); const apres = await jusqua(() => { const v = affichees(); return v.some((x) => SEANCE.test(x)) ? v : null; }, 90000); note('le lendemain, la seance', apres || affichees(), !!apres && apres.length === 1);
+    note('heure', heure('2026-12-29T21:06')); await jusqua(() => affichees().some((x) => SEANCE.test(x)), 90000); await dors(4000); const apres = affichees(); note('le lendemain, la seance', apres, apres.length === 1 && SEANCE.test(apres[0]));
   } else {
     await preparerPdf();
     const lire = async (nom) => {
