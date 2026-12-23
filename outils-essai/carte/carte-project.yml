@@ -1,0 +1,23 @@
+name: Carte
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  Temoin:
+    type: application
+    platform: iOS
+    sources: [Temoin.swift]
+    info:
+      path: Info.plist
+      properties: { UIBackgroundModes: [audio], UILaunchScreen: {}, CFBundleDisplayName: Temoin }
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.temoin, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+  CarteUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Carte.swift]
+    dependencies: [{ target: Temoin }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.carteui, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+schemes:
+  Carte:
+    build: { targets: { Temoin: all, CarteUI: [test] } }
+    test: { targets: [CarteUI] }

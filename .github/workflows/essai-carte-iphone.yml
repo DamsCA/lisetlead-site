@@ -1,0 +1,105 @@
+name: Essai de la carte de l'ecran verrouille sur iPhone simule
+
+# ESSAI seulement : la seance s'affiche-t-elle sur l'ecran verrouille, avec ses boutons ?
+# On enregistre aussi ce que decident les services d'iOS (mediaremoted, SpringBoard).
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/carte/**'
+      - '.github/workflows/essai-carte-iphone.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-carte-iphone-${{ github.sha }}
+jobs:
+  carte:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: a1, mac: macos-26-intel, run: '51392312934' }
+          - { n: a2, mac: macos-26-intel, run: '51392312934' }
+          - { n: a3, mac: macos-26-intel, run: '51392312934' }
+          - { n: avant, mac: macos-26-intel, run: '51360621390' }
+          # Le temoin seul : l'appli n'est construite que pour les Mac Intel.
+          - { n: arm, mac: macos-26, run: '' }
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: l'appli deja construite, et xcodegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ matrix.run }}
+        run: |
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          [ -n "$RUN" ] || exit 0
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n appli-simulateur-x86_64 -D recu
+          tar xzf recu/*.tgz && ls -d *.app
+      - name: un Xcode qui a son simulateur
+        run: |
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: la carte
+        run: |
+          set +e -uo pipefail
+          S=/tmp/carte; rm -rf $S; mkdir -p $S; appli=$(ls -d *.app 2>/dev/null | head -1)
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          k=max(t[0] for t in l); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])")
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array fr-FR
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float 10
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
+          j mediaremoted 'process == "mediaremoted"'
+          j springboard 'process == "SpringBoard" AND (subsystem CONTAINS[c] "mediaremote" OR subsystem CONTAINS[c] "mediacontrols" OR eventMessage CONTAINS[c] "nowplaying" OR eventMessage CONTAINS[c] "now playing" OR eventMessage CONTAINS[c] "mediacontrols")'
+          j autres 'process CONTAINS "MediaRemoteUI" OR (process CONTAINS "WebKit.GPU" AND subsystem == "com.apple.amp.mediaremote" AND NOT eventMessage CONTAINS "updateClientProperties" AND NOT eventMessage CONTAINS "contentItemChange") OR ((process == "Temoin" OR process == "Lis et Lead" OR process == "Readest") AND (subsystem == "com.apple.amp.mediaremote" OR NOT subsystem BEGINSWITH "com.apple."))'
+          (cd outils-essai/carte && xcodegen generate --quiet --spec carte-project.yml)
+          P=outils-essai/carte/Carte.xcodeproj
+          if [ -n "$appli" ]; then xcrun simctl install "$id" "$appli" || exit 1; xcrun simctl launch "$id" com.lisetlead.app; fi
+          xcodebuild build-for-testing -project $P -scheme Carte -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
+          seance() {
+            TEST_RUNNER_CARTE_N=$3 xcodebuild test-without-building -project $P -scheme Carte -destination "id=$id" -derivedDataPath /tmp/dd -only-testing:CarteUI/Carte/$1 > $S/xcodebuild-$2.txt 2>&1 &
+            local x=$!
+            for i in $(seq 1 300); do [ -f $S/pret-$2 ] && break; sleep 1; done
+            xcrun simctl launch "$id" com.lisetlead.app; sleep 2; touch $S/va-$2
+            wait $x; grep -E "error:|Test Case.*(passed|failed)" $S/xcodebuild-$2.txt | cut -c1-200
+          }
+          temoins() {
+            echo "$(date +%s) temoins, serie $1" >> $S/notes.txt
+            xcodebuild test-without-building -project $P -scheme Carte -destination "id=$id" -derivedDataPath /tmp/dd -only-testing:CarteUI/Carte/testTemoins 2>&1 | tee $S/xcodebuild-temoins-$1.txt | grep -E "error:|Test Case.*(passed|failed)" | cut -c1-200
+          }
+          if [ -n "$appli" ]; then
+            seance testCommencer commencer 1; seance testAppli appli1 1
+            xcrun simctl terminate "$id" com.lisetlead.app; temoins 1
+            xcrun simctl uninstall "$id" com.lisetlead.app; xcrun simctl install "$id" "$appli"; rm -f $S/pret-commencer $S/va-commencer
+            seance testCommencer commencer 2; seance testAppli appli2 2
+          else temoins 1; temoins 2; temoins 3; fi
+          sleep 2; kill $(jobs -p) 2>/dev/null
+          python3 -c "
+          import time
+          for l in open('$S/notes.txt'):
+              t, n = l.rstrip().split(' ', 1); print(time.strftime('%H:%M:%S', time.gmtime(int(t))), n)" | tee $S/recit.txt
+          gzip $S/mediaremoted.txt $S/springboard.txt $S/autres.txt; exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: carte-${{ matrix.n }}
+          path: /tmp/carte
+          retention-days: 5
