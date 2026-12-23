@@ -9,7 +9,10 @@ import { PSEUDO_CHOISI, pseudoEnAttente } from '@/app/library/utils/tutoriel';
 
 const useAuthMock = vi.fn();
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => useAuthMock() }));
-vi.mock('@/services/environment', () => ({ isWebAppPlatform: () => true }));
+vi.mock('@/services/environment', () => ({
+  isWebAppPlatform: () => true,
+  ourApiUrl: (chemin: string) => chemin,
+}));
 vi.mock('@/utils/access', () => ({ getAccessToken: async () => 'jeton' }));
 const mesures: string[] = [];
 vi.mock('@/utils/mesure', () => ({ mesurer: (e: string) => mesures.push(e) }));
