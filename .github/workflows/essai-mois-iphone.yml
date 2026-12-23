@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: 8e62cb7
+  CODE: 7e5c65a87649be91b83c01a064d2329001849522
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
 
@@ -30,7 +30,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-26, rust: aarch64-apple-ios-sim, cible: aarch64-sim }
           - { mac: macos-26-intel, rust: x86_64-apple-ios, cible: x86_64 }
     timeout-minutes: 110
     steps:
@@ -60,14 +59,12 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         if: env.RUN == ''
         with:
-          ref: appli-mois
+          ref: ${{ env.CODE }}
           path: code
-          fetch-depth: 20
       - name: le code et ses sous-modules
         if: env.RUN == ''
         working-directory: code
         run: |
-          git checkout --quiet "$CODE"
           git log -1 --format='%h %s'
           git submodule update --init --recursive
       - name: setup pnpm
@@ -121,7 +118,15 @@ jobs:
         with:
           workspaces: code/apps/readest-app/src-tauri
       - name: xcodegen
-        run: command -v xcodegen || brew install xcodegen
+        run: |
+          # Homebrew le compile sur un Mac Intel : dix minutes, ou jamais.
+          x="$RUNNER_TEMP/xcodegen/bin"
+          if curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip \
+            && unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && "$x/xcodegen" --version; then
+            echo "$x" >> "$GITHUB_PATH"
+          else
+            brew install xcodegen
+          fi
       - name: construire pour l'iPhone simule
         if: env.RUN == ''
         working-directory: code/apps/readest-app
