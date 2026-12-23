@@ -65,6 +65,13 @@ const chemin = () => js('location.pathname');
 const bouton = () => js("(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Me rappeler de lire'));if(!b)return false;b.scrollIntoView({block:'center'});return true})()");
 const cliquer = () => js("void([...document.querySelectorAll('button')].find(b=>b.innerText.includes('Me rappeler de lire')).click())");
 
+// Ce que le telephone sait du rappel : prefs, autorisation, alarmes, seau de veille.
+const diagnostic = (n) => { const u = sh(`dumpsys package ${PKG}`), al = sh('dumpsys alarm'), no = sh('dumpsys notification');
+  fs.writeFileSync(`${S}/${PARTIE}-diag-${n}.txt`, [sh('date'), sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`),
+    u.split('\n').filter((l) => /POST_NOTIFICATIONS|stopped=|userId=/.test(l)).join('\n'), 'seau ' + sh(`am get-standby-bucket ${PKG}`), 'pid ' + sh(`pidof ${PKG}`),
+    no.split('\n').filter((l) => l.includes(PKG)).slice(0, 20).join('\n'), '=== alarmes', al.split(/(?=\n +(?:RTC|ELAPSED)\S* #)/).filter((b) => b.includes(PKG)).join('').slice(0, 9000),
+    al.split('\n').map((l, i, t) => (l.includes(PKG) ? t.slice(Math.max(0, i - 1), i + 3).join('\n') : '')).filter(Boolean).slice(-25).join('\n--\n')].join('\n')); };
+
 async function preparer() {
   adb('root'); await dors(2500); adb('wait-for-device');
   sh('svc wifi disable'); sh('svc data disable'); sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0'); sh('svc power stayon true');
@@ -104,6 +111,8 @@ try {
     note('plus d’alarme', alarmes(), alarmes().length === 0); note('et plus de rappel affiche', affichees(), affichees().length === 0);
     await accueil(); note('heure', heure(4, '19:11')); await dors(20000); note('rien une fois coupe', affichees(), affichees().length === 0);
   } else {
+    if (PARTIE === 'redemarre') { await cliquer(); await dors(3500); note('autorisation touchee', toucher('permission_allow_button')); await dors(3500); note('alarmes', jours(alarmes()), jours(alarmes()).length === 7); }
+    else {
     // Refus, deux fois : Android ne repose plus la question.
     await cliquer(); await dors(3500); note('refus touche', toucher('permission_deny_button')); await dors(3000);
     let e = await appel('reading_reminder_state'); note('apres un refus', e, e?.enabled === false); note('bouton encore la', await bouton());
@@ -112,12 +121,13 @@ try {
     // Autorise dans les reglages du telephone.
     sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`); await aller('defi'); note('de nouveau propose', await bouton(), (await bouton()) === true);
     await cliquer(); await dors(3000); let a = alarmes(); note('alarmes', jours(a), jours(a).length === 7);
-    // Redemarrage, appli jamais rouverte.
+    }
+    diagnostic('avant'); // Redemarrage, appli jamais rouverte.
     adb('reboot'); await dors(15000); adb('wait-for-device'); await jusqua(() => sh('getprop sys.boot_completed').trim() === '1', 150000); await dors(20000); adb('root'); await dors(2500); adb('wait-for-device');
     note('heure apres redemarrage', sh('date "+%Y-%m-%d %H:%M %Z"').trim());
     { const x = await jusqua(() => { const l = alarmes(); return l.length ? l : null; }, 60000); note(`alarmes remises (${x.s} s)`, jours(x.v || []), jours(x.v || []).length === 7); }
-    sh('input keyevent 82'); note('fuseau remis (l’emulateur l’oublie)', fuseau('Europe/Paris') || sh('date +%Z').trim()); await dors(4000); note('alarmes a l’heure du fuseau', alarmes().slice(0, 2), alarmes().every((x) => x.includes(' 19:00')));
-    note('heure', heure(0, '18:58')); await dors(6000); note('rien avant 19 h', affichees(), affichees().length === 0); note('heure', heure(0, '19:11')); let r = await arrivee(); note(`rappel apres redemarrage (${r.s} s)`, r.v, r.v?.length === 1);
+    diagnostic('demarre'); sh('input keyevent 82'); note('fuseau remis (l’emulateur l’oublie)', fuseau('Europe/Paris') || sh('date +%Z').trim()); await dors(4000); note('alarmes a l’heure du fuseau', alarmes().slice(0, 2), alarmes().every((x) => x.includes(' 19:00')));
+    note('heure', heure(0, '18:58')); await dors(6000); note('rien avant 19 h', affichees(), affichees().length === 0); diagnostic('18h58'); sh('logcat -G 8M'); note('heure', heure(0, '19:11')); let r = await arrivee(); diagnostic('19h11'); note(`rappel apres redemarrage (${r.s} s)`, r.v, r.v?.length === 1);
     sh('am kill ' + PKG); await dors(1500); note('appli fermee', !sh(`pidof ${PKG}`).trim());
     note('rappel touche', await toucherRappel()); note('demarrage a froid ouvre', await chemin(), /^\/defi/.test(await chemin())); photo('froid');
     // Retour par les applis recentes : pas de second passage par le defi.
