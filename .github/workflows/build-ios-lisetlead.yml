@@ -21,6 +21,9 @@ on:
       - appli-ios-intel
       # The guided month (23 Dec 2026), on the Intel Mac too: two jobs dropped.
       - appli-mois
+      # The same code, asked to both kinds of Mac at once: the first to start is kept.
+      - appli-mois-ios
+      - appli-mois-ios-intel
 
 permissions:
   contents: read
@@ -35,7 +38,7 @@ env:
 
 jobs:
   build:
-    runs-on: ${{ contains(fromJSON('["appli-ios-intel", "appli-mois"]'), github.ref_name) && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ contains(fromJSON('["appli-ios-intel", "appli-mois", "appli-mois-ios-intel"]'), github.ref_name) && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
