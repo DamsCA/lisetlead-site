@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: e733a3c
+  CODE: 8e62cb7
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
 

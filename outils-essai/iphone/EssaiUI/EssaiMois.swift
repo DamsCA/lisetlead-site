@@ -63,13 +63,17 @@ final class EssaiMois: XCTestCase {
   }
 
   // « 0:12 » ecoulees, « −8:13 » restantes.
+  // Le signe est parfois une etiquette a part, juste avant.
   func temps() -> (Int?, Int?) {
-    var lu: Int?, reste: Int?
+    var lu: Int?, reste: Int?, moins = false
     for t in textes() {
-      let moins = t.hasPrefix("-") || t.hasPrefix("−") || t.hasPrefix("–")
-      let p = (moins ? String(t.dropFirst()) : t).split(separator: ":")
-      guard p.count == 2, p[1].count == 2, let m = Int(p[0]), let s = Int(p[1]) else { continue }
-      if moins { reste = m * 60 + s } else { lu = m * 60 + s }
+      if ["-", "−", "–"].contains(t) { moins = true; continue }
+      let colle = t.hasPrefix("-") || t.hasPrefix("−") || t.hasPrefix("–")
+      let p = (colle ? String(t.dropFirst()).trimmingCharacters(in: .whitespaces) : t).split(separator: ":")
+      if p.count == 2, p[1].count == 2, let m = Int(p[0]), let s = Int(p[1]) {
+        if colle || moins { reste = m * 60 + s } else { lu = m * 60 + s }
+      }
+      moins = false
     }
     return (lu, reste)
   }
