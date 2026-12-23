@@ -1,0 +1,27 @@
+name: Bouton
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  Temoin:
+    type: application
+    platform: iOS
+    sources:
+      - App2.swift
+      - SoundKeeper.swift
+      - { path: page-avant.js, buildPhase: resources }
+      - { path: page-apres.js, buildPhase: resources }
+    info:
+      path: Info.plist
+      properties: { UIBackgroundModes: [audio], UILaunchScreen: {}, CFBundleDisplayName: Temoin }
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.temoin, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+  BoutonUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Bouton.swift]
+    dependencies: [{ target: Temoin }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.boutonui, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+schemes:
+  Bouton:
+    build: { targets: { Temoin: all, BoutonUI: [test] } }
+    test: { targets: [BoutonUI] }

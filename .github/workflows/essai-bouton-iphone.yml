@@ -1,0 +1,81 @@
+name: Essai du bouton de l'ecran verrouille sur iPhone simule
+
+# ESSAI seulement : notre vrai lecteur, avant et apres la correction, dans une appli minuscule.
+# Sur l'ecran verrouille, le bouton dit-il « Pause » pendant que la voix lit, et l'arrete-t-il ?
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/bouton/**'
+      - '.github/workflows/essai-bouton-iphone.yml'
+permissions:
+  contents: read
+concurrency:
+  group: essai-bouton-iphone
+  cancel-in-progress: true
+jobs:
+  bouton:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: arm, mac: macos-26 }
+          - { n: arm2, mac: macos-26 }
+          - { n: intel, mac: macos-26-intel }
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: xcodegen, et un Xcode qui a son simulateur
+        run: |
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: le bouton
+        run: |
+          set +e -uo pipefail
+          S=/tmp/bouton; rm -rf $S; mkdir -p $S
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          k=max(t[0] for t in l); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])")
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array fr-FR
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float 10
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
+          j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand" OR eventMessage CONTAINS "Received state update")'
+          j garanties 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "cquiring assertion" OR eventMessage CONTAINS "nvalidating assertion" OR eventMessage CONTAINS "running-suspended")'
+          (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
+          (cd outils-essai/bouton && xcodegen generate --quiet --spec bouton-project.yml)
+          P=outils-essai/bouton/Bouton.xcodeproj
+          xcodebuild build-for-testing -project $P -scheme Bouton -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
+          xcrun simctl install "$id" /tmp/dd/Build/Products/Debug-iphonesimulator/Temoin.app || exit 1
+          # Lancee d'ici, et non par l'outil d'essai, qui interdirait a iOS de l'endormir.
+          (while sleep 0.5; do for f in $S/lancer-*; do [ -f "$f" ] || continue; m=${f#$S/lancer-}; rm "$f"
+            SIMCTL_CHILD_MODE=$m xcrun simctl launch --terminate-running-process "$id" com.lisetlead.temoin; sleep 2; touch "$S/va-$m"; done; done) &
+          xcodebuild test-without-building -project $P -scheme Bouton -destination "id=$id" -derivedDataPath /tmp/dd 2>&1 | tee $S/xcodebuild.txt | grep -E "BOUTON ===|error:|Test Case.*(passed|failed)" | cut -c1-330
+          kill $(jobs -p) 2>/dev/null
+          python3 -c "
+          import time
+          for l in open('$S/notes.txt'):
+              t, n = l.rstrip().split(' ', 1); print(time.strftime('%H:%M:%S', time.gmtime(int(t))), n)" > $S/recit.txt
+          gzip $S/mediaremoted.txt $S/garanties.txt; exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bouton-${{ matrix.n }}
+          path: /tmp/bouton
+          retention-days: 5
