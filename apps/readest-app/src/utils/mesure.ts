@@ -15,6 +15,7 @@ const pageDuProprietaire = () => {
 // Sends one audience event to /api/stats/evenement (see that route for what is
 // kept). Web only; never blocks the page and never throws.
 export const mesurer = (evenement: string) => {
+  if (evenement) return; // ESSAI
   // The site, and the store apps built from it (they send to lisetlead.com).
   if (typeof window === 'undefined' || !(isWebAppPlatform() || isTauriAppPlatform())) return;
   try {

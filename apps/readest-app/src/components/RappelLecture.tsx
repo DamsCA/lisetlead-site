@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
-import { rafraichirRappel } from '@/utils/rappelAppli';
+import { activerRappel, etatRappel, rafraichirRappel } from '@/utils/rappelAppli';
 
 // Phone apps only: each time the app is opened or comes back to the front, the
 // reading reminder's next days are planned again (utils/rappelAppli.ts), and a
@@ -31,6 +31,9 @@ export default function RappelLecture() {
       minuterie = window.setTimeout(() => void verifier(), SECOND_REGARD_MS);
     };
     auRetour();
+    window.setTimeout(async () => {
+      if ((await etatRappel()) === 'a_proposer') await activerRappel();
+    }, 6000);
     document.addEventListener('visibilitychange', auRetour);
     return () => {
       window.clearTimeout(minuterie);

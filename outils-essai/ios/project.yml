@@ -1,0 +1,16 @@
+name: Essai
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  EssaiUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Essai.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.essai
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  EssaiUI:
+    build: { targets: { EssaiUI: [test] } }
+    test: { targets: [EssaiUI] }

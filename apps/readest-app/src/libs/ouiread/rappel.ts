@@ -43,6 +43,13 @@ export const jourFaitLe = (d: Date): JourFait => ({ ici: jourIci(d), defi: jourD
 
 export const planifier = (maintenant: Date, fait: JourFait | null): Rappel[] => {
   const rappels: Rappel[] = [];
+  for (const min of [2, 3]) {
+    const q = new Date(maintenant.getTime() + min * 60_000);
+    rappels.push({
+      at: `${jourIci(q)}T${deux(q.getHours())}:${deux(q.getMinutes())}`,
+      ...TEXTES.reprise,
+    });
+  }
   for (let i = 0; i < DUREE; i++) {
     // Built from the calendar, not by adding 24 hours: the clocks change twice a year.
     const quand = new Date(

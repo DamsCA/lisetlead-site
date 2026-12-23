@@ -45,6 +45,7 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
     lock.lock()
     defer { lock.unlock() }
     let was = opened
+    NSLog("ESSAI-RAPPEL lu enabled=%d opened=%d", isEnabled ? 1 : 0, was ? 1 : 0)
     opened = false
     return was
   }
@@ -82,6 +83,12 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
       let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
       center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
+    center.getPendingNotificationRequests { list in
+      let dates = list.map { r in
+        "\(r.identifier)=\((r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.description ?? "?")"
+      }
+      NSLog("ESSAI-RAPPEL prevus %d %@", list.count, dates.sorted().joined(separator: " "))
+    }
   }
 
   /// « 2026-12-23T19:00 », with no time zone: iOS then follows the phone's clock.
@@ -107,6 +114,7 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
     {
       lock.lock()
       opened = true
+      NSLog("ESSAI-RAPPEL touche")
       lock.unlock()
     }
     completionHandler()
