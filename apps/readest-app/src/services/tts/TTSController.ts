@@ -11,6 +11,7 @@ import {
   TTSVoice,
 } from './types';
 import { cleanSSMLForSpeech, createTTSNodeFilter } from './ttsText';
+import { separatePdfLines } from './pdfPages';
 import { ttsTextWalker } from '@/utils/ttsTextWalker';
 import { WebSpeechClient } from './WebSpeechClient';
 import { NativeTTSClient } from './NativeTTSClient';
@@ -410,6 +411,8 @@ export class TTSController extends EventTarget {
     if (this.view.tts && this.view.tts.doc === doc) {
       return true;
     }
+
+    separatePdfLines(doc);
 
     const { TTS } = await import('foliate-js/tts.js');
     let granularity: TTSGranularity = this.view.language.isCJK ? 'sentence' : 'word';

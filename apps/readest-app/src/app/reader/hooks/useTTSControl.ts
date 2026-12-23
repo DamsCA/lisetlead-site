@@ -25,6 +25,7 @@ import {
 } from '@/services/translators';
 import { TauriMediaSession } from '@/libs/mediaSession';
 import { eventDispatcher } from '@/utils/event';
+import { pdfPagesLanguage } from '@/services/tts/pdfPages';
 import { genSSMLRaw, parseSSMLLang } from '@/utils/ssml';
 import { throttle } from '@/utils/throttle';
 import { isCfiInLocation } from '@/utils/cfi';
@@ -829,7 +830,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         }
       }
 
-      const primaryLang = bookData.book.primaryLanguage;
+      let primaryLang = bookData.book.primaryLanguage;
+      // Asked now, answered by the time the voices are ready, like the next one.
+      const pagesLang =
+        bookData.book.format === 'PDF' && bookData.isFixedLayout
+          ? pdfPagesLanguage(view.book.sections, ttsFromIndex).catch(() => '')
+          : '';
       // One of our books, and no voice chosen for it in the voice panel
       // (viewSettings.ttsVoice): read with the voice its shared audio is made
       // in (TTSController.readWithSharedBookVoice). French books only: that
@@ -971,6 +977,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         await ttsController.init();
         if (await ourBook) await ttsController.readWithSharedBookVoice();
         await ttsController.initViewTTS(ttsFromIndex);
+        primaryLang = (await pagesLang) || primaryLang;
         ttsController.updateHighlightOptions(
           getTTSHighlightOptions(viewSettings.ttsHighlightOptions, viewSettings.isEink),
         );

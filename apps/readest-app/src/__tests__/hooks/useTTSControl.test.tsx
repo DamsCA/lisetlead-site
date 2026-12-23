@@ -219,6 +219,7 @@ vi.mock('@/app/reader/hooks/useTTSMediaSession', () => ({
 // Imports must come AFTER vi.mock calls so they pick up the mocked modules.
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { eventDispatcher } from '@/utils/event';
+import { parseSSMLLang } from '@/utils/ssml';
 import { useReaderStore } from '@/store/readerStore';
 
 const getSetTTSEnabledMock = () =>
@@ -267,6 +268,53 @@ describe('useTTSControl concurrent tts-speak events', () => {
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await Promise.all([p1, p2]);
     });
+  });
+});
+
+describe('useTTSControl reading the original pages of a PDF', () => {
+  const { book, isFixedLayout } = mockBookData;
+  const { sections } = mockView.book;
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    vi.mocked(parseSSMLLang).mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    Object.assign(mockBookData, { book, isFixedLayout });
+    mockView.book.sections = sections;
+  });
+
+  const languageGiven = async (pageText: string) => {
+    const createDocument = async () => {
+      const doc = document.implementation.createHTMLDocument('');
+      doc.body.innerHTML = `<div class="textLayer"><span>${pageText}</span></div>`;
+      return doc;
+    };
+    const page = { id: 0, createDocument };
+    Object.assign(mockBookData, { book: { ...book, format: 'PDF' }, isFixedLayout: true });
+    mockView.book.sections = [page];
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    return vi.mocked(parseSSMLLang).mock.calls[0]?.[1];
+  };
+
+  it('goes by the language of their text, not the one the book was given', async () => {
+    const french =
+      'Ceci est la première page du document et elle est pour vous. Le texte dit que la voix ' +
+      'ne doit pas se tromper dans une langue qui est la nôtre, sur les pages et dans les titres.';
+    expect(await languageGiven(french)).toBe('fr');
+  });
+
+  it('keeps the language of the book when the text does not tell', async () => {
+    expect(await languageGiven('2026')).toBe('en');
   });
 });
 

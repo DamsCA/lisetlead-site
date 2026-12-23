@@ -130,9 +130,11 @@ const TTSPanel = ({
   const viewSettings = getViewSettings(bookKey);
   const locale = getLocale();
 
-  // The languages read aloud, the book's first, then the translation's.
+  // The languages read aloud, the book's first, then the translation's. A PDF
+  // read as its pages has only the one found in its text (services/tts/pdfPages).
   const [langs] = useState(() => {
-    const list = [getBookData(bookKey)?.book?.primaryLanguage, ttsLang];
+    const { book, isFixedLayout } = getBookData(bookKey) ?? {};
+    const list = [book?.format === 'PDF' && isFixedLayout ? '' : book?.primaryLanguage, ttsLang];
     if (viewSettings?.translationEnabled) {
       list.splice(1, 0, viewSettings.translateTargetLang || getLocale());
     }
