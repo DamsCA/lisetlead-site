@@ -1,5 +1,6 @@
 import AVFoundation
 import UIKit
+import WebKit
 import os
 
 private let log = Logger(
@@ -17,6 +18,11 @@ private let log = Logger(
 /// then « nothing left ». The web view had already set the page aside, and the voice went
 /// silent for 20 seconds between two recordings (simulated iPhone, 23 Dec 2026).
 ///
+/// The page must stay awake too. Ten seconds after its last sound, a voice paused or a
+/// recording slow to come, the web view puts it to sleep: the lock screen's « play » would
+/// speak to nobody. It spares a page that still owes the app the answer to a script, so the
+/// page is asked for one that only comes with the end of the voice.
+///
 /// Everything here runs on the main thread.
 final class SoundKeeper: NSObject {
   static let shared = SoundKeeper()
@@ -30,10 +36,14 @@ final class SoundKeeper: NSObject {
   private var pausedAt: Date?
   private var timer: Timer?
   private var player: AVAudioPlayer?
+  private weak var page: WKWebView?
+  private var asked = 0
 
   /// A voice is about to read.
-  func begin() {
+  func begin(_ page: WKWebView?) {
     pausedAt = nil
+    self.page = page
+    hold()
     guard !open else { return }
     open = true
     let center = NotificationCenter.default
@@ -50,7 +60,10 @@ final class SoundKeeper: NSObject {
   func reading(_ yes: Bool) {
     guard open else { return }
     pausedAt = yes ? nil : (pausedAt ?? Date())
-    if yes, timer != nil { check() }
+    guard yes else { return }
+    // Again: a phone that slept through a long pause has dropped the script before.
+    hold()
+    if timer != nil { check() }
   }
 
   /// The voice is over.
@@ -59,6 +72,8 @@ final class SoundKeeper: NSObject {
     pausedAt = nil
     NotificationCenter.default.removeObserver(self)
     rest()
+    page?.evaluateJavaScript(
+      "globalThis.voiceDone?.splice(0).forEach((done) => done())", in: nil, in: .defaultClient)
   }
 
   @objc private func watch() {
@@ -74,6 +89,19 @@ final class SoundKeeper: NSObject {
     timer = nil
     player?.stop()
     player = nil
+  }
+
+  /// Asks the page for the script that ends with the voice.
+  private func hold() {
+    asked += 1
+    let mine = asked
+    page?.callAsyncJavaScript(
+      "await new Promise((done) => (globalThis.voiceDone ??= []).push(done))",
+      in: nil, in: .defaultClient
+    ) { [weak self] answer in
+      // The page is gone, and its voice with it.
+      if case .failure = answer, let self = self, mine == self.asked { self.end() }
+    }
   }
 
   private func check() {
