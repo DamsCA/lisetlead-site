@@ -112,6 +112,7 @@ class ReadingReminderArgs {
     var title: String = ""
     var body: String = ""
     var always: Boolean = false
+    var until: String? = null
 }
 
 @InvokeArg

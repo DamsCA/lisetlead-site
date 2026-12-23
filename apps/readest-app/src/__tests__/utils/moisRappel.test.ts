@@ -213,10 +213,32 @@ describe('the end of a trial, said by the app itself', () => {
     seraRenouvele.mockResolvedValue(false);
     expect(await noterEssai({ ...essai, prix: '' })).toMatchObject({ le: '', arrete: true });
     expect(quand()).toEqual([]);
-    // One begun just now is not asked about.
-    seraRenouvele.mockClear();
-    expect(await noterEssai(essai)).not.toHaveProperty('arrete');
-    expect(seraRenouvele).not.toHaveBeenCalled();
+  });
+
+  it('begun here, stopped, then its end confirmed: it stays stopped', async () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    expect(await noterEssai(essai)).toMatchObject({ le: '28 décembre' });
+    // Stopped in the store, which the app hears of at its next opening.
+    seraRenouvele.mockResolvedValue(false);
+    await relireEssai();
+    const confirme = { ...essai, fin: le(30, 15).toISOString() };
+    for (const boutique of [false, null]) {
+      seraRenouvele.mockResolvedValue(boutique);
+      expect(await noterEssai(confirme)).toMatchObject({ le: '', arrete: true });
+      expect(quand()).toEqual([]);
+    }
+    expect(lireMois()!.essai!.fin).toBe(confirme.fin);
+    // Taken up again there.
+    seraRenouvele.mockResolvedValue(true);
+    expect(await noterEssai(confirme)).toMatchObject({ le: '28 décembre' });
+  });
+
+  it('a store that keeps silent is not waited for: the end is announced', async () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    seraRenouvele.mockReturnValue(new Promise(() => {}));
+    const attente = noterEssai(essai);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await attente).toMatchObject({ le: '28 décembre' });
   });
 
   it('none after all: nothing is announced any more', async () => {

@@ -16,7 +16,30 @@ export const dynamic = 'force-dynamic';
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
-// ---------- Route ----------
+// ---------- Routes ----------
+
+/**
+ * What this account has in the stores, whichever phone it was taken with: since when,
+ * and until when. The app tells the end of the free days by it. Read only: what a
+ * phone's store has may be somebody else's, and would be moved to this account.
+ */
+export async function GET(req: Request): Promise<Response> {
+  const { user } = await validateUserAndToken(req.headers.get('authorization'));
+  if (!user) return json(401, { error: 'NOT_AUTHENTICATED' });
+  const { data, error } = await createSupabaseAdminClient()
+    .from('store_subscriptions')
+    .select('created_at, expires_at')
+    .eq('user_id', user.id)
+    .eq('status', 'active')
+    .gt('expires_at', new Date().toISOString());
+  if (error) {
+    console.error('store_subscriptions read', error);
+    return json(503, { error: 'read failed' });
+  }
+  return json(200, {
+    abonnements: (data ?? []).map((l) => ({ depuis: l.created_at, fin: l.expires_at })),
+  });
+}
 
 export async function POST(req: Request): Promise<Response> {
   const { user } = await validateUserAndToken(req.headers.get('authorization'));

@@ -120,6 +120,15 @@ describe('the challenge’s reminder and the guided month', () => {
     expect([...telephone.prevus].map(jour)).toEqual([...telephone.prevus].map(jour).sort());
   });
 
+  it('a trial longer than the days planned: its warning is among them all the same', async () => {
+    await activerNotifications();
+    poser({ essai: { ...essai, fin: '2027-01-22T12:00:00Z' } });
+    await rafraichirRappel();
+    expect(telephone.prevus).toHaveLength(7);
+    expect(telephone.prevus.filter((r) => r.always)).toEqual([telephone.prevus.at(-1)]);
+    expect(telephone.prevus.at(-1)!.at).toBe('2027-01-20T10:00');
+  });
+
   it('that day stays without the challenge’s, also once the warning is past', async () => {
     await activerNotifications();
     poser({ essai });

@@ -152,11 +152,14 @@ describe('an iPhone', () => {
   it('Plus taken with another phone: its free days are found once, without any window', async () => {
     memoire.set('token', 'plus');
     memoire.set('user', JSON.stringify({ id: 'u1' }));
-    restaurer.mockResolvedValue([achat()]);
+    repondre.mockImplementation(async () =>
+      Response.json({ abonnements: [{ depuis: '2026-12-23T10:00:00.000Z', fin }] }),
+    );
     expect(await finirAchat()).toEqual({ ok: true, fin, essai: '' });
     expect(await finirAchat()).toBeNull();
-    expect(restaurer.mock.calls).toEqual([[true]]);
-    // Nothing is under way: the App Store has nothing to tell later.
+    expect(repondre).toHaveBeenCalledTimes(1);
+    // The App Store of this phone may be somebody else's, and nothing is under way.
+    expect(restaurer).not.toHaveBeenCalled();
     expect(ecouter).not.toHaveBeenCalled();
   });
 

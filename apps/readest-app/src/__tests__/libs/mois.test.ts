@@ -196,6 +196,11 @@ describe('the month’s reminders', () => {
   afterEach(() => vi.unstubAllEnvs());
   const matin = new Date(2026, 11, 23, 9);
   const essai = { fin: new Date(2026, 11, 30, 9).toISOString(), prix: '59,99 € par an' };
+  const FIN = {
+    ...TEXTES.essai('30 décembre', '59,99 € par an'),
+    always: true,
+    until: '2026-12-30T09:00',
+  };
 
   it('comes once a day at the hour chosen, and changes its words after the first', () => {
     const r = planifierMois(matin, avec({ 1: '2026-12-22' }, { heure: '07:30' }));
@@ -216,19 +221,32 @@ describe('the month’s reminders', () => {
     const r = planifierMois(matin, avec({ 1: '2026-12-22' }, { heure: '21:00', essai }));
     const avis = r.filter((x) => x.title.includes('essai'));
     expect(avis).toEqual([
-      // Shown even to who is listening at that hour.
-      { at: '2026-12-28T21:00', always: true, ...TEXTES.essai('30 décembre', '59,99 € par an') },
+      // Shown even to who is listening at that hour, and once the phone is on again.
+      { at: '2026-12-28T21:00', ...FIN },
     ]);
     expect(r.at(-1)!.at).toBe('2026-12-29T21:00');
+  });
+
+  it('a longer trial: its warning is planned already, for the app may stay closed', () => {
+    const long = { ...essai, fin: new Date(2027, 0, 22, 9).toISOString() };
+    const r = planifierMois(matin, avec({ 1: '2026-12-22' }, { heure: '21:00', essai: long }));
+    expect(r).toHaveLength(DUREE);
+    expect(r.at(-2)!.at).toBe('2026-12-28T21:00');
+    expect(r.at(-1)).toMatchObject({
+      at: '2027-01-20T21:00',
+      title: 'Votre essai se termine le 22 janvier',
+      always: true,
+      until: '2027-01-22T09:00',
+    });
+    const seul = planifierMois(matin, avec({ 1: '2026-12-22' }, { essai: long }));
+    expect(seul.map((x) => x.at)).toEqual(['2027-01-20T10:00']);
   });
 
   it('planned again after its hour, comes the next day, once, unless the app said it', () => {
     const soir = new Date(2026, 11, 28, 22);
     const faits = { 1: '2026-12-22' };
     const r = planifierMois(soir, avec(faits, { heure: '21:00', essai }));
-    expect(r).toEqual([
-      { at: '2026-12-29T21:00', always: true, ...TEXTES.essai('30 décembre', '59,99 € par an') },
-    ]);
+    expect(r).toEqual([{ at: '2026-12-29T21:00', ...FIN }]);
     const dit = planifierMois(
       soir,
       avec(faits, { heure: '21:00', essai: { ...essai, dit: '2026-12-28' } }),

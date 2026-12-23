@@ -31,6 +31,8 @@ export type Rappel = {
   body: string;
   /** Shown even while the app is in use; the others are then of no use. */
   always?: boolean;
+  /** Still shown until then, on an Android phone that was off at that time. */
+  until?: string;
 };
 
 /** The last day whose 15 minutes were done: on the phone's calendar, and the challenge's (UTC). */

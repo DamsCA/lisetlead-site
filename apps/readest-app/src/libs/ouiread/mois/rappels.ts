@@ -79,12 +79,20 @@ export const avertissement = (e: EtatMois, maintenant: Date): Date | null => {
 /** Shown by the app itself on the day of the warning, or since. */
 export const finDite = (e: EtatMois, quand: Date) => (e.essai?.dit ?? '') >= jourIci(quand);
 
+const aLHeure = (jour: string, h: number, m: number) => `${jour}T${deux(h)}:${deux(m)}`;
+
 export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
   const [h, m] = heureChoisie(e) ?? HEURE_ESSAI;
   const n = heureChoisie(e) ? prochaine(e) : null;
   const s = n ? seance(n) : undefined;
   const fin = e.essai ? new Date(e.essai.fin) : null;
   const quandPrevenir = avertissement(e, maintenant);
+  const prevenir = (at: string, fin: Date): Rappel => ({
+    at,
+    ...TEXTES.essai(jourEnMots(fin), e.essai!.prix),
+    always: true,
+    until: aLHeure(jourIci(fin), fin.getHours(), fin.getMinutes()),
+  });
   const rappels: Rappel[] = [];
   let premier = true;
   let averti = false;
@@ -100,7 +108,7 @@ export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
     if (quand <= maintenant) continue;
     if (fin && quand >= fin) break;
     const ici = jourIci(quand);
-    const at = `${ici}T${deux(h)}:${deux(m)}`;
+    const at = aLHeure(ici, h, m);
     if (fin && quandPrevenir && !averti) {
       const jour = jourIci(quandPrevenir);
       const manque =
@@ -109,7 +117,7 @@ export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
         // Later than that, an iPhone's reader could only be told of a payment.
         fin.getTime() - quand.getTime() > MARGE_MS;
       if (ici === jour || manque) {
-        rappels.push({ at, ...TEXTES.essai(jourEnMots(fin), e.essai!.prix), always: true });
+        rappels.push(prevenir(at, fin));
         averti = true;
         premier = false;
         continue;
@@ -119,6 +127,11 @@ export const planifierMois = (maintenant: Date, e: EtatMois): Rappel[] => {
     const texte = premier ? TEXTES.jour : TEXTES.attend;
     rappels.push({ at, ...texte(s.jour, s.titre, s.minutes) });
     premier = false;
+  }
+  // A trial longer than these days: its warning is planned already, for the app may
+  // not be opened again before it.
+  if (fin && quandPrevenir && !averti && quandPrevenir > maintenant) {
+    return [...rappels.slice(0, DUREE - 1), prevenir(aLHeure(jourIci(quandPrevenir), h, m), fin)];
   }
   return rappels;
 };

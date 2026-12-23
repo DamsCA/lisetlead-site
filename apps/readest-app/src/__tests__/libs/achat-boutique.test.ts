@@ -233,6 +233,22 @@ describe('paid, and the app is closed before our check answers', () => {
     expect(noterEssai).toHaveBeenCalledTimes(1);
   });
 
+  it('or once the store says, later, that they were: our check may still be silent', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-23T10:00:00Z') });
+    // A card refused, then accepted: the app never heard of the purchase itself.
+    acheter.mockResolvedValue({ ...achat(), purchaseState: 'pending' });
+    await acheterPlus('lisetlead_plus:annuel', '59,99 € par an', 7);
+    expect(noterEssai).not.toHaveBeenCalled();
+    restaurer.mockResolvedValue([achat()]);
+    repondre.mockRejectedValue(new TypeError('Failed to fetch'));
+    const attente = finirAchat();
+    await vi.runAllTimersAsync();
+    expect(await attente).toEqual({ ok: false, raison: 'verification' });
+    expect(noterEssai.mock.calls).toEqual([
+      [{ fin: '2026-12-30T10:00:00.000Z', prix: '59,99 € par an' }],
+    ]);
+  });
+
   it('and no more, when our check says that there were none', async () => {
     acheter.mockResolvedValue(achat());
     for (const dit of [{ plan: 'plus', expiresAt: '2027-12-23T10:00:00Z' }, { plan: 'free' }]) {
@@ -344,37 +360,56 @@ describe('paid while the app was closed: it never received the purchase', () => 
 
 describe('Plus is open, and this phone does not know by what', () => {
   let appli: Awaited<ReturnType<typeof rouvrir>>;
+  const depuis = '2026-12-23T10:00:00.000Z';
+  const fin = '2026-12-30T10:00:00.000Z';
+  /** What our server says this account has. */
+  const compte = (...abonnements: { depuis: string; fin: string }[]) =>
+    repondre.mockImplementation(async () => Response.json({ abonnements }));
   beforeEach(async () => {
     memoire.set('token', 'plus');
     appli = await rouvrir();
   });
 
   it('free days taken with another phone, or before the app was installed again', async () => {
-    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
-    const fin = '2026-12-30T10:00:00.000Z';
+    compte({ depuis, fin });
     // Their price is not known here.
     expect(await appli.finirAchat()).toEqual({ ok: true, fin, essai: '' });
     expect(await appli.finirAchat()).toBeNull();
     expect(repondre).toHaveBeenCalledTimes(1);
+    const [url, init] = repondre.mock.calls[0]!;
+    expect(url).toBe('https://exemple.test/api/store/verify');
+    expect(init.headers).toEqual({ Authorization: 'Bearer jeton' });
   });
 
-  it('a store that does not answer is asked again, one that has nothing is not', async () => {
-    restaurer.mockRejectedValueOnce('no store');
-    expect(await appli.finirAchat()).toBeNull();
-    expect(memoire.has('lel-achat-connu')).toBe(false);
-    expect(await appli.finirAchat()).toBeNull();
-    expect(memoire.get('lel-achat-connu')).toBe('u1');
-    // Then, as for everybody: only what the app never received.
+  it('what this phone’s store has may be somebody else’s: it is left to them', async () => {
+    compte({ depuis: '2026-11-02T10:00:00.000Z', fin: '2027-11-02T10:00:00.000Z' });
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
     expect(await appli.finirAchat()).toBeNull();
-    expect(repondre).not.toHaveBeenCalled();
+    expect(await appli.finirAchat()).toBeNull();
+    // Checked, it would be moved to this account, and its owner would lose Plus.
+    expect(repondre.mock.calls.filter(([, init]) => init.method === 'POST')).toEqual([]);
   });
 
-  it('the stores’ own test purchases, a day long, are no free days', async () => {
-    restaurer.mockResolvedValue([achat()]);
-    const fin = '2026-12-24T10:00:00.000Z';
-    repondre.mockResolvedValue(Response.json({ plan: 'plus', expiresAt: fin }));
-    expect(await appli.finirAchat()).toEqual({ ok: true, fin });
+  it('a server that does not answer, or does not know how yet, is asked again', async () => {
+    repondre.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await appli.finirAchat()).toBeNull();
+    repondre.mockResolvedValueOnce(new Response(null, { status: 405 }));
+    expect(await appli.finirAchat()).toBeNull();
+    expect(memoire.has('lel-achat-connu')).toBe(false);
+    // Opened by the site, or given: nothing from the stores, and never asked again.
+    compte();
+    expect(await appli.finirAchat()).toBeNull();
+    expect(memoire.get('lel-achat-connu')).toBe('u1');
+    expect(await appli.finirAchat()).toBeNull();
+    expect(repondre).toHaveBeenCalledTimes(3);
+  });
+
+  it('a paid period, and the stores’ own test purchases, are no free days', async () => {
+    compte(
+      { depuis, fin: '2027-01-23T10:00:00.000Z' },
+      { depuis, fin: '2026-12-24T10:00:00.000Z' },
+    );
+    expect(await appli.finirAchat()).toBeNull();
   });
 
   it('known already after a purchase here', async () => {

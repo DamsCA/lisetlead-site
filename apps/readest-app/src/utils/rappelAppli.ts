@@ -101,12 +101,11 @@ const planifierIci = async () => {
   if (!mois?.quotidien && lire(CLE_DEFI)) {
     const pris = [...reminders.map((r) => r.at), ...dejaVenus()].map((at) => at.slice(0, 10));
     if (mois?.annonce) pris.push(mois.annonce);
-    reminders = [
-      ...reminders,
-      ...planifier(new Date(), jourFait()).filter((r) => !pris.includes(r.at.slice(0, 10))),
-    ]
-      .sort((a, b) => a.at.localeCompare(b.at))
-      .slice(0, DUREE);
+    const defi = planifier(new Date(), jourFait()).filter((r) => !pris.includes(r.at.slice(0, 10)));
+    // The phone takes DUREE of them: never at the cost of the month's.
+    reminders = [...reminders, ...defi.slice(0, DUREE - reminders.length)].sort((a, b) =>
+      a.at.localeCompare(b.at),
+    );
   }
   return confier(true, reminders);
 };

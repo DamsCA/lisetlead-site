@@ -49,13 +49,18 @@ export interface Annonce {
  * closed now, and not opened again before that end. Null: there was none after all.
  */
 export const noterEssai = async (essai: EtatMois['essai']): Promise<Annonce> => {
-  // Without its price (see Achat), it was not begun just now: the one noted here is
-  // kept, and it may have been stopped since.
-  changerMois((e) => ({
-    ...e,
-    essai: essai && { ...essai, prix: essai.prix || (essaiEnCours(e, new Date())?.prix ?? '') },
-  }));
-  const arrete = !!essai && !essai.prix && (await relireEssai());
+  // Free days are given once: the ones noted already are these. Their price is kept
+  // (see Achat), and that they were stopped, or their end said.
+  changerMois((e) => {
+    const avant = essaiEnCours(e, new Date());
+    return {
+      ...e,
+      essai: essai && { ...avant, ...essai, prix: essai.prix || (avant?.prix ?? '') },
+    };
+  });
+  // Our check may come long after the purchase: it may have been stopped since.
+  if (essai) await Promise.race([relireEssai(), new Promise((r) => setTimeout(r, 2000))]);
+  const arrete = !!lireMois()?.essai?.arrete;
   await replanifierRappel();
   const at = rappelEssai()[0]?.at;
   return {

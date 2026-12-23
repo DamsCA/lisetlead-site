@@ -8,17 +8,32 @@ const parti = '22222222-2222-4222-8222-222222222222';
 const encore = '33333333-3333-4333-8333-333333333333';
 
 const enregistre = vi.fn(async (_row: Record<string, unknown>) => ({ error: null }));
+/** Who asks, and what the table answers to a reading of several rows. */
+let qui: string | null = moi;
+let lignes: { data: unknown[] | null; error: unknown } = { data: [], error: null };
+const filtres: unknown[][] = [];
 /** The later period of this subscription that is already recorded, if any. */
 let suite: { expires_at: string } | null = null;
-const cherche = (): Record<string, unknown> => ({
-  eq: () => cherche(),
-  gt: () => cherche(),
-  maybeSingle: async () => ({ data: suite, error: null }),
-});
+const cherche = (): Record<string, unknown> => {
+  const garde =
+    (nom: string) =>
+    (...a: unknown[]) => {
+      filtres.push([nom, ...a]);
+      return cherche();
+    };
+  return {
+    eq: garde('eq'),
+    gt: garde('gt'),
+    maybeSingle: async () => ({ data: suite, error: null }),
+    // Awaited as it is: every row.
+    // biome-ignore lint/suspicious/noThenProperty: the database's own way to answer.
+    then: (suivre: (r: typeof lignes) => unknown) => suivre(lignes),
+  };
+};
 const comptes = new Set([moi, encore]);
 
 vi.mock('@/utils/access', () => ({
-  validateUserAndToken: async () => ({ user: { id: moi } }),
+  validateUserAndToken: async () => ({ user: qui ? { id: qui } : null }),
 }));
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
@@ -34,7 +49,7 @@ vi.mock('@/utils/supabase', () => ({
   }),
 }));
 
-import { POST } from '@/app/api/store/verify/route';
+import { GET, POST } from '@/app/api/store/verify/route';
 
 const b64 = (o: unknown) =>
   btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -88,6 +103,9 @@ beforeEach(() => {
   enregistre.mockClear();
   suite = null;
   finPeriode = 86_400_000;
+  qui = moi;
+  lignes = { data: [], error: null };
+  filtres.length = 0;
 });
 
 describe('a TestFlight purchase', () => {
@@ -210,5 +228,37 @@ describe('a purchase tied to another Lis et Lead account', () => {
     const res = await demande();
     expect(res.status).toBe(200);
     expect(enregistre.mock.calls[0]?.[0]).toMatchObject({ user_id: moi });
+  });
+});
+
+// The app of a reader who took Plus with another phone tells the end of the free
+// days by this. It must never move a subscription to whoever asks.
+describe('what an account has in the stores', () => {
+  const demander = () =>
+    GET(
+      new Request('https://lisetlead.com/api/store/verify', {
+        headers: { authorization: 'Bearer x' },
+      }),
+    );
+
+  it('says since when, and until when; only what is theirs and goes on', async () => {
+    const [depuis, fin] = ['2026-12-23T10:00:00+00:00', '2026-12-30T10:00:00+00:00'];
+    lignes = { data: [{ created_at: depuis, expires_at: fin }], error: null };
+    const res = await demander();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ abonnements: [{ depuis, fin }] });
+    expect(filtres).toEqual([
+      ['eq', 'user_id', moi],
+      ['eq', 'status', 'active'],
+      ['gt', 'expires_at', expect.stringMatching(/^20\d\d-/)],
+    ]);
+    expect(enregistre).not.toHaveBeenCalled();
+  });
+
+  it('nobody signed in, or a table that does not answer: says so', async () => {
+    lignes = { data: null, error: { message: 'down' } };
+    expect((await demander()).status).toBe(503);
+    qui = null;
+    expect((await demander()).status).toBe(401);
   });
 });

@@ -36,8 +36,11 @@ internal object ReadingReminders {
     private const val PREF_ENABLED = "enabled"
     private const val PREF_REMINDERS = "reminders"
 
-    /** The last day a reminder was shown, or passed over because the app was in use. */
+    /** The day of the last reminder that was shown, or passed over. */
     private const val PREF_HANDLED_DAY = "handled_day"
+
+    /** The day the phone last showed one, which may be later: it was off at that time. */
+    private const val PREF_SHOWN_DAY = "shown_day"
 
     private const val CHANNEL = "rappels"
     private const val NOTIFICATION_ID = 1900
@@ -46,18 +49,16 @@ internal object ReadingReminders {
 
     /** A phone switched on again late in the evening still reminds, but never at night. */
     private const val LATE_MS = 4 * 3_600_000L
-    /** The end of a free trial is said whenever the phone is switched on again. */
-    private const val LATE_ALWAYS_MS = 14 * 3_600_000L
 
     private class Reminder(
         val time: Long,
         val title: String,
         val body: String,
         /** Shown even while the app is in use: the end of a free trial. */
-        val always: Boolean
-    ) {
-        val latest get() = time + if (always) LATE_ALWAYS_MS else LATE_MS
-    }
+        val always: Boolean,
+        /** Of no use from then on: the trial is over. */
+        val latest: Long
+    )
 
     @Volatile
     private var opened = false
@@ -92,7 +93,7 @@ internal object ReadingReminders {
         reminders.take(MAX_REMINDERS).forEach {
             list.put(
                 JSONObject().put("at", it.at).put("title", it.title).put("body", it.body)
-                    .put("always", it.always)
+                    .put("always", it.always).put("until", it.until)
             )
         }
         prefs(context).edit()
@@ -115,32 +116,42 @@ internal object ReadingReminders {
             alarmIntent(context, code, PendingIntent.FLAG_NO_CREATE)?.let { alarms.cancel(it) }
         }
         if (!isEnabled(context)) return
-        val now = System.currentTimeMillis()
-        val handled = prefs(context).getString(PREF_HANDLED_DAY, null)
-        stored(context)
-            .filter { it.latest > now && dayOf(it.time) != handled }
-            .forEachIndexed { i, reminder ->
-                val onTime = alarmIntent(context, i * 2, 0)!!
-                val throughDoze = alarmIntent(context, i * 2 + 1, 0)!!
-                alarms.setWindow(AlarmManager.RTC_WAKEUP, reminder.time, WINDOW_MS, onTime)
-                AlarmManagerCompat.setAndAllowWhileIdle(
-                    alarms, AlarmManager.RTC_WAKEUP, reminder.time, throughDoze
-                )
-            }
+        remaining(context).forEachIndexed { i, reminder ->
+            val onTime = alarmIntent(context, i * 2, 0)!!
+            val throughDoze = alarmIntent(context, i * 2 + 1, 0)!!
+            alarms.setWindow(AlarmManager.RTC_WAKEUP, reminder.time, WINDOW_MS, onTime)
+            AlarmManagerCompat.setAndAllowWhileIdle(
+                alarms, AlarmManager.RTC_WAKEUP, reminder.time, throughDoze
+            )
+        }
     }
 
-    /** An alarm went off: shows the reminder whose time has just come, once a day at most. */
+    /** Those still to be shown, also one whose time came while the phone was off. */
+    private fun remaining(context: Context): List<Reminder> {
+        val now = System.currentTimeMillis()
+        val handled = prefs(context).getString(PREF_HANDLED_DAY, null)
+            // Later than today, the phone's clock was set back since.
+            ?.takeIf { it <= dayOf(now) } ?: ""
+        return stored(context).filter { it.latest > now && dayOf(it.time) > handled }
+    }
+
+    /**
+     * An alarm went off: shows the reminder whose time has come. One a day at most,
+     * but for the end of a free trial: that one comes first, and always.
+     */
     fun fire(context: Context) {
         if (!isEnabled(context)) return
         val now = System.currentTimeMillis()
+        val due = remaining(context).filter { it.time <= now }
+        val reminder = due.firstOrNull { it.always } ?: due.lastOrNull() ?: return
         val today = dayOf(now)
-        if (prefs(context).getString(PREF_HANDLED_DAY, null) == today) return
-        val reminder = stored(context).lastOrNull { it.time <= now && it.latest > now } ?: return
-        prefs(context).edit().putString(PREF_HANDLED_DAY, today).apply()
-        if (!reminder.always && isAppInUse()) {
-            Log.d(TAG, "The app is in use: no reminder today")
+        val shownToday = prefs(context).getString(PREF_SHOWN_DAY, null) == today
+        prefs(context).edit().putString(PREF_HANDLED_DAY, dayOf(reminder.time)).apply()
+        if (!reminder.always && (shownToday || isAppInUse())) {
+            Log.d(TAG, "One today already, or the app is in use: no reminder")
             return
         }
+        prefs(context).edit().putString(PREF_SHOWN_DAY, today).apply()
         show(context, reminder)
     }
 
@@ -206,11 +217,13 @@ internal object ReadingReminders {
             (0 until list.length()).mapNotNull { i ->
                 val entry = list.getJSONObject(i)
                 val time = clock.parse(entry.getString("at"))?.time ?: return@mapNotNull null
+                val until = entry.optString("until").ifEmpty { null }
                 Reminder(
                     time,
                     entry.getString("title"),
                     entry.getString("body"),
-                    entry.optBoolean("always")
+                    entry.optBoolean("always"),
+                    until?.let { clock.parse(it)?.time } ?: (time + LATE_MS)
                 )
             }.sortedBy { it.time }
         } catch (e: Exception) {
