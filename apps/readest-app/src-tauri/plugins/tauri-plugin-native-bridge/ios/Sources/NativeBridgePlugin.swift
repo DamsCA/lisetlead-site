@@ -470,6 +470,9 @@ class NativeBridgePlugin: Plugin {
     self.webView = webview
     logger.log("NativeBridgePlugin loaded")
 
+    // Hears about a tap on the reading reminder, also the one that opens the app.
+    ReadingReminders.shared.start()
+
     // Suppress the iOS system text-selection edit menu so it never
     // covers Readest's annotation toolbar. See ContextMenuSuppressor.
     ContextMenuSuppressor.installIfNeeded()
@@ -1223,6 +1226,32 @@ class NativeBridgePlugin: Plugin {
     } else {
       invoke.resolve(["success": false, "error": "OSStatus \(status)"])
     }
+  }
+
+  // ── Daily reading reminder (ReadingReminders.swift) ───────────────────
+  // Called straight from the page, which reaches the plugin by its camelCase
+  // name: `plugin:native-bridge|reading_reminder_state`.
+
+  @objc public func readingReminderState(_ invoke: Invoke) {
+    ReadingReminders.shared.permission { permission in
+      invoke.resolve([
+        "enabled": ReadingReminders.shared.isEnabled,
+        "permission": permission,
+        "opened": ReadingReminders.shared.takeOpened()
+      ])
+    }
+  }
+
+  @objc public func requestReadingReminderPermission(_ invoke: Invoke) {
+    ReadingReminders.shared.requestPermission { permission in
+      invoke.resolve(["permission": permission])
+    }
+  }
+
+  @objc public func setReadingReminders(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SetReadingRemindersArgs.self)
+    ReadingReminders.shared.set(enabled: args.enabled, reminders: args.reminders)
+    invoke.resolve()
   }
 
   @objc public func is_sync_keychain_available(_ invoke: Invoke) {

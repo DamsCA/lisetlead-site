@@ -6,6 +6,7 @@ import { eventDispatcher } from '@/utils/event';
 import { getAccessToken } from '@/utils/access';
 import { ourApiUrl } from '@/services/environment';
 import { CLE_A_LU } from '@/utils/notifications';
+import { noterLecture } from '@/utils/rappelAppli';
 
 // The reading challenge's counter in the web reader (libs/ouiread/defi.ts).
 // Once a minute, if the book is really being read (a page turned in the last
@@ -97,6 +98,8 @@ const DefiLecture = () => {
         livre: hashDe(key),
         mode: ecoute ? 'ecoute' : 'lecture',
       }).then((r) => {
+        // The day's 15 minutes done: the phone app drops this evening's reminder.
+        void noterLecture(Number(r?.['minutes'] ?? 0));
         // A first counted minute: the library may now offer the daily reminder.
         if (!r?.['compte']) return;
         try {

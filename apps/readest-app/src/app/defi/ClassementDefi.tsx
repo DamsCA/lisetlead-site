@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { getAccessToken } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
+import { noterLecture } from '@/utils/rappelAppli';
 import RappelDefi from './RappelDefi';
 import { ourApiUrl } from '@/services/environment';
 
@@ -63,7 +64,10 @@ const ClassementDefi = () => {
           cache: 'no-store',
         });
         if (!r.ok) throw new Error(String(r.status));
-        setDonnees((await r.json()) as Reponse);
+        const reponse = (await r.json()) as Reponse;
+        setDonnees(reponse);
+        // Read on the site or on another phone: the reminder knows it too.
+        if (reponse.moi) void noterLecture(reponse.moi.minutesAujourdhui, reponse.moi.serie);
       } catch {
         setErreur(true);
       }

@@ -1,17 +1,20 @@
 import { getAccessToken } from '@/utils/access';
 import { appliHote } from '@/utils/appliHote';
-import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
+import { isTauriAppPlatform, isWebAppPlatform, ourApiUrl } from '@/services/environment';
+import { activerRappel, couperRappel, etatRappel } from '@/utils/rappelAppli';
 
 // The site's side of the notifications (libs/ouiread/notifications.ts). Where a
 // browser can receive them: Chrome on Android, computers, and the iPhone only
 // once the site is on the home screen (iOS 16.4 and later). Never inside
 // TikTok, Instagram or Facebook. On an iPhone in Safari, the reader is shown the
 // App Store app instead.
+// In the phone apps built from the site, the phone itself keeps the reminder
+// (utils/rappelAppli.ts); the same screens offer it.
 
 export type EtatNotifications =
   | 'indisponible' // nothing to offer here
   | 'appli' // iPhone or iPad in Safari: the phone app does it
-  | 'bloquees' // the reader said no in the browser's own window
+  | 'bloquees' // the reader said no in the browser's (or the phone's) own window
   | 'actives'
   | 'a_proposer';
 
@@ -78,6 +81,7 @@ const confirmeParLeServeur = async (adresse: string): Promise<boolean | null> =>
 };
 
 export const etatNotifications = async (): Promise<EtatNotifications> => {
+  if (isTauriAppPlatform()) return etatRappel();
   if (typeof window === 'undefined' || !isWebAppPlatform() || appliHote()) return 'indisponible';
   if (appleMobile() && !surEcranAccueil()) return 'appli';
   if (!pushPossible()) return 'indisponible';
@@ -105,6 +109,7 @@ const appeler = async (methode: 'POST' | 'DELETE', corps: unknown, jetonDonne?: 
  * Safari only shows its window when nothing was awaited before.
  */
 export const activerNotifications = async (): Promise<'actives' | 'refusees' | 'erreur'> => {
+  if (isTauriAppPlatform()) return activerRappel();
   if (!pushPossible()) return 'erreur';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'refusees';
@@ -149,6 +154,7 @@ export const renvoyerAbonnement = async (jeton: string, compte: string) => {
 
 /** Stops them on this device: the browser forgets the subscription, and so does the server. */
 export const couperNotifications = async () => {
+  if (isTauriAppPlatform()) return couperRappel();
   try {
     const abonnement = await abonnementActuel();
     if (!abonnement) return true;

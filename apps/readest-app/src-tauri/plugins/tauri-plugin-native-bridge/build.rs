@@ -34,6 +34,9 @@ const COMMANDS: &[&str] = &[
     "checkPermissions",
     "requestPermissions",
     "clip_url",
+    "reading_reminder_state",
+    "request_reading_reminder_permission",
+    "set_reading_reminders",
 ];
 
 fn main() {

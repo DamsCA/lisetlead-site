@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The reading reminder's alarms are set again when the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Make dictionary / text-processing apps (Eudic, 欧路词典, GoldenDict,
          Pleco, etc.) visible to queryIntentActivities under Android 11+
          package-visibility filtering. Without this declaration only the
@@ -21,5 +25,16 @@
         <receiver
             android:name="com.readest.native_bridge.LookupChoiceReceiver"
             android:exported="false" />
+        <!-- The daily reading reminder (ReadingReminders.kt). -->
+        <receiver
+            android:name="com.readest.native_bridge.ReadingReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

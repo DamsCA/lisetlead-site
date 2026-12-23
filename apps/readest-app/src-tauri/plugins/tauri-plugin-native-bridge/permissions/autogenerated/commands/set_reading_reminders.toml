@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-reading-reminders"
+description = "Enables the set_reading_reminders command without any pre-configured scope."
+commands.allow = ["set_reading_reminders"]
+
+[[permission]]
+identifier = "deny-set-reading-reminders"
+description = "Denies the set_reading_reminders command without any pre-configured scope."
+commands.deny = ["set_reading_reminders"]

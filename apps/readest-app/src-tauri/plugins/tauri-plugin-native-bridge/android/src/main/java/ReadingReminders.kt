@@ -1,0 +1,223 @@
+package com.readest.native_bridge
+
+import android.app.ActivityManager
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.app.AlarmManagerCompat
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The daily reading reminder of Lis et Lead, kept by the phone itself: no
+ * server and no push service. The page works out the next days
+ * (libs/ouiread/rappel.ts) and hands them over; here they are stored, set as
+ * alarms, and shown when their time comes.
+ *
+ * Times are the phone's own clock (2026-12-23T19:00), so a reader who travels
+ * is still reminded at that hour once the alarms are set again.
+ */
+internal object ReadingReminders {
+    const val ACTION_FIRE = "com.readest.native_bridge.READING_REMINDER"
+    const val EXTRA_OPENED = "com.readest.native_bridge.READING_REMINDER_OPENED"
+
+    private const val TAG = "ReadingReminders"
+    private const val PREFS = "readest_reading_reminders_v1"
+    private const val PREF_ENABLED = "enabled"
+    private const val PREF_REMINDERS = "reminders"
+
+    /** The last day a reminder was shown, or passed over because the app was in use. */
+    private const val PREF_HANDLED_DAY = "handled_day"
+
+    private const val CHANNEL = "rappels"
+    private const val NOTIFICATION_ID = 1900
+    private const val MAX_REMINDERS = 7
+    private const val WINDOW_MS = 10 * 60_000L
+
+    /** A phone switched on again late in the evening still reminds, but never at night. */
+    private const val LATE_MS = 4 * 3_600_000L
+
+    private class Reminder(val time: Long, val title: String, val body: String)
+
+    @Volatile
+    private var opened = false
+
+    fun markOpened() {
+        opened = true
+    }
+
+    /** Whether the app was just opened from a reminder. Said once. */
+    fun takeOpened(): Boolean {
+        val was = opened
+        opened = false
+        return was
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(PREF_ENABLED, false)
+
+    /** Whether the phone lets the reminder through: the app, and its own channel. */
+    fun isAllowed(context: Context): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return false
+        val channel = manager.getNotificationChannelCompat(CHANNEL) ?: return true
+        return channel.importance != NotificationManagerCompat.IMPORTANCE_NONE
+    }
+
+    /** Replaces everything planned so far. The app is open: yesterday's notification goes too. */
+    fun set(context: Context, enabled: Boolean, reminders: List<ReadingReminderArgs>) {
+        val list = JSONArray()
+        reminders.take(MAX_REMINDERS).forEach {
+            list.put(JSONObject().put("at", it.at).put("title", it.title).put("body", it.body))
+        }
+        prefs(context).edit()
+            .putBoolean(PREF_ENABLED, enabled)
+            .putString(PREF_REMINDERS, list.toString())
+            .apply()
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        schedule(context)
+    }
+
+    /**
+     * Sets the alarms again from what is stored. Two for each reminder: the
+     * first is on time (within ten minutes) but waits while the phone sleeps
+     * deeply (Doze), the second gets through Doze but may be an hour late. The
+     * first one to fire shows it, the other finds the day handled.
+     */
+    fun schedule(context: Context) {
+        val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (code in 0 until MAX_REMINDERS * 2) {
+            alarmIntent(context, code, PendingIntent.FLAG_NO_CREATE)?.let { alarms.cancel(it) }
+        }
+        if (!isEnabled(context)) return
+        val now = System.currentTimeMillis()
+        val handled = prefs(context).getString(PREF_HANDLED_DAY, null)
+        stored(context)
+            .filter { it.time > now - LATE_MS && dayOf(it.time) != handled }
+            .forEachIndexed { i, reminder ->
+                val onTime = alarmIntent(context, i * 2, 0)!!
+                val throughDoze = alarmIntent(context, i * 2 + 1, 0)!!
+                alarms.setWindow(AlarmManager.RTC_WAKEUP, reminder.time, WINDOW_MS, onTime)
+                AlarmManagerCompat.setAndAllowWhileIdle(
+                    alarms, AlarmManager.RTC_WAKEUP, reminder.time, throughDoze
+                )
+            }
+    }
+
+    /** An alarm went off: shows the reminder whose time has just come, once a day at most. */
+    fun fire(context: Context) {
+        if (!isEnabled(context)) return
+        val now = System.currentTimeMillis()
+        val today = dayOf(now)
+        if (prefs(context).getString(PREF_HANDLED_DAY, null) == today) return
+        val reminder = stored(context).lastOrNull { it.time <= now && it.time > now - LATE_MS }
+            ?: return
+        prefs(context).edit().putString(PREF_HANDLED_DAY, today).apply()
+        if (isAppInUse()) {
+            Log.d(TAG, "The app is in use: no reminder today")
+            return
+        }
+        show(context, reminder)
+    }
+
+    private fun show(context: Context, reminder: Reminder) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.createNotificationChannel(
+            NotificationChannelCompat
+                .Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName("Rappels de lecture")
+                .setDescription("Une fois par jour au plus, pour le défi lecture.")
+                .build()
+        )
+        if (!isAllowed(context)) return
+        val activity = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.component ?: return
+        // Not the launcher's own intent: Android may then only bring the app to
+        // the front, without telling it that the reminder was tapped.
+        val open = Intent(ACTION_FIRE)
+            .setComponent(activity)
+            .putExtra(EXTRA_OPENED, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val tap = PendingIntent.getActivity(
+            context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.reading_reminder)
+            .setColor(0xFFB8862B.toInt())
+            .setContentTitle(reminder.title)
+            .setContentText(reminder.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(Notification.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(tap)
+            .build()
+        try {
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "The phone refused the reminder: ${e.message}")
+        }
+    }
+
+    /** On screen, or reading aloud: someone who reads needs no reminder. */
+    private fun isAppInUse(): Boolean {
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        return state.importance <=
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+    }
+
+    private fun alarmIntent(context: Context, code: Int, flags: Int): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            code,
+            Intent(context, ReadingReminderReceiver::class.java).setAction(ACTION_FIRE),
+            flags or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    private fun stored(context: Context): List<Reminder> {
+        val clock = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US)
+        return try {
+            val list = JSONArray(prefs(context).getString(PREF_REMINDERS, null) ?: "[]")
+            (0 until list.length()).mapNotNull { i ->
+                val entry = list.getJSONObject(i)
+                val time = clock.parse(entry.getString("at"))?.time ?: return@mapNotNull null
+                Reminder(time, entry.getString("title"), entry.getString("body"))
+            }.sortedBy { it.time }
+        } catch (e: Exception) {
+            Log.w(TAG, "Unreadable reminders: ${e.message}")
+            emptyList()
+        }
+    }
+
+    private fun dayOf(time: Long): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(time))
+}
+
+/**
+ * The reminder's alarms, and the moments when Android forgets them or when they
+ * no longer fall at the right time: restart, app update, clock or time zone.
+ */
+class ReadingReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ReadingReminders.ACTION_FIRE -> ReadingReminders.fire(context)
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> ReadingReminders.schedule(context)
+        }
+    }
+}

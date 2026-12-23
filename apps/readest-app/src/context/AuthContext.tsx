@@ -13,6 +13,7 @@ import { User } from '@supabase/supabase-js';
 import { supabase } from '@/utils/supabase';
 import posthog from 'posthog-js';
 import { renvoyerAbonnement } from '@/utils/notifications';
+import { reprendreRappel, suspendreRappel } from '@/utils/rappelAppli';
 
 interface AuthContextType {
   token: string | null;
@@ -76,7 +77,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (evenement === 'SIGNED_IN' && session) {
         const { access_token: jeton, user: compte } = session;
         setTimeout(() => void renvoyerAbonnement(jeton, compte.id), 0);
+        void reprendreRappel();
       }
+      if (evenement === 'SIGNED_OUT') void suspendreRappel();
     });
 
     refreshSession();
@@ -104,6 +107,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await supabase.auth.refreshSession();
     } catch {
     } finally {
+      // Here too: without a network Supabase does not say SIGNED_OUT.
+      void suspendreRappel();
       await supabase.auth.signOut();
       localStorage.removeItem('token');
       localStorage.removeItem('user');

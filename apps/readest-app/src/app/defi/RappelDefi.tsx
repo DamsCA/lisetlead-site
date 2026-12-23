@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { isTauriAppPlatform } from '@/services/environment';
+import { HEURE_RAPPEL } from '@/libs/ouiread/rappel';
 import { mesurer } from '@/utils/mesure';
 import {
   activerNotifications,
@@ -25,7 +27,9 @@ export default function RappelDefi() {
   if (etat === 'ok') {
     return (
       <p className='mt-3 text-center text-sm font-semibold text-[#e8c06a]'>
-        Rappel activé : à demain !
+        {isTauriAppPlatform()
+          ? `Rappel activé : chaque jour à ${HEURE_RAPPEL} h.`
+          : 'Rappel activé : à demain !'}
       </p>
     );
   }

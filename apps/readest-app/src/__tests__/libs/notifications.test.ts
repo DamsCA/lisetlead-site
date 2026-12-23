@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JETON_APNS, JETON_FCM, lireNotification } from '@/libs/ouiread/notifications';
 
-vi.mock('@/services/environment', () => ({ isWebAppPlatform: () => true }));
+vi.mock('@/services/environment', () => ({
+  isWebAppPlatform: () => true,
+  isTauriAppPlatform: () => false,
+  ourApiUrl: (chemin: string) => chemin,
+}));
 let jeton: string | null = 'jeton';
 vi.mock('@/utils/access', () => ({ getAccessToken: async () => jeton }));
 // What the server says about this browser's subscription (api/notifications/etat).

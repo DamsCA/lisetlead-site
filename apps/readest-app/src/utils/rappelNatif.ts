@@ -1,0 +1,30 @@
+import { invoke } from '@tauri-apps/api/core';
+
+// The daily reading reminder, kept by the phone itself (ReadingReminders.kt and
+// .swift in the native-bridge plugin). Apart from utils/bridge.ts only because
+// every page loads this one, the site's too (components/RappelLecture).
+
+export interface ReadingReminderState {
+  enabled: boolean;
+  permission: 'granted' | 'denied' | 'prompt';
+  /** The app was just opened from a reminder. Said once. */
+  opened: boolean;
+}
+
+export async function readingReminderState(): Promise<ReadingReminderState> {
+  return invoke<ReadingReminderState>('plugin:native-bridge|reading_reminder_state');
+}
+
+export async function requestReadingReminderPermission(): Promise<
+  Pick<ReadingReminderState, 'permission'>
+> {
+  return invoke('plugin:native-bridge|request_reading_reminder_permission');
+}
+
+/** Replaces every reminder planned so far. `at` is on the phone's own clock: 2026-12-23T19:00. */
+export async function setReadingReminders(request: {
+  enabled: boolean;
+  reminders: Array<{ at: string; title: string; body: string }>;
+}): Promise<void> {
+  await invoke('plugin:native-bridge|set_reading_reminders', request);
+}

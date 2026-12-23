@@ -16,6 +16,8 @@ on:
       # R8 on trial: a branch of its own until it has been tried on a real
       # phone, so that a production build never carries it by accident.
       - appli-r8
+      # The same, with the daily reading reminder (23 Dec 2026).
+      - appli-rappel
 
 permissions:
   contents: read
@@ -150,6 +152,8 @@ jobs:
           for kept in \
             'com.readest.native_bridge.NativeBridgePlugin: void auth_with_custom_tab(' \
             'com.readest.native_bridge.NativeBridgePlugin: void iap_purchase_product(' \
+            'com.readest.native_bridge.NativeBridgePlugin: void setReadingReminders(' \
+            'com.readest.native_bridge.ReadingReminderReceiver: void onReceive(' \
             'com.readest.native_tts.NativeTTSPlugin: void speak(' \
             'app.tauri.plugin.Plugin: void registerListener(' \
             'app.tauri.plugin.Plugin: void requestPermissions(' \

@@ -5,6 +5,7 @@ import { ViewTransitions } from 'next-view-transitions';
 import { EnvProvider } from '@/context/EnvContext';
 import Providers from '@/components/Providers';
 import MesureAudience from '@/components/MesureAudience';
+import RappelLecture from '@/components/RappelLecture';
 import { SONDE_PAGE } from '@/utils/sondePage';
 
 import '@fontsource-variable/dm-sans';
@@ -202,6 +203,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <EnvProvider>
             <Providers>
               <MesureAudience />
+              <RappelLecture />
               {children}
             </Providers>
           </EnvProvider>

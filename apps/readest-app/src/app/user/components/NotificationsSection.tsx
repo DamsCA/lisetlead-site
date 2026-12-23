@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
 import {
   activerNotifications,
@@ -11,7 +12,7 @@ import {
 
 // The switch for the daily reminder on this device (owner's rule, 30 Nov 2026:
 // « un interrupteur pour couper dans la page Compte »). Shown only where the
-// browser can receive them (utils/notifications.ts).
+// browser, or the phone app, can receive them (utils/notifications.ts).
 
 export default function NotificationsSection() {
   const [etat, setEtat] = useState<EtatNotifications | null>(null);
@@ -19,7 +20,14 @@ export default function NotificationsSection() {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    void etatNotifications().then(setEtat);
+    const lire = () => void etatNotifications().then(setEtat);
+    // Read again when the reader comes back from the settings.
+    const auRetour = () => {
+      if (document.visibilityState === 'visible') lire();
+    };
+    lire();
+    document.addEventListener('visibilitychange', auRetour);
+    return () => document.removeEventListener('visibilitychange', auRetour);
   }, []);
 
   if (etat !== 'actives' && etat !== 'a_proposer' && etat !== 'bloquees') return null;
@@ -68,7 +76,9 @@ export default function NotificationsSection() {
       </div>
       {etat === 'bloquees' && (
         <p className='text-base-content/70 mt-3 text-sm'>
-          Les notifications de lisetlead.com sont bloquées dans les réglages de votre navigateur.
+          {isTauriAppPlatform()
+            ? 'Les notifications de Lis et Lead sont bloquées dans les réglages de votre téléphone.'
+            : 'Les notifications de lisetlead.com sont bloquées dans les réglages de votre navigateur.'}{' '}
           Autorisez-les là, puis revenez ici.
         </p>
       )}

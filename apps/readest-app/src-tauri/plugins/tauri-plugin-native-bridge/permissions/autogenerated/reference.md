@@ -42,6 +42,9 @@ Default permissions for the plugin
 - `allow-get-sync-passphrase`
 - `allow-clear-sync-passphrase`
 - `allow-is-sync-keychain-available`
+- `allow-reading-reminder-state`
+- `allow-request-reading-reminder-permission`
+- `allow-set-reading-reminders`
 
 ## Permission Table
 
@@ -783,6 +786,32 @@ Denies the open_external_url command without any pre-configured scope.
 <tr>
 <td>
 
+`native-bridge:allow-reading-reminder-state`
+
+</td>
+<td>
+
+Enables the reading_reminder_state command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`native-bridge:deny-reading-reminder-state`
+
+</td>
+<td>
+
+Denies the reading_reminder_state command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `native-bridge:allow-register-listener`
 
 </td>
@@ -854,6 +883,32 @@ Enables the request-permissions command without any pre-configured scope.
 <td>
 
 Denies the request-permissions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`native-bridge:allow-request-reading-reminder-permission`
+
+</td>
+<td>
+
+Enables the request_reading_reminder_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`native-bridge:deny-request-reading-reminder-permission`
+
+</td>
+<td>
+
+Denies the request_reading_reminder_permission command without any pre-configured scope.
 
 </td>
 </tr>
@@ -984,6 +1039,32 @@ Enables the select_directory command without any pre-configured scope.
 <td>
 
 Denies the select_directory command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`native-bridge:allow-set-reading-reminders`
+
+</td>
+<td>
+
+Enables the set_reading_reminders command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`native-bridge:deny-set-reading-reminders`
+
+</td>
+<td>
+
+Denies the set_reading_reminders command without any pre-configured scope.
 
 </td>
 </tr>

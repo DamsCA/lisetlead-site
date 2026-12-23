@@ -34,9 +34,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.JSArray
@@ -105,6 +107,19 @@ class ShowLookupPopoverArgs {
 }
 
 @InvokeArg
+class ReadingReminderArgs {
+    var at: String = ""
+    var title: String = ""
+    var body: String = ""
+}
+
+@InvokeArg
+class SetReadingRemindersArgs {
+    var enabled: Boolean = false
+    var reminders: List<ReadingReminderArgs> = emptyList()
+}
+
+@InvokeArg
 class FetchProductsRequestArgs {
     val productIds: List<String>? = null
 }
@@ -143,6 +158,7 @@ interface KeyDownInterceptor {
 @TauriPlugin(
   permissions = [
     Permission(strings = [Manifest.permission.MANAGE_EXTERNAL_STORAGE], alias = "manageStorage"),
+    Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "readingReminder"),
   ]
 )
 class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
@@ -185,6 +201,17 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         Log.d("NativeBridgePlugin", "Received intent: action=${intent.action} data=${intent.data}")
+
+        // The reading reminder was tapped: the page asks for it
+        // (readingReminderState) and opens the challenge. Not again when the
+        // app comes back from the recent apps with the same intent.
+        if (intent.getBooleanExtra(ReadingReminders.EXTRA_OPENED, false)) {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                ReadingReminders.markOpened()
+            }
+            intent.removeExtra(ReadingReminders.EXTRA_OPENED)
+            return
+        }
 
         // OAuth callback uses a custom scheme on intent.data and is handled
         // separately from any user-shared content.
@@ -1358,4 +1385,52 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
 @app.tauri.annotation.InvokeArg
 class SyncPassphraseSetArgs {
     lateinit var passphrase: String
+
+    // ── Daily reading reminder (ReadingReminders.kt) ─────────────────────
+    // Called straight from the page, which reaches the plugin by its camelCase
+    // name: `plugin:native-bridge|reading_reminder_state`.
+
+    private fun readingReminderPermission(): String = when {
+        ReadingReminders.isAllowed(activity) -> "granted"
+        // Before Android 13 there is no question to ask: the reader turned the
+        // notifications off in the phone's settings.
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "denied"
+        // Allowed as an app, but not this kind of notification.
+        ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED -> "denied"
+        getPermissionState("readingReminder") == PermissionState.DENIED -> "denied"
+        else -> "prompt"
+    }
+
+    @Command
+    fun readingReminderState(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("enabled", ReadingReminders.isEnabled(activity))
+        ret.put("permission", readingReminderPermission())
+        ret.put("opened", ReadingReminders.takeOpened())
+        invoke.resolve(ret)
+    }
+
+    @Command
+    fun requestReadingReminderPermission(invoke: Invoke) {
+        if (readingReminderPermission() == "prompt") {
+            requestPermissionForAlias("readingReminder", invoke, "readingReminderPermissionAnswered")
+        } else {
+            readingReminderPermissionAnswered(invoke)
+        }
+    }
+
+    @PermissionCallback
+    fun readingReminderPermissionAnswered(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("permission", readingReminderPermission())
+        invoke.resolve(ret)
+    }
+
+    @Command
+    fun setReadingReminders(invoke: Invoke) {
+        val args = invoke.parseArgs(SetReadingRemindersArgs::class.java)
+        ReadingReminders.set(activity.applicationContext, args.enabled, args.reminders)
+        invoke.resolve()
+    }
 }
