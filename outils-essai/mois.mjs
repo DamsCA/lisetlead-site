@@ -106,6 +106,21 @@ try {
       for (let i = 0; i < 45 && (await reste()) > 25; i++) await toucher('Avancer de 15 secondes');
       note('reste a ecouter', `${await reste()} s`); await dors(35000); photo('action'); note('la fin de la seance', (await ecran()).slice(0, 400));
     }
+  } else if (PARTIE === 'plus') {
+    // Un lecteur connecte, sans Plus : une session inventee, gardee parce que le
+    // reseau est coupe pour les comptes et pour le serveur du site.
+    await toucher('J’ai déjà mes livres'); await dors(5000);
+    if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) { await toucher('Passer'); await dors(1500); }
+    await envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*', '*auth/v1/*', '*lisetlead.com/api/*'] });
+    note('session posee', await js(`(()=>{const b=(o)=>btoa(JSON.stringify(o)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');const exp=Math.floor(Date.now()/1000)+3600,id='00000000-0000-4000-8000-000000000001';const token=b({alg:'HS256',typ:'JWT'})+'.'+b({sub:id,exp,plan:'free',role:'authenticated',email:'essai@exemple.test'})+'.x';const user={id,aud:'authenticated',email:'essai@exemple.test',created_at:new Date().toISOString(),user_metadata:{},app_metadata:{}};localStorage.setItem('sb-wwpqbnjktkpdpdaekfdu-auth-token',JSON.stringify({access_token:token,refresh_token:'essai',token_type:'bearer',expires_in:3600,expires_at:exp,user}));localStorage.setItem('token',token);localStorage.setItem('user',JSON.stringify(user));setTimeout(()=>location.reload(),50);return 'ok'})()`));
+    await dors(9000); photo('bibliotheque'); note('la bibliotheque, connecte', `${await chemin()} ${(await ecran()).slice(0, 300)}`, !!(await js("localStorage.getItem('token')")));
+    await toucher('Avec Plus'); const fenetre = () => js("document.querySelector('.lel-offre')?.innerText.replace(/\\s+/g,' ')||''");
+    const f = await jusqua(async () => { const t = await fenetre(); return /ne répond pas|Essayer|Passer à Plus/.test(t) ? t : ''; }, 25000); photo('fenetre-plus');
+    note('la fenetre Plus s’ouvre dans l’appli', f || (await ecran()).slice(0, 300), /Lis et Lead Plus/i.test(f || '') && /Plus tard/.test(f || ''));
+    // Aucun compte Google sur ce telephone : la boutique ne repond pas, et c'est dit.
+    note('la boutique muette est dite', /Google Play ne répond pas pour l’instant/.test(await fenetre()) && /Réessayer/.test(await fenetre()) ? 'oui' : await fenetre(), /Google Play ne répond pas/.test(await fenetre()));
+    sh('input keyevent 4'); await dors(2000); photo('fenetre-fermee');
+    note('le bouton retour du telephone ferme la fenetre, et elle seule', `${await chemin()}, fenetre : ${(await fenetre()) ? 'encore la' : 'fermee'}`, (await chemin()) === '/library' && !(await fenetre()));
   } else if (PARTIE === 'rappels') {
     note('heure', heure('2026-12-23T12:00')); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
     const etat = { v: 1, id: 'concentration', accueil: true, motif: 'temps', faits: { 1: '2026-12-23' }, actions: { 1: true }, heure: '07:30', essai: { fin: '2026-12-30T11:00:00.000Z', prix: '59,99 € par an' } };
