@@ -75,6 +75,9 @@ const diagnostic = (n) => { const u = sh(`dumpsys package ${PKG}`), al = sh('dum
 async function preparer() {
   adb('root'); await dors(2500); adb('wait-for-device');
   sh('svc wifi disable'); sh('svc data disable'); sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0'); sh('svc power stayon true');
+  // Les services Google Play de l'emulateur redemarrent peu apres l'allumage et
+  // emportent l'appli : on attend qu'ils soient stables 90 secondes.
+  for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 90000 && Date.now() - t0 < 300000; await dors(3000)) { const p = sh('pidof com.google.android.gms.persistent').trim(); if (p !== vu) { vu = p; t = Date.now(); } }
   note('fuseau', fuseau('Europe/Paris')); note('heure', heure(0, '12:00'));
   sh('logcat -c'); note('demarrage', sh(`am start -W -n ${ACT}`).match(/TotalTime: \d+/)?.[0] || '?');
   note('page', await connecter()); await dors(6000);
@@ -112,7 +115,7 @@ try {
     await accueil(); note('heure', heure(4, '19:11')); await dors(20000); note('rien une fois coupe', affichees(), affichees().length === 0);
   } else {
     let a;
-    if (PARTIE === 'redemarre') { await cliquer(); await dors(3500); note('autorisation touchee', toucher('permission_allow_button')); await dors(3500); note('alarmes', jours(alarmes()), jours(alarmes()).length === 7); }
+    if (PARTIE === 'redemarre') { await cliquer(); await dors(3500); const p0 = sh(`pidof ${PKG}`).trim(); note('autorisation touchee', toucher('permission_allow_button')); await dors(3500); note('meme processus', `${p0} ${sh(`pidof ${PKG}`).trim()}`); photo('active'); note('alarmes', jours(alarmes()), jours(alarmes()).length === 7); fs.writeFileSync(`${S}/${PARTIE}-logcat-avant.txt`, adb('logcat', '-d')); }
     else {
     // Refus, deux fois : Android ne repose plus la question.
     await cliquer(); await dors(3500); note('refus touche', toucher('permission_deny_button')); await dors(3000);
@@ -127,6 +130,7 @@ try {
     adb('reboot'); await dors(15000); adb('wait-for-device'); await jusqua(() => sh('getprop sys.boot_completed').trim() === '1', 150000); await dors(20000); adb('root'); await dors(2500); adb('wait-for-device');
     note('heure apres redemarrage', sh('date "+%Y-%m-%d %H:%M %Z"').trim());
     { const x = await jusqua(() => { const l = alarmes(); return l.length ? l : null; }, 60000); note(`alarmes remises (${x.s} s)`, jours(x.v || []), jours(x.v || []).length === 7); }
+    if (PARTIE === 'froid') sh(`pm clear-permission-flags ${PKG} android.permission.POST_NOTIFICATIONS user-fixed user-set; pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
     diagnostic('demarre'); sh('input keyevent 82'); note('fuseau remis (l’emulateur l’oublie)', fuseau('Europe/Paris') || sh('date +%Z').trim()); await dors(4000); note('alarmes a l’heure du fuseau', alarmes().slice(0, 2), alarmes().every((x) => x.includes(' 19:00')));
     note('heure', heure(0, '18:58')); await dors(6000); note('rien avant 19 h', affichees(), affichees().length === 0); diagnostic('18h58'); sh('logcat -G 8M'); note('heure', heure(0, '19:11')); let r = await arrivee(); diagnostic('19h11'); note(`rappel apres redemarrage (${r.s} s)`, r.v, r.v?.length === 1);
     sh('am kill ' + PKG); await dors(1500); note('appli fermee', !sh(`pidof ${PKG}`).trim());
