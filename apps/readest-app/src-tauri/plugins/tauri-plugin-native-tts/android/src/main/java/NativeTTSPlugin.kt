@@ -551,12 +551,14 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
 
         try {
             val intent = Intent(activity, MediaPlaybackService::class.java)
+            // Read by the service as it is created: set before it is started, and
+            // back to false for the reader's own voices.
+            MediaPlaybackService.pagePlaysAudio = active && args.pagePlaysAudio == true
             if (active) {
                 cancelIdleTimer()
                 MediaPlaybackService.pluginEventTrigger = { event, data -> trigger(event, data) }
                 MediaPlaybackService.currentTitle = FOREGROUND_SERVICE_TITLE
                 MediaPlaybackService.currentArtist = FOREGROUND_SERVICE_TEXT
-                MediaPlaybackService.pagePlaysAudio = args.pagePlaysAudio ?: false
                 ContextCompat.startForegroundService(activity, intent)
             } else {
                 activity.stopService(intent)

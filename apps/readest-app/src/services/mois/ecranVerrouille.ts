@@ -21,6 +21,9 @@ export class EcranVerrouille {
   #session: TauriMediaSession | MediaSession | null = null;
   #silence: HTMLAudioElement | null = null;
   #ouvert = false;
+  /** Android's service is asked for: only then may it hear about the playback. */
+  #pret = false;
+  #dernier: Parameters<EcranVerrouille['dire']> | null = null;
   #titre: { title: string; artist: string; album: string; artwork: string };
   #commandes: Commandes;
 
@@ -78,6 +81,8 @@ export class EcranVerrouille {
         foregroundServiceText: this.#titre.album,
         pagePlaysAudio: true,
       });
+      this.#pret = true;
+      if (this.#dernier) this.dire(...this.#dernier);
       const artwork = await fetchImageAsBase64(this.#titre.artwork).catch(() => '');
       if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });
     }
@@ -87,6 +92,10 @@ export class EcranVerrouille {
     const session = this.#session;
     if (!this.#ouvert || !session) return;
     if (session instanceof TauriMediaSession) {
+      // Any word to the service creates it: before « pagePlaysAudio » is known, it
+      // would take the audio focus, and the voice would stop.
+      this.#dernier = [lecture, position, duree, vitesse];
+      if (!this.#pret) return;
       void session.updatePlaybackState({
         playing: lecture,
         position: Math.round(position * 1000),
@@ -113,6 +122,8 @@ export class EcranVerrouille {
   async fermer() {
     if (!this.#ouvert) return;
     this.#ouvert = false;
+    this.#pret = false;
+    this.#dernier = null;
     const session = this.#session;
     this.#session = null;
     if (this.#silence) {

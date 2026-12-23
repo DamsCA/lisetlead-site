@@ -24,11 +24,14 @@ describe('EcranVerrouille on Android', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('leaves the audio focus to the page, which plays the voice', async () => {
-    const verrou = new EcranVerrouille(
+  const nouveau = () =>
+    new EcranVerrouille(
       { title: 'Séance 1', artist: 'Lis et Lead', album: 'Le livre', artwork: '/c.jpg' },
       { jouer: rien, pause: rien, reculer: rien, avancer: rien },
     );
+
+  it('leaves the audio focus to the page, which plays the voice', async () => {
+    const verrou = nouveau();
     await verrou.ouvrir();
     // Without it the service takes the focus, and Android pauses the voice a
     // second after it began (seen on the Android 14 emulator, 1.1.14).
@@ -39,5 +42,19 @@ describe('EcranVerrouille on Android', () => {
     expect(invoke).toHaveBeenLastCalledWith('plugin:native-tts|set_media_session_active', {
       payload: expect.objectContaining({ active: false }),
     });
+  });
+
+  it('says nothing to the service before it is opened that way', async () => {
+    const verrou = nouveau();
+    const ouverture = verrou.ouvrir();
+    verrou.dire(true, 0.2, 500, 1); // The voice is quicker than the service.
+    expect(invoke).not.toHaveBeenCalled();
+    await ouverture;
+    const appels = invoke.mock.calls as unknown as [string, unknown][];
+    expect(appels[0]![0]).toBe('plugin:native-tts|set_media_session_active');
+    expect(appels[1]).toEqual([
+      'plugin:native-tts|update_media_session_state',
+      { payload: { playing: true, position: 200, duration: 500_000 } },
+    ]);
   });
 });
