@@ -1,0 +1,181 @@
+name: Essai du mois guide sur iPhone simule
+
+# ESSAI seulement : l'appli de la branche appli-mois, construite pour un iPhone
+# simule, puis de vrais appuis. Rien n'est signe, rien n'est envoye a Apple. Le
+# compteur d'audience du site est coupe dans cette construction.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/iphone/**'
+      - '.github/workflows/essai-mois-iphone.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: essai-mois-iphone
+  cancel-in-progress: true
+
+env:
+  CODE: e0ea9f6
+  # L'essai qui a deja construit l'appli ; vide = la construire.
+  RUN: ''
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          path: essai
+      - name: newest stable Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E '^--|iPhone' | head -40
+          system_profiler SPAudioDataType | head -40 || true
+      - name: l'appli deja construite
+        if: env.RUN != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$RUN" --repo "${{ github.repository }}" -n appli-simulateur -D paquet
+          mkdir -p appli && tar -xzf paquet/appli.tgz -C appli
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        if: env.RUN == ''
+        with:
+          ref: appli-mois
+          path: code
+          fetch-depth: 20
+      - name: le code et ses sous-modules
+        if: env.RUN == ''
+        working-directory: code
+        run: |
+          git checkout --quiet "$CODE"
+          git log -1 --format='%h %s'
+          git submodule update --init --recursive
+      - name: setup pnpm
+        if: env.RUN == ''
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+        with:
+          package_json_file: code/package.json
+      - name: setup node
+        if: env.RUN == ''
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: code/pnpm-lock.yaml
+      - name: install dependencies
+        if: env.RUN == ''
+        working-directory: code
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm --filter @readest/readest-app setup-vendors
+      - name: les reglages de l'appli, sans l'audience
+        if: env.RUN == ''
+        working-directory: code
+        run: |
+          f=apps/readest-app/.env.local
+          {
+            echo "NEXT_PUBLIC_APP_PLATFORM=tauri"
+            echo "NEXT_PUBLIC_DIST_CHANNEL=appstore"
+            echo "NEXT_PUBLIC_DISABLE_UPDATER=true"
+            echo "NEXT_PUBLIC_CLOUD_ENABLED=true"
+            echo "NEXT_PUBLIC_AUTH_PROVIDERS=${{ vars.OUIREAD_AUTH_PROVIDERS }}"
+            echo "NEXT_PUBLIC_AUTH_EMAILS_ENABLED=${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}"
+            echo "NEXT_PUBLIC_PAYMENTS_ENABLED=${{ vars.OUIREAD_PAYMENTS_ENABLED }}"
+            echo "NEXT_PUBLIC_DEEPLINK_CALLBACK=lisetlead://connexion"
+            echo "NEXT_PUBLIC_IAP_PRODUCT_IDS=lisetlead.plus.mensuel,lisetlead.plus.annuel"
+            echo "NEXT_PUBLIC_API_BASE_URL=https://lisetlead.com"
+            echo "NEXT_PUBLIC_NODE_BASE_URL=https://lisetlead.com"
+            echo "NEXT_PUBLIC_SUPABASE_URL=https://wwpqbnjktkpdpdaekfdu.supabase.co"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_qzt_yL80wNJMJc__dfLbsA_JFXnmgR4"
+          } >> $f
+          m=apps/readest-app/src/utils/mesure.ts
+          perl -0pi -e "s/if \(typeof window === 'undefined' \|\| !\(isWebAppPlatform\(\) \|\| isTauriAppPlatform\(\)\)\) return;/if (evenement || isWebAppPlatform() || isTauriAppPlatform()) return;/" $m
+          grep -q 'if (evenement || isWebAppPlatform' $m
+      - name: install Rust stable
+        if: env.RUN == ''
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        if: env.RUN == ''
+        with:
+          workspaces: code/apps/readest-app/src-tauri
+      - name: xcodegen
+        run: command -v xcodegen || brew install xcodegen
+      - name: construire pour l'iPhone simule
+        if: env.RUN == ''
+        working-directory: code/apps/readest-app
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs=require('fs');
+            const c=JSON.parse(fs.readFileSync('src-tauri/lisetlead.conf.json'));
+            c.version='1.1.99';
+            c.identifier='com.lisetlead.app';
+            c.bundle={iOS:{developmentTeam:'R6L44K62WH',bundleVersion:'299'}};
+            fs.writeFileSync('src-tauri/lisetlead-ios.conf.json',JSON.stringify(c,null,2));"
+          rm -rf src-tauri/gen/apple
+          pnpm tauri ios init --ci --config src-tauri/lisetlead-ios.conf.json
+          git checkout -- src-tauri/gen/apple
+          pnpm tauri icon ../../data/icons/lisetlead.png
+          python3 "$GITHUB_WORKSPACE/essai/outils-essai/iphone/preparer.py"
+          (cd src-tauri/gen/apple && xcodegen generate --spec project.yml)
+          pnpm tauri ios build --debug --target aarch64-sim --config src-tauri/lisetlead-ios.conf.json
+          a=$(find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData -name 'Readest.app' -path '*' -not -path '*/Index.noindex/*' -type d 2>/dev/null | head -1)
+          test -n "$a"; echo "$a"
+          plutil -extract UIBackgroundModes xml1 -o - "$a/Info.plist" | grep '<string>audio</string>'
+          mkdir -p "$GITHUB_WORKSPACE/appli" "$GITHUB_WORKSPACE/paquet"
+          cp -R "$a" "$GITHUB_WORKSPACE/appli/Readest.app"
+          tar -czf "$GITHUB_WORKSPACE/paquet/appli.tgz" -C "$GITHUB_WORKSPACE/appli" Readest.app
+          ls -la "$GITHUB_WORKSPACE/paquet"
+      - name: garder l'appli pour les essais suivants
+        if: env.RUN == ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: appli-simulateur
+          path: paquet
+          retention-days: 5
+      - name: les gestes
+        run: |
+          set -euo pipefail
+          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S
+          U=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          t=[(r.split('iOS-')[-1],x) for r,l in d.items() if 'iOS-' in r for x in l if x['name'].startswith('iPhone')]
+          t.sort(key=lambda c:[int(n) for n in c[0].split('-')])
+          v=t[-1][0]; l=[x for r,x in t if r==v]
+          g=next((x for n in ('iPhone 17','iPhone 16','iPhone 16e') for x in l if x['name']==n),l[0])
+          print(g['udid']); print(v,g['name'],file=sys.stderr)")
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
+          xcrun simctl spawn "$U" defaults write -g AppleLanguages -array fr-FR
+          xcrun simctl spawn "$U" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl shutdown "$U"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
+          xcrun simctl install "$U" appli/Readest.app
+          xcrun simctl listapps "$U" | grep -A3 'com.lisetlead.app' | head -8
+          (xcrun simctl spawn "$U" log stream --style compact --predicate 'process == "Readest" OR process CONTAINS "WebKit"' > $S/journal.txt 2>&1 &)
+          cd essai/outils-essai/iphone && xcodegen generate --quiet
+          set +e
+          TEST_RUNNER_ESSAI_SORTIE=$S xcodebuild test -project Essai.xcodeproj -scheme Essai \
+            -destination "platform=iOS Simulator,id=$U" -derivedDataPath /tmp/dd -resultBundlePath /tmp/essai.xcresult 2>&1 | tee $S/xcodebuild.txt | grep -E 'ESSAI|error|failed|passed' | cut -c1-900
+          c=${PIPESTATUS[0]}
+          tail -c 30000000 $S/journal.txt > $S/j && mv $S/j $S/journal.txt
+          cat $S/resultat.txt; exit $c
+      - name: les photos et les notes
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: iphone
+          path: /tmp/essai-iphone
+          if-no-files-found: ignore
+          retention-days: 5

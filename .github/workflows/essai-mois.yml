@@ -2,6 +2,7 @@ name: Essai du mois guide sur emulateur Android
 on:
   push:
     branches: [appli-mois-essai]
+    paths: ['outils-essai/*.mjs', 'outils-essai/*.py']
 permissions:
   contents: read
   actions: read
