@@ -62,6 +62,9 @@ final class SoundKeeper: NSObject {
 
   @objc private func watch() {
     timer?.invalidate()
+    // At once: iOS then draws the app for its switcher, and on a busy phone this thread may
+    // not run again before the thirty seconds are over.
+    check()
     let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in self?.check() }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
