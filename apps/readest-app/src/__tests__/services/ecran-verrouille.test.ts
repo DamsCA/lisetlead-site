@@ -44,17 +44,60 @@ describe('EcranVerrouille on Android', () => {
     });
   });
 
+  const appels = () =>
+    invoke.mock.calls as unknown as [string, { payload: { active?: boolean } }][];
+
   it('says nothing to the service before it is opened that way', async () => {
     const verrou = nouveau();
     const ouverture = verrou.ouvrir();
     verrou.dire(true, 0.2, 500, 1); // The voice is quicker than the service.
     expect(invoke).not.toHaveBeenCalled();
     await ouverture;
-    const appels = invoke.mock.calls as unknown as [string, unknown][];
-    expect(appels[0]![0]).toBe('plugin:native-tts|set_media_session_active');
-    expect(appels[1]).toEqual([
+    expect(appels()[0]![0]).toBe('plugin:native-tts|set_media_session_active');
+    expect(appels()[1]).toEqual([
       'plugin:native-tts|update_media_session_state',
       { payload: { playing: true, position: 200, duration: 500_000 } },
     ]);
+    await verrou.fermer();
+  });
+
+  const services = () =>
+    appels()
+      .filter(([commande]) => commande.endsWith('set_media_session_active'))
+      .map(([, { payload }]) => payload.active);
+
+  it('closes and opens in order when a session is left for another at once', async () => {
+    invoke.mockImplementation(() => new Promise((oui) => setTimeout(oui, 20)));
+    const [une, deux] = [nouveau(), nouveau()];
+    void une.ouvrir();
+    await vi.waitFor(() => expect(services()).toEqual([true]));
+    void une.fermer(); // « Back » before the phone has answered.
+    await deux.ouvrir(); // And another session at once.
+    expect(services()).toEqual([true, false, true]);
+    await deux.fermer();
+    expect(services()).toEqual([true, false, true, false]);
+    invoke.mockImplementation(async () => undefined);
+  });
+
+  it('opens nothing for a session already left', async () => {
+    const verrou = nouveau();
+    void verrou.ouvrir();
+    await verrou.fermer();
+    expect(services()).not.toContain(true);
+  });
+
+  it('lets the voice start when the phone never answers', async () => {
+    vi.useFakeTimers();
+    invoke.mockImplementationOnce(() => new Promise(() => {}));
+    const verrou = nouveau();
+    let parti = false;
+    void verrou.ouvrir().then(() => {
+      parti = true;
+    });
+    await vi.advanceTimersByTimeAsync(700);
+    expect(parti).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(parti).toBe(true);
+    vi.useRealTimers();
   });
 });

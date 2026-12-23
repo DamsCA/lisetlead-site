@@ -250,14 +250,15 @@ export const Seance: React.FC<{
         avancer: () => lecteur.current?.decaler(SAUT_S),
       },
     );
-    void verrou.current.ouvrir();
-
     const d = reprise.current;
-    if ('phrase' in d) l.allerPhrase(d.phrase);
-    else {
-      l.jouer();
-      void l.aller(d.unite, d.s);
-    }
+    void verrou.current.ouvrir().then(() => {
+      if (abandon.signal.aborted) return;
+      if ('phrase' in d) l.allerPhrase(d.phrase);
+      else {
+        l.jouer();
+        void l.aller(d.unite, d.s);
+      }
+    });
     void preparerSeance(
       jour,
       voix,

@@ -17,13 +17,31 @@ export interface Commandes {
   avancer: () => void;
 }
 
+type Etat = [lecture: boolean, position: number, duree: number, vitesse: number];
+
+/** The voice does not wait longer than this for the phone to be ready. */
+const ATTENTE_MS = 800;
+/** Nor does the next step, for a phone that never answers. */
+const SANS_REPONSE_MS = 1500;
+
+const auPlus = (faire: Promise<void>, ms: number): Promise<void> =>
+  Promise.race([faire.catch(() => {}), new Promise<void>((oui) => setTimeout(oui, ms))]);
+
+// One after the other, from a session to the next: a service opened after the
+// word to close it would stay on for good.
+let suite: Promise<void> = Promise.resolve();
+const aLaSuite = (faire: () => Promise<void>) => {
+  suite = auPlus(suite.then(faire), SANS_REPONSE_MS);
+  return suite;
+};
+
 export class EcranVerrouille {
   #session: TauriMediaSession | MediaSession | null = null;
   #silence: HTMLAudioElement | null = null;
   #ouvert = false;
-  /** Android's service is asked for: only then may it hear about the playback. */
+  /** The phone is set: only then may it hear about the playback. */
   #pret = false;
-  #dernier: Parameters<EcranVerrouille['dire']> | null = null;
+  #dernier: Etat | null = null;
   #titre: { title: string; artist: string; album: string; artwork: string };
   #commandes: Commandes;
 
@@ -35,12 +53,26 @@ export class EcranVerrouille {
     this.#commandes = commandes;
   }
 
-  /** At the first « play », inside the tap: an iPhone asks for one. */
-  async ouvrir() {
+  /**
+   * At the first « play ». Resolves when the voice may start: the phone is set
+   * first and the voice comes after, in the reader's order (useTTSControl.ts).
+   */
+  async ouvrir(): Promise<void> {
     if (this.#ouvert) return;
     this.#ouvert = true;
-    const telephone = isTauriAppPlatform();
-    if (telephone) {
+    await auPlus(
+      aLaSuite(() => this.#preparer()),
+      ATTENTE_MS,
+    );
+  }
+
+  async #preparer() {
+    if (!this.#ouvert) return;
+    if (isTauriAppPlatform()) {
+      if (getOSPlatform() === 'ios') {
+        await invokeUseBackgroundAudio({ enabled: true }).catch(() => {});
+        if (!this.#ouvert) return;
+      }
       const silence = document.createElement('audio');
       silence.setAttribute('x-webkit-airplay', 'deny');
       silence.preload = 'auto';
@@ -48,13 +80,10 @@ export class EcranVerrouille {
       silence.src = SILENCE_DATA;
       this.#silence = silence;
       void silence.play().catch(() => {});
-      if (getOSPlatform() === 'ios') {
-        void invokeUseBackgroundAudio({ enabled: true }).catch(() => {});
-      }
     }
     const session = getMediaSession();
-    this.#session = session;
     if (!session) return;
+    this.#session = session;
     const { jouer, pause, reculer, avancer } = this.#commandes;
     const actions: Array<[MediaSessionAction, () => void]> = [
       ['play', jouer],
@@ -81,21 +110,27 @@ export class EcranVerrouille {
         foregroundServiceText: this.#titre.album,
         pagePlaysAudio: true,
       });
-      this.#pret = true;
-      if (this.#dernier) this.dire(...this.#dernier);
-      const artwork = await fetchImageAsBase64(this.#titre.artwork).catch(() => '');
-      if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });
+      void this.#montrerTitre(session);
     }
+    // Any word about the playback creates Android's service: said before
+    // « pagePlaysAudio » is known, the service would take the audio focus, and the
+    // voice would stop a second after it began.
+    this.#pret = true;
+    if (this.#dernier) this.dire(...this.#dernier);
   }
 
-  dire(lecture: boolean, position: number, duree: number, vitesse: number) {
+  async #montrerTitre(session: TauriMediaSession) {
+    const artwork = await fetchImageAsBase64(this.#titre.artwork).catch(() => '');
+    if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });
+  }
+
+  dire(...etat: Etat) {
+    if (!this.#ouvert) return;
+    this.#dernier = etat;
     const session = this.#session;
-    if (!this.#ouvert || !session) return;
+    if (!session || !this.#pret) return;
+    const [lecture, position, duree, vitesse] = etat;
     if (session instanceof TauriMediaSession) {
-      // Any word to the service creates it: before « pagePlaysAudio » is known, it
-      // would take the audio focus, and the voice would stop.
-      this.#dernier = [lecture, position, duree, vitesse];
-      if (!this.#pret) return;
       void session.updatePlaybackState({
         playing: lecture,
         position: Math.round(position * 1000),
@@ -119,19 +154,23 @@ export class EcranVerrouille {
     }
   }
 
-  async fermer() {
+  async fermer(): Promise<void> {
     if (!this.#ouvert) return;
     this.#ouvert = false;
-    this.#pret = false;
-    this.#dernier = null;
-    const session = this.#session;
-    this.#session = null;
     if (this.#silence) {
       this.#silence.pause();
       this.#silence.removeAttribute('src');
       this.#silence.load();
       this.#silence = null;
     }
+    await aLaSuite(() => this.#rendre());
+  }
+
+  async #rendre() {
+    const session = this.#session;
+    this.#session = null;
+    this.#pret = false;
+    this.#dernier = null;
     if (session instanceof TauriMediaSession) {
       await session.setActive({ active: false, keepAppInForeground: false });
     } else if (session) {
