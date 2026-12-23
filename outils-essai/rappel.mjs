@@ -127,6 +127,7 @@ try {
     sh('svc power stayon false'); sh('dumpsys battery unplug'); sh('input keyevent 223'); await dors(2000); note('veille', sh('dumpsys deviceidle force-idle').trim(), /idle/i.test(sh('dumpsys deviceidle get deep')));
     note('heure', heure(1, '20:05')); r = await arrivee(); note(`rappel en veille profonde (${r.s} s)`, r.v, r.v?.length === 1); note('toujours en veille', sh('dumpsys deviceidle get deep').trim());
     sh('dumpsys deviceidle unforce'); sh('dumpsys battery reset'); sh('input keyevent 224'); sh('input keyevent 82'); sh('svc power stayon true'); await dors(2000);
+    await connecter(); const avant = await chemin(); note('rappel touche', await toucherRappel()); note(`appli ouverte sur ${avant} : un appui ouvre`, await chemin(), !/^\/defi/.test(avant) && /^\/defi/.test(await chemin())); photo('chaud');
     // Fuseau et mise a jour de l'appli.
     note('heure', heure(2, '09:00')); await ouvrir(); await accueil(); note('fuseau', fuseau('Indian/Reunion')); await dors(6000);
     a = alarmes(); note('19 h a la Reunion', { heure: sh('date "+%m-%d %H:%M %z"').trim(), a: a.slice(0, 2) }, jours(a).length >= 6 && a.every((x) => x.includes(' 19:00')));
