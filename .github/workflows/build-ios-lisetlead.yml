@@ -19,7 +19,7 @@ on:
       # The same app on an Intel Mac, for the days GitHub has no Apple Silicon Mac
       # free (22 Dec 2026: three jobs dropped after 15 minutes in the queue).
       - appli-ios-intel
-      # The guided month (23 Dec 2026).
+      # The guided month (23 Dec 2026), on the Intel Mac too: two jobs dropped.
       - appli-mois
 
 permissions:
@@ -35,7 +35,7 @@ env:
 
 jobs:
   build:
-    runs-on: ${{ github.ref_name == 'appli-ios-intel' && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ contains(fromJSON('["appli-ios-intel", "appli-mois"]'), github.ref_name) && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
