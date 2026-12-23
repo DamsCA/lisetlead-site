@@ -30,6 +30,11 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: initialize git submodules
         run: git submodule update --init --recursive
+      # Tauri keeps its plugin store locked while a command runs. A command that
+      # waits for the main thread, just as the main thread locks the store because a
+      # page has loaded, left the app frozen on a black screen (seen on 1.1.8 too).
+      - name: patch Tauri (commands run without the plugin store locked)
+        run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-commandes-hors-verrou.patch"
       - name: setup pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
       - name: setup node
