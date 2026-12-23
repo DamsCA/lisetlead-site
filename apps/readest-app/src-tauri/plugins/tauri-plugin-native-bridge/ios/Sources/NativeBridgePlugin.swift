@@ -34,6 +34,8 @@ class SafariAuthRequestArgs: Decodable {
 
 class UseBackgroundAudioRequestArgs: Decodable {
   let enabled: Bool
+  /// Told once the sound is open: does the voice read, or is it paused?
+  let reading: Bool?
 }
 
 class SetSystemUIVisibilityRequestArgs: Decodable {
@@ -770,13 +772,24 @@ class NativeBridgePlugin: Plugin {
   @objc public func use_background_audio(_ invoke: Invoke) {
     do {
       let args = try invoke.parseArgs(UseBackgroundAudioRequestArgs.self)
-      let enabled = args.enabled
+      if args.enabled, let reading = args.reading {
+        DispatchQueue.main.async { SoundKeeper.shared.reading(reading) }
+        invoke.resolve()
+        return
+      }
       let session = AVAudioSession.sharedInstance()
-      if enabled {
+      if args.enabled {
+        DispatchQueue.main.async { SoundKeeper.shared.begin() }
         try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try session.setActive(true)
         logger.log("AVAudioSession activated")
       } else {
+        // First: a session is not closed over a sound that still plays.
+        if Thread.isMainThread {
+          SoundKeeper.shared.end()
+        } else {
+          DispatchQueue.main.sync { SoundKeeper.shared.end() }
+        }
         try session.setActive(false)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         logger.log("AVAudioSession deactivated")
@@ -784,6 +797,8 @@ class NativeBridgePlugin: Plugin {
       invoke.resolve()
     } catch {
       logger.error("Failed to set up audio session: \(error)")
+      // The page waits for this answer before the voice starts.
+      invoke.resolve()
     }
   }
 

@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn(async () => undefined));
 const telephone = vi.hoisted(() => ({ systeme: 'android' }));
+const garder = vi.hoisted(() => vi.fn(async (_: { enabled: boolean; reading?: boolean }) => {}));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke,
   addPluginListener: async () => ({ unregister: async () => {} }),
 }));
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
 vi.mock('@/services/tts', () => ({ SILENCE_DATA: 'data:audio/mpeg;base64,' }));
-vi.mock('@/utils/bridge', () => ({ invokeUseBackgroundAudio: async () => {} }));
+vi.mock('@/utils/bridge', () => ({ invokeUseBackgroundAudio: garder }));
 vi.mock('@/utils/image', () => ({ fetchImageAsBase64: async () => 'image' }));
 vi.mock('@/utils/misc', () => ({ getOSPlatform: () => telephone.systeme }));
 
@@ -39,10 +40,12 @@ describe('EcranVerrouille on Android', () => {
     expect(invoke).toHaveBeenCalledWith('plugin:native-tts|set_media_session_active', {
       payload: expect.objectContaining({ active: true, pagePlaysAudio: true }),
     });
+    verrou.dire(false, 1, 500, 1);
     await verrou.fermer();
     expect(invoke).toHaveBeenLastCalledWith('plugin:native-tts|set_media_session_active', {
       payload: expect.objectContaining({ active: false }),
     });
+    expect(garder).not.toHaveBeenCalled(); // The iPhone's own.
   });
 
   const appels = () =>
@@ -111,6 +114,7 @@ describe('EcranVerrouille on the iPhone', () => {
 
   beforeEach(() => {
     telephone.systeme = 'ios';
+    garder.mockClear();
     sons = [];
     blobs = [];
     rendues.length = 0;
@@ -166,6 +170,48 @@ describe('EcranVerrouille on the iPhone', () => {
     sons[0]!.dispatchEvent(new Event('error'));
     expect(sons[0]!.src).toBe('data:audio/mpeg;base64,');
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+    await verrou.fermer();
+  });
+
+  const demandes = () => garder.mock.calls.map(([demande]) => demande);
+
+  it('tells the iPhone, once each time, that the voice is paused and reads again', async () => {
+    const verrou = nouveau();
+    await verrou.ouvrir();
+    for (const lit of [true, true, false, false, true, true]) verrou.dire(lit, 1, 500, 1);
+    await verrou.fermer();
+    verrou.dire(false, 1, 500, 1);
+    expect(demandes()).toEqual([
+      { enabled: true },
+      { enabled: true, reading: false },
+      { enabled: true, reading: true },
+      { enabled: false },
+    ]);
+  });
+
+  it('tells it the voice was paused before the iPhone was ready', async () => {
+    const verrou = nouveau();
+    const ouverture = verrou.ouvrir();
+    verrou.dire(false, 0, 500, 1);
+    await ouverture;
+    expect(demandes()).toEqual([{ enabled: true }, { enabled: true, reading: false }]);
+    await verrou.fermer();
+  });
+
+  it('lets the iPhone sleep ten minutes into a pause, and wakes the sound with the voice', async () => {
+    const verrou = nouveau();
+    await verrou.ouvrir();
+    vi.useFakeTimers();
+    verrou.dire(false, 1, 500, 1);
+    vi.advanceTimersByTime(9 * 60_000);
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1);
+    verrou.dire(true, 1, 500, 1);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(3_600_000); // An hour of reading: the sound stays.
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
     await verrou.fermer();
   });
 

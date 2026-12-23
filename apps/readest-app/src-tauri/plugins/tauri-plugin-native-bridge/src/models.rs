@@ -52,6 +52,8 @@ pub struct SaveImageToGalleryResponse {
 #[serde(rename_all = "camelCase")]
 pub struct UseBackgroundAudioRequest {
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
