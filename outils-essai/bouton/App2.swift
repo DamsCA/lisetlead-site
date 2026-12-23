@@ -78,7 +78,13 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVS
     if d["enabled"] == true, let lit = d["reading"] { SoundKeeper.shared.reading(lit); return }
     if d["enabled"] == true {
       SoundKeeper.shared.begin(web)
-      try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers]); try? s.setActive(true)
+      // Variantes d'essai : la session de l'appli s'ouvre au verrouillage seulement, ou sans
+      // melange, ou son type est dit sans l'ouvrir.
+      if mode.contains("plustard") { return }
+      try? s.setCategory(.playback, mode: .default, options: mode.contains("entiere") ? [] : [.mixWithOthers])
+      if mode.contains("typeseul") { return }
+      try? s.setActive(true)
+      dire("session de l'appli ouverte")
     } else {
       SoundKeeper.shared.end(); try? s.setActive(false)
     }

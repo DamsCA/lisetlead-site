@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: essai-bouton-iphone-4
+  group: essai-bouton-iphone-5
   cancel-in-progress: true
 jobs:
   bouton:
@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: c1, mac: macos-26-intel, modes: 'mois-neuf mois-neuf-long' }
-          - { n: c2, mac: macos-26-intel, modes: 'liseuse-neuf telephone-neuf' }
+          - { n: m1, mac: macos-15-intel, modes: 'mois-neuf-long mois-neuf mois-neuf-long-b' }
+          - { n: m2, mac: macos-15-intel, modes: 'liseuse-neuf-long telephone-neuf liseuse-neuf' }
+          - { n: a1, mac: macos-15, modes: 'mois-neuf-long mois-neuf mois-neuf-long-b' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -65,6 +66,7 @@ jobs:
           P=outils-essai/bouton/Bouton.xcodeproj
           xcodebuild build-for-testing -project $P -scheme Bouton -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
           xcrun simctl install "$id" /tmp/dd/Build/Products/Debug-iphonesimulator/Temoin.app || exit 1
+          SIMCTL_CHILD_MODE=mois-neuf-seul-0 xcrun simctl launch "$id" com.lisetlead.temoin >/dev/null; sleep 40; xcrun simctl terminate "$id" com.lisetlead.temoin; sleep 5
           # Lancee d'ici, et non par l'outil d'essai, qui interdirait a iOS de l'endormir.
           (while sleep 0.5; do for f in $S/lancer-*; do [ -f "$f" ] || continue; m=${f#$S/lancer-}; rm "$f"
             SIMCTL_CHILD_MODE=$m xcrun simctl launch --terminate-running-process "$id" com.lisetlead.temoin; sleep 2; touch "$S/va-$m"; done; done) &

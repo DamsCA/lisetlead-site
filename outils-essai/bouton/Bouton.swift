@@ -56,7 +56,8 @@ final class Bouton: XCTestCase {
     repeat {
       if etat("hasBlankedScreen") == 1 { verrou(); dors(2) }
       d = ecran.debugDescription
-      if d.contains(titre) {
+      // La voix du telephone n'a pas toujours son titre sur la carte : la carte suffit.
+      if d.contains(titre) || d.contains("UIA.MediaControls.LockscreenView") {
         vu = d.contains("label: 'Pause'") ? "Pause" : (d.contains("label: 'Lecture'") ? "Lecture" : "ni l'un ni l'autre")
         break
       }
