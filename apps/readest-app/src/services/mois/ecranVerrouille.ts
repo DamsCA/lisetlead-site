@@ -27,6 +27,34 @@ const SANS_REPONSE_MS = 1500;
 const auPlus = (faire: Promise<void>, ms: number): Promise<void> =>
   Promise.race([faire.catch(() => {}), new Promise<void>((oui) => setTimeout(oui, ms))]);
 
+/**
+ * A minute of silence (WAV, 8 kHz, 8 bits), for the iPhone. The usual one lasts a sixth
+ * of a second: it starts over several times a second for as long as the voice reads, and
+ * each time the iPhone stops, rewinds and starts its whole player.
+ */
+const silenceDuneMinute = (): Blob => {
+  const hz = 8000;
+  const donnees = 60 * hz;
+  const octets = new Uint8Array(44 + donnees).fill(128);
+  const vue = new DataView(octets.buffer);
+  const mot = (place: number, texte: string) => {
+    for (let i = 0; i < texte.length; i++) octets[place + i] = texte.charCodeAt(i);
+  };
+  mot(0, 'RIFF');
+  vue.setUint32(4, 36 + donnees, true);
+  mot(8, 'WAVEfmt ');
+  vue.setUint32(16, 16, true);
+  vue.setUint16(20, 1, true); // PCM
+  vue.setUint16(22, 1, true); // one channel
+  vue.setUint32(24, hz, true);
+  vue.setUint32(28, hz, true); // bytes per second
+  vue.setUint16(32, 1, true); // bytes per sample
+  vue.setUint16(34, 8, true); // bits per sample
+  mot(36, 'data');
+  vue.setUint32(40, donnees, true);
+  return new Blob([octets], { type: 'audio/wav' });
+};
+
 // One after the other, from a session to the next: a service opened after the
 // word to close it would stay on for good.
 let suite: Promise<void> = Promise.resolve();
@@ -38,6 +66,7 @@ const aLaSuite = (faire: () => Promise<void>) => {
 export class EcranVerrouille {
   #session: TauriMediaSession | MediaSession | null = null;
   #silence: HTMLAudioElement | null = null;
+  #urlSilence: string | null = null;
   #ouvert = false;
   /** The phone is set: only then may it hear about the playback. */
   #pret = false;
@@ -69,7 +98,8 @@ export class EcranVerrouille {
   async #preparer() {
     if (!this.#ouvert) return;
     if (isTauriAppPlatform()) {
-      if (getOSPlatform() === 'ios') {
+      const iphone = getOSPlatform() === 'ios';
+      if (iphone) {
         await invokeUseBackgroundAudio({ enabled: true }).catch(() => {});
         if (!this.#ouvert) return;
       }
@@ -77,7 +107,20 @@ export class EcranVerrouille {
       silence.setAttribute('x-webkit-airplay', 'deny');
       silence.preload = 'auto';
       silence.loop = true;
-      silence.src = SILENCE_DATA;
+      if (iphone) {
+        this.#urlSilence = URL.createObjectURL(silenceDuneMinute());
+        silence.src = this.#urlSilence;
+        // Refused by an older system: the short one, as before.
+        silence.addEventListener(
+          'error',
+          () => {
+            if (this.#silence !== silence) return;
+            silence.src = SILENCE_DATA;
+            void silence.play().catch(() => {});
+          },
+          { once: true },
+        );
+      } else silence.src = SILENCE_DATA;
       this.#silence = silence;
       void silence.play().catch(() => {});
     }
@@ -159,10 +202,13 @@ export class EcranVerrouille {
     this.#ouvert = false;
     if (this.#silence) {
       this.#silence.pause();
-      this.#silence.removeAttribute('src');
-      this.#silence.load();
+      const silence = this.#silence;
       this.#silence = null;
+      silence.removeAttribute('src');
+      silence.load();
     }
+    if (this.#urlSilence) URL.revokeObjectURL(this.#urlSilence);
+    this.#urlSilence = null;
     await aLaSuite(() => this.#rendre());
   }
 

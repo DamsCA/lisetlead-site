@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn(async () => undefined));
+const telephone = vi.hoisted(() => ({ systeme: 'android' }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke,
   addPluginListener: async () => ({ unregister: async () => {} }),
@@ -9,7 +10,7 @@ vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
 vi.mock('@/services/tts', () => ({ SILENCE_DATA: 'data:audio/mpeg;base64,' }));
 vi.mock('@/utils/bridge', () => ({ invokeUseBackgroundAudio: async () => {} }));
 vi.mock('@/utils/image', () => ({ fetchImageAsBase64: async () => 'image' }));
-vi.mock('@/utils/misc', () => ({ getOSPlatform: () => 'android' }));
+vi.mock('@/utils/misc', () => ({ getOSPlatform: () => telephone.systeme }));
 
 import { EcranVerrouille } from '@/services/mois/ecranVerrouille';
 
@@ -98,6 +99,82 @@ describe('EcranVerrouille on Android', () => {
     expect(parti).toBe(false);
     await vi.advanceTimersByTimeAsync(200);
     expect(parti).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000); // The next session waits no longer either.
     vi.useRealTimers();
+  });
+});
+
+describe('EcranVerrouille on the iPhone', () => {
+  let sons: HTMLAudioElement[];
+  let blobs: Blob[];
+  const rendues: string[] = [];
+
+  beforeEach(() => {
+    telephone.systeme = 'ios';
+    sons = [];
+    blobs = [];
+    rendues.length = 0;
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(rien);
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(rien);
+    const creer = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((nom: string) => {
+      const e = creer(nom);
+      if (nom === 'audio') sons.push(e as HTMLAudioElement);
+      return e;
+    }) as typeof document.createElement);
+    URL.createObjectURL = vi.fn((b: Blob) => `blob:silence-${blobs.push(b)}`);
+    URL.revokeObjectURL = vi.fn((u: string) => void rendues.push(u));
+  });
+  afterEach(() => {
+    telephone.systeme = 'android';
+    vi.restoreAllMocks();
+  });
+
+  const nouveau = () =>
+    new EcranVerrouille(
+      { title: 'Séance 1', artist: 'Lis et Lead', album: 'Le livre', artwork: '/c.jpg' },
+      { jouer: rien, pause: rien, reculer: rien, avancer: rien },
+    );
+
+  it('holds the sound with a minute of silence, which does not start over all the time', async () => {
+    const verrou = nouveau();
+    await verrou.ouvrir();
+    expect(sons).toHaveLength(1);
+    expect(sons[0]!.loop).toBe(true);
+    expect(sons[0]!.src).toBe('blob:silence-1');
+
+    const octets = new Uint8Array(await blobs[0]!.arrayBuffer());
+    const vue = new DataView(octets.buffer);
+    const mot = (place: number) => String.fromCharCode(...octets.subarray(place, place + 4));
+    expect([mot(0), mot(8), mot(12), mot(36)]).toEqual(['RIFF', 'WAVE', 'fmt ', 'data']);
+    expect(vue.getUint32(4, true)).toBe(octets.length - 8);
+    const [parSeconde, donnees] = [vue.getUint32(28, true), vue.getUint32(40, true)];
+    expect(donnees).toBe(octets.length - 44);
+    expect(donnees / parSeconde).toBe(60);
+    // Unsigned 8-bit samples: 128 is silence, 0 would be a loud click.
+    expect(octets.subarray(44).every((o) => o === 128)).toBe(true);
+
+    await verrou.fermer();
+    expect(rendues).toEqual(['blob:silence-1']);
+    expect(sons[0]!.hasAttribute('src')).toBe(false);
+  });
+
+  it('goes back to the short silence when the iPhone refuses the long one', async () => {
+    const verrou = nouveau();
+    await verrou.ouvrir();
+    sons[0]!.dispatchEvent(new Event('error'));
+    expect(sons[0]!.src).toBe('data:audio/mpeg;base64,');
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+    await verrou.fermer();
+  });
+
+  it('starts nothing again once the session is closed', async () => {
+    const verrou = nouveau();
+    await verrou.ouvrir();
+    await verrou.fermer();
+    sons[0]!.dispatchEvent(new Event('error'));
+    expect(sons[0]!.hasAttribute('src')).toBe(false);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
   });
 });
