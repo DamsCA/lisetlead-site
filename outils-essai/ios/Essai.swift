@@ -29,19 +29,47 @@ final class Essai: XCTestCase {
     sleep(12)
   }
 
+  /// Guette le bandeau, avec des photos dans les premieres secondes de chaque minute.
+  func guetter(_ secondes: Double) -> Bool {
+    let fin = Date().addingTimeInterval(secondes)
+    while Date() < fin {
+      if rappel().exists { return true }
+      let t = Calendar.current.dateComponents([.minute, .second], from: Date())
+      if (0...5).contains(t.second!) { photo("min-\(t.minute!)-\(t.second!)") }
+      usleep(200_000)
+    }
+    return false
+  }
+  func centreDeNotifications() {
+    let haut = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.002))
+    haut.press(forDuration: 0.1, thenDragTo: sb.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
+    sleep(4)
+  }
+  func attendreEtToucher(_ nom: String, _ delai: Double) {
+    let bandeau = guetter(200)
+    note(bandeau ? "bandeau vu" : "PAS DE BANDEAU")
+    photo("2-rappel")
+    if !bandeau {
+      centreDeNotifications()
+      photo("2-centre")
+      note(rappel().waitForExistence(timeout: 20) ? "dans le centre de notifications" : "PAS DANS LE CENTRE")
+    }
+    XCTAssertTrue(bandeau, "bandeau, \(nom)")
+    guard rappel().exists else { return }
+    rappel().tap()
+    note("rappel touche")
+    XCTAssertTrue(surLeDefi(delai), "l'appui ouvre le defi, \(nom)")
+    sleep(15)
+    photo("3-defi")
+    note("fin")
+  }
+
   /// L'appli passe a l'arriere-plan : le rappel arrive, un appui ouvre le defi.
   func testFond() throws {
     ouvrirEtAutoriser()
     XCUIDevice.shared.press(.home)
     note("arriere-plan")
-    XCTAssertTrue(rappel().waitForExistence(timeout: 260), "rappel, appli a l'arriere-plan")
-    photo("2-rappel")
-    note("rappel vu")
-    rappel().tap()
-    note("rappel touche")
-    XCTAssertTrue(surLeDefi(90), "l'appui ouvre le defi")
-    photo("3-defi")
-    note("fin")
+    attendreEtToucher("appli a l'arriere-plan", 90)
   }
 
   /// L'appli est fermee : le rappel arrive quand meme, un appui la demarre sur le defi.
@@ -49,14 +77,7 @@ final class Essai: XCTestCase {
     ouvrirEtAutoriser()
     app.terminate()
     note("fermee")
-    XCTAssertTrue(rappel().waitForExistence(timeout: 260), "rappel, appli fermee")
-    photo("2-rappel")
-    note("rappel vu")
-    rappel().tap()
-    note("rappel touche")
-    XCTAssertTrue(surLeDefi(240), "l'appui ouvre le defi, appli fermee")
-    photo("3-defi")
-    note("fin")
+    attendreEtToucher("appli fermee", 240)
   }
 
   /// Le retour dans l'appli : la page doit relire l'etat et reprogrammer (journal).
