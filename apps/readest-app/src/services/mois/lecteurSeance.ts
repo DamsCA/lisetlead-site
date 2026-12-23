@@ -40,6 +40,8 @@ export class LecteurSeance {
   #panne: Panne | null = null;
   /** The reader wants to hear: kept through the loading between two recordings. */
   #voulu = false;
+  /** The sound was asked for since the last jump: a pause has nothing left to wait for. */
+  #lance = false;
   /** A jump makes everything started before it void. */
   #jeton = 0;
   #vitesse = 1;
@@ -164,15 +166,11 @@ export class LecteurSeance {
   async #lancer(cote: Cote, jeton: number) {
     const a = this.#platines[cote];
     a.playbackRate = this.#vitesse;
+    this.#lance = true;
     try {
       await a.play();
     } catch (e) {
-      if (jeton !== this.#jeton) return;
-      if (!this.#voulu) {
-        // Paused before its first sound: left « loading », the button started nothing more.
-        if (this.#phase === 'charge') this.#passer('pause');
-        return;
-      }
+      if (jeton !== this.#jeton || !this.#voulu) return;
       // Refused without a tap, or cut by a pause: the button is there to go on.
       this.#voulu = false;
       this.#passer('pause');
@@ -213,6 +211,7 @@ export class LecteurSeance {
   async aller(unite: number, s = 0, phrase = 0): Promise<void> {
     const jeton = ++this.#jeton;
     this.#phase = 'charge';
+    this.#lance = false;
     this.#panne = null;
     for (const a of this.#platines) a.pause();
     this.#unite = Math.max(0, Math.min(unite, this.#unites.length - 1));
@@ -271,7 +270,10 @@ export class LecteurSeance {
     this.#voulu = false;
     const enCharge = this.#phase === 'charge';
     for (const a of this.#platines) a.pause();
-    if (this.#phase === 'lecture' || enCharge) this.#passer(enCharge ? 'charge' : 'pause');
+    // Left « loading » once the sound was asked for, the button started nothing more.
+    if (this.#phase === 'lecture' || enCharge) {
+      this.#passer(enCharge && !this.#lance ? 'charge' : 'pause');
+    }
   }
 
   basculer() {
