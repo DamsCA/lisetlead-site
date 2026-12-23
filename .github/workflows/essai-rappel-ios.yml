@@ -75,6 +75,7 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           workspaces: apps/readest-app/src-tauri
+          cache-on-failure: true
       - name: xcodegen
         run: command -v xcodegen || brew install xcodegen
       - name: build for the simulator (nothing signed, nothing sent)
@@ -151,8 +152,12 @@ jobs:
           # Checked now, not after half an hour of building.
           (cd src-tauri/gen/apple && xcodebuild -showdestinations -scheme Readest_iOS -project Readest.xcodeproj) | tee /tmp/destinations.txt
           grep -q 'platform:iOS Simulator.*name:iPhone' /tmp/destinations.txt
-          pnpm tauri ios build --debug --target ${{ matrix.cible }} --config src-tauri/lisetlead-ios.conf.json
-          app=$(find src-tauri/gen/apple/build -name '*.app' -maxdepth 4 | head -1)
+          # Tauri then wants a signed archive, which a trial has no use for: the app
+          # built for the simulator is what counts.
+          pnpm tauri ios build --debug --target ${{ matrix.cible }} --config src-tauri/lisetlead-ios.conf.json 2>&1 | tee /tmp/construction.txt || true
+          grep -q '\*\* BUILD SUCCEEDED \*\*' /tmp/construction.txt
+          app=$(find ~/Library/Developer/Xcode/DerivedData -path '*Build/Products/debug-iphonesimulator/*' -name '*.app' -prune | head -1)
+          echo "appli : $app"
           test -n "$app"
           mkdir -p ../../sortie && cp -R "$app" ../../appli.app
           tar czf ../../appli-simulateur.tgz -C ../.. appli.app
