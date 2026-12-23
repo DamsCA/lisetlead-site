@@ -9,21 +9,22 @@ private let log = Logger(
 ///
 /// The voice is played by the web view, in a process of its own. iOS is meant to count that
 /// sound as the app's. When it does not, it puts the app to sleep half a minute after the
-/// screen goes dark, and the voice stops in the middle of a sentence. So, once in the
-/// background, the app asks iOS how long it has left: as soon as there is a limit, it plays
-/// a silent sound of its own. Without a limit nothing is played, and the buttons of the lock
-/// screen stay the web view's.
+/// screen goes dark, and the voice stops in the middle of a sentence. So the app plays a
+/// silent sound of its own, from the second it goes to the background. The buttons of the
+/// lock screen stay the web view's.
+///
+/// It does not ask iOS how long is left: the answer was « no limit » for up to 28 seconds,
+/// then « nothing left ». The web view had already set the page aside, and the voice went
+/// silent for 20 seconds between two recordings (simulated iPhone, 23 Dec 2026).
 ///
 /// Everything here runs on the main thread.
 final class SoundKeeper: NSObject {
   static let shared = SoundKeeper()
 
-  /// iOS leaves about thirty seconds: this is soon enough, and cheap.
+  /// A call stops our sound too: it is started again this soon after.
   private static let interval: TimeInterval = 4
   /// A paused voice can be started again from the lock screen for this long.
   private static let pauseGrace: TimeInterval = 600
-  /// UIKit answers with an enormous number when there is no limit.
-  private static let noLimit: TimeInterval = 100_000
 
   private var open = false
   private var pausedAt: Date?
@@ -62,8 +63,6 @@ final class SoundKeeper: NSObject {
 
   @objc private func watch() {
     timer?.invalidate()
-    // At once: iOS then draws the app for its switcher, and on a busy phone this thread may
-    // not run again before the thirty seconds are over.
     check()
     let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in self?.check() }
     RunLoop.main.add(timer, forMode: .common)
@@ -82,10 +81,7 @@ final class SoundKeeper: NSObject {
       player?.stop()
       return
     }
-    // A call stops our sound too: it is started again once the call is over.
     guard player?.isPlaying != true else { return }
-    let left = UIApplication.shared.backgroundTimeRemaining
-    guard left < Self.noLimit else { return }
     do {
       let session = AVAudioSession.sharedInstance()
       try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -95,7 +91,7 @@ final class SoundKeeper: NSObject {
         player?.numberOfLoops = -1
       }
       let started = player?.play() ?? false
-      log.log("\(Int(left)) s left in the background, silent sound: \(started)")
+      log.log("silent sound: \(started)")
     } catch {
       log.error("silent sound refused: \(error.localizedDescription)")
     }
