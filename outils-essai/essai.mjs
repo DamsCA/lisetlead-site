@@ -150,4 +150,8 @@ R.faits.vivante = !!sh(`pidof ${PKG}`).trim();
 const log = adb('logcat', '-d', '-v', 'brief'); fs.writeFileSync(`${S}/logcat.txt`, log);
 R.erreurs = [...new Set(log.split('\n').filter((l) => /FATAL EXCEPTION|ClassNotFound|NoSuchMethod|NoSuchField|NoClassDefFound|UnsatisfiedLink|InvalidDefinition|jackson.*Exception|No command|JNI DETECTED/i.test(l)).map((l) => l.trim().replace(/\(\s*\d+\)/, '').slice(0, 240)))].slice(0, 40);
 fs.writeFileSync(`${S}/resultat.json`, JSON.stringify(R, null, 1)); console.log(JSON.stringify(R, null, 1));
-process.exit(0);
+// Une commande sans reponse est un echec : le 23/12, 53 « DELAI » sur 53 (appli
+// figee) etaient passes pour un succes.
+const muettes = Object.entries(R.commandes || {}).filter(([, v]) => String(v).includes('DELAI')).map(([c]) => c);
+console.log(`commandes sans reponse : ${muettes.length} ${muettes.join(', ')}`);
+process.exit(muettes.length ? 1 : 0);
