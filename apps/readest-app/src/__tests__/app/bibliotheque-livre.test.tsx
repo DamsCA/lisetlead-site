@@ -52,6 +52,16 @@ describe('page de chaque livre de la bibliothèque', () => {
     }
   });
 
+  it("garde l'étiquette « Conseillé par » dans le cadre du livre", () => {
+    // w-max kept it on one line whatever the room: it stuck out of the card on a
+    // 360 px phone (23 Dec 2026). It has to be free to wrap.
+    const html = renderToStaticMarkup(<BibliothequePage />);
+    const etiquettes = html.match(/<p class="[^"]*">Conseillé par Kevin Trudeau<\/p>/g) ?? [];
+    expect(etiquettes.length).toBe(CATALOGUE.filter((l) => l.kevin).length);
+    expect(etiquettes.length).toBeGreaterThan(0);
+    for (const e of etiquettes) expect(e).not.toMatch(/w-max|whitespace-nowrap/);
+  });
+
   it('a son titre, sa description et son adresse pour les moteurs', async () => {
     const meta = await generateMetadata(params('le-fonceur'));
     expect(meta.title).toEqual({

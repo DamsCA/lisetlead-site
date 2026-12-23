@@ -114,12 +114,12 @@ export default function BibliothequePage() {
       </section>
 
       <section className='mx-auto max-w-5xl px-5 py-12 sm:px-8'>
-        <ul className='grid gap-6 md:grid-cols-2'>
+        <ul className='grid gap-6 min-[810px]:grid-cols-2'>
           {CATALOGUE.map((l) => (
             <li
               key={l.id}
               id={l.id}
-              className='flex gap-5 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-[#101728]/5'
+              className='flex min-w-0 gap-5 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-[#101728]/5 max-[389px]:gap-4 max-[389px]:p-4'
             >
               <a href={`/bibliotheque/${l.id}`} className='shrink-0 self-start'>
                 <img
@@ -131,8 +131,8 @@ export default function BibliothequePage() {
                   className='aspect-[5/8] w-28 rounded-xl object-cover shadow-md sm:w-32'
                 />
               </a>
-              <div className='flex min-w-0 flex-col'>
-                <h2 className='font-serif text-xl font-bold leading-tight'>
+              <div className='flex min-w-0 flex-col break-words'>
+                <h2 className='font-serif text-xl font-bold leading-tight max-[355px]:hyphens-auto max-[389px]:text-[1.125rem]'>
                   <a href={`/bibliotheque/${l.id}`} className='hover:underline'>
                     {l.title}
                   </a>
@@ -142,7 +142,7 @@ export default function BibliothequePage() {
                   {l.year ? ` · ${l.year}` : ''}
                 </p>
                 {l.kevin && (
-                  <p className='mt-2 w-max rounded-full bg-[#101728]/5 px-2.5 py-0.5 text-xs font-semibold text-[#354e89]'>
+                  <p className='mt-2 w-fit text-balance rounded-2xl bg-[#101728]/5 px-2 py-0.5 text-xs font-semibold text-[#354e89]'>
                     Conseillé par Kevin Trudeau
                   </p>
                 )}
