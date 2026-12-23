@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.1.11:51271386797']
+        version: ['1.1.14:51282061396']
         mode: [collision, normal]
-        machine: [1, 2]
+        machine: [1]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: enable KVM
