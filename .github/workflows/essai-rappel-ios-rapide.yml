@@ -10,6 +10,7 @@ jobs:
     runs-on: macos-26-intel
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         cas: [testFond, testFerme]
         fois: [1, 2, 3, 4, 5]
