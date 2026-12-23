@@ -132,6 +132,16 @@ try {
     note('la boutique muette est dite', /Google Play ne répond pas pour l’instant/.test(await fenetre()) && /Réessayer/.test(await fenetre()) ? 'oui' : await fenetre(), /Google Play ne répond pas/.test(await fenetre()));
     sh('input keyevent 4'); await dors(2000); photo('fenetre-fermee');
     note('le bouton retour du telephone ferme la fenetre, et elle seule', `${await chemin()}, fenetre : ${(await fenetre()) ? 'encore la' : 'fermee'}`, (await chemin()) === '/library' && !(await fenetre()));
+    // Un essai commence : la fenetre dit sa fin, et le telephone demande s'il peut l'annoncer.
+    const jourDe = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+    const alarmes = () => Number(sh('dumpsys alarm | grep -c READING_REMINDER').trim()) || 0; const avantOui = alarmes();
+    await js("void(window.dispatchEvent(new CustomEvent('lel-plus-ouvert',{detail:{ok:true,fin:new Date(Date.now()+7*864e5).toISOString(),essai:'59,99 € par an'}})))"); await dors(3000); photo('essai-commence');
+    { const v = await fenetre(); note('essai commence : la fenetre dit sa fin', v, v.includes(`Votre essai se termine le ${jourDe(7)}.`) && v.includes(`Me prévenir le ${jourDe(5)}`)); }
+    await toucher('Me prévenir le'); await dors(3000); photo('autorisation');
+    sh('uiautomator dump /sdcard/u.xml'); const oui = sh('cat /sdcard/u.xml').match(/permission_allow_button"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+    if (oui) sh(`input tap ${(+oui[1] + +oui[3]) / 2} ${(+oui[2] + +oui[4]) / 2}`); await dors(4000); photo('essai-rappel');
+    { const v = await fenetre(); note('le telephone demande, puis le rappel est prevu', `${oui ? 'demande' : 'PAS DEMANDE'}, alarmes ${avantOui} puis ${alarmes()} : ${v}`, !!oui && alarmes() > avantOui && v.includes(`Un rappel viendra le ${jourDe(5)}.`)); }
+    await toucher('Continuer'); await dors(1500); note('puis la fenetre se ferme', (await fenetre()) || 'fermee', !(await fenetre())); photo('essai-ferme');
     // Le compte ferme a clef, sans reseau pour le renouveler : le lecteur reste connecte.
     note('session perimee posee', await js("(()=>{const c='sb-wwpqbnjktkpdpdaekfdu-auth-token',s=JSON.parse(localStorage.getItem(c));s.expires_at=Math.floor(Date.now()/1000)-600;localStorage.setItem(c,JSON.stringify(s));setTimeout(()=>location.reload(),50);return 'ok'})()"));
     await dors(20000); photo('perimee'); note('sans reseau, le lecteur reste connecte', `jeton : ${(await js("!!localStorage.getItem('token')")) ? 'garde' : 'EFFACE'}, lecteur : ${(await js("!!localStorage.getItem('user')")) ? 'garde' : 'EFFACE'}`, !!(await js("!!localStorage.getItem('token')&&!!localStorage.getItem('user')")));
@@ -159,7 +169,7 @@ try {
     // L'annonce jamais vue (appli ouverte a la meme minute, telephone eteint) : l'appli la dit.
     note('annonce jamais vue', await js(`(()=>{const e=JSON.parse(localStorage.getItem('lel-mois'));e.accueil=false;delete e.essai.dit;localStorage.setItem('lel-mois',JSON.stringify(e));return e.essai})()`)); await dors(8000);
     sh('input keyevent 3'); await dors(2000); sh(`am force-stop ${PKG}`); note('heure', heure('2026-12-28T12:00')); sh(`am start -n ${ACT}`); await connecter(); await dors(9000); photo('annonce-par-l-appli');
-    const dit = await ecran(); note('l’appli le dit elle-meme', `${await chemin()} ${(dit.match(/Votre essai.{0,120}/) || [dit.slice(0, 200)])[0]}`, (await chemin()) === '/library' && dit.includes('Votre essai se termine le 30 décembre.') && dit.includes('Continuer ou arrêter'));
+    const dit = await ecran(); note('l’appli le dit elle-meme', `${await chemin()} ${(dit.match(/Votre essai.{0,120}/) || [dit.slice(0, 200)])[0]}`, /^\/(library)?$/.test(await chemin()) && dit.includes('Votre essai se termine le 30 décembre. Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : 59,99 € par an.') && dit.includes('Continuer ou arrêter'));
     note('sinon le telephone le redira demain', essaiPrevu(), plan().includes('Votre essai se termine le 30'));
     await toucher('Fermer'); await dors(3000); note('fermee : plus rien a l’ecran, plus rien de prevu', essaiPrevu(), !(await ecran()).includes('Votre essai se termine') && !plan().includes('Votre essai se termine')); photo('annonce-fermee');
     sh('input keyevent 3'); await dors(2000); sh(`am start -n ${ACT}`); await dors(5000); note('au retour, elle ne revient pas', (await ecran()).slice(0, 160), !(await ecran()).includes('Votre essai se termine'));
