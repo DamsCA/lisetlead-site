@@ -41,6 +41,19 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: initialize git submodules
         run: git submodule update --init --recursive
+      # tao, the event loop under Tauri, stopped the whole app when iOS laid out its view
+      # while that view is off its window: on a rotation, or a change of screen. Its
+      # authors' own fix (tao pull request 1270, issue 1269), on the version this Tauri
+      # asks for.
+      - name: patch tao (a view off its window no longer stops the app)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/tao"
+          git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
+          test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
+          git -C "$t" apply --verbose "$PWD/.github/patches/tao-iphone-vue-detachee.patch"
+          TAO="$t" perl -0pi -e 's|^\[patch\.crates-io\]$|[patch.crates-io]\ntao = { path = "$ENV{TAO}" }|m' Cargo.toml
+          grep -qxF "tao = { path = \"$t\" }" Cargo.toml
       # The App Store only takes apps built with a recent iOS SDK.
       - name: newest stable Xcode
         run: |
@@ -90,6 +103,12 @@ jobs:
           workspaces: apps/readest-app/src-tauri
       - name: xcodegen
         run: command -v xcodegen || brew install xcodegen
+      - name: check that the app is built with the patched tao
+        run: |
+          set -euo pipefail
+          tao=$(cargo tree -i tao --depth 0 --target aarch64-apple-ios)
+          echo "$tao"
+          grep -qF "($RUNNER_TEMP/tao)" <<<"$tao"
       - name: App Store Connect key
         env:
           P8: ${{ secrets.ASC_KEY_P8 }}
