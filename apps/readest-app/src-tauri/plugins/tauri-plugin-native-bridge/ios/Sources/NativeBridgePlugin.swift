@@ -780,8 +780,10 @@ class NativeBridgePlugin: Plugin {
       let session = AVAudioSession.sharedInstance()
       if args.enabled {
         DispatchQueue.main.async { SoundKeeper.shared.begin(self.webView) }
-        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try session.setActive(true)
+        try SoundKeeper.sound.sync {
+          try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+          try session.setActive(true)
+        }
         logger.log("AVAudioSession activated")
       } else {
         // First: a session is not closed over a sound that still plays.
@@ -790,7 +792,7 @@ class NativeBridgePlugin: Plugin {
         } else {
           DispatchQueue.main.sync { SoundKeeper.shared.end() }
         }
-        try session.setActive(false)
+        try SoundKeeper.sound.sync { try session.setActive(false) }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         logger.log("AVAudioSession deactivated")
       }
