@@ -25,25 +25,37 @@ env:
 
 jobs:
   iphone:
-    runs-on: macos-26
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: macos-26, rust: aarch64-apple-ios-sim, cible: aarch64-sim }
+          - { mac: macos-26-intel, rust: x86_64-apple-ios, cible: x86_64 }
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           path: essai
-      - name: newest stable Xcode
+      # Repris de l'essai du rappel : le dernier Xcode n'a pas toujours son simulateur.
+      - name: un Xcode qui a son simulateur
         run: |
-          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)
-          sudo xcode-select -s "$XC"
-          xcodebuild -version
-          xcrun simctl list devices available | grep -E '^--|iPhone' | head -40
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version; echo "choisi : $choix, SDK $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcrun simctl list devices available | grep -E '^--|iPhone' | head -30
           system_profiler SPAudioDataType | head -40 || true
       - name: l'appli deja construite
         if: env.RUN != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$RUN" --repo "${{ github.repository }}" -n appli-simulateur -D paquet
+          gh run download "$RUN" --repo "${{ github.repository }}" -n "appli-simulateur-${{ matrix.cible }}" -D paquet
           mkdir -p appli && tar -xzf paquet/appli.tgz -C appli
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         if: env.RUN == ''
@@ -103,7 +115,7 @@ jobs:
         if: env.RUN == ''
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
-          targets: aarch64-apple-ios-sim
+          targets: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         if: env.RUN == ''
         with:
@@ -114,6 +126,8 @@ jobs:
         if: env.RUN == ''
         working-directory: code/apps/readest-app
         env:
+          CIBLE: ${{ matrix.cible }}
+          APPLE_DEVELOPMENT_TEAM: R6L44K62WH
           NODE_OPTIONS: --max-old-space-size=5120
         run: |
           set -euo pipefail
@@ -130,8 +144,12 @@ jobs:
           pnpm tauri icon ../../data/icons/lisetlead.png
           python3 "$GITHUB_WORKSPACE/essai/outils-essai/iphone/preparer.py"
           (cd src-tauri/gen/apple && xcodegen generate --spec project.yml)
-          pnpm tauri ios build --debug --target aarch64-sim --config src-tauri/lisetlead-ios.conf.json
-          a=$(find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData -name 'Readest.app' -path '*' -not -path '*/Index.noindex/*' -type d 2>/dev/null | head -1)
+          (cd src-tauri/gen/apple && xcodebuild -showdestinations -scheme Readest_iOS -project Readest.xcodeproj) | tee /tmp/destinations.txt | grep -c 'iOS Simulator.*iPhone'
+          # Tauri veut ensuite une archive signee, inutile ici : seule compte l'appli
+          # construite pour le simulateur.
+          pnpm tauri ios build --debug --target "$CIBLE" --config src-tauri/lisetlead-ios.conf.json 2>&1 | tee /tmp/construction.txt | tail -60 || true
+          grep -q '\*\* BUILD SUCCEEDED \*\*' /tmp/construction.txt
+          a=$(find ~/Library/Developer/Xcode/DerivedData -path '*Build/Products/debug-iphonesimulator/*' -name '*.app' -prune | head -1)
           test -n "$a"; echo "$a"
           plutil -extract UIBackgroundModes xml1 -o - "$a/Info.plist" | grep '<string>audio</string>'
           mkdir -p "$GITHUB_WORKSPACE/appli" "$GITHUB_WORKSPACE/paquet"
@@ -142,7 +160,7 @@ jobs:
         if: env.RUN == ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: appli-simulateur
+          name: appli-simulateur-${{ matrix.cible }}
           path: paquet
           retention-days: 5
       - name: les gestes
@@ -175,7 +193,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: iphone
+          name: iphone-${{ matrix.cible }}
           path: /tmp/essai-iphone
           if-no-files-found: ignore
           retention-days: 5

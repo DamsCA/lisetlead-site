@@ -21,6 +21,11 @@ ipl = '        INFOPLIST_FILE: Readest_iOS/Info.plist\n'
 assert y.count(ipl) == 1
 y = y.replace(ipl, ipl + '        TARGETED_DEVICE_FAMILY: "1"\n')
 y = y.replace(sw5, sw5 + f' {dflt}/swift/$(PLATFORM_NAME) {dflt}/swift-5.0/$(PLATFORM_NAME)')
+# Sur un Mac Intel, le projet qui ne connait qu'arm64 n'a aucun simulateur.
+import os
+if os.environ.get('CIBLE') == 'x86_64':
+    assert y.count('ARCHS: [arm64]') == 1 and y.count('VALID_ARCHS: arm64') == 1
+    y = y.replace('VALID_ARCHS: arm64', 'VALID_ARCHS: x86_64').replace('ARCHS: [arm64]', 'ARCHS: [x86_64]')
 (g / 'project.yml').write_text(y)
 # Only Sign in with Apple (the App ID already has it, from the Expo app).
 ent = {'com.apple.developer.applesignin': ['Default']}
