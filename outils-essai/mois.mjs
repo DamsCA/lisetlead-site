@@ -17,6 +17,13 @@ const note = (nom, vu, bon) => { if (bon === false) rates++; const l = `${bon ==
 const json = (path) => new Promise((ok, ko) => { const q = http.get({ host: '127.0.0.1', port: 9333, path, headers: { Host: 'localhost' } }, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { ko(e); } }); }); q.on('error', ko); });
 let ws, n = 1; const att = new Map();
 const envoie = (method, params = {}) => new Promise((ok) => { const id = n++; att.set(id, ok); ws.send(JSON.stringify({ id, method, params })); });
+// Ce que la page dit dans sa console, avec l'heure.
+const consoles = [];
+const entendre = (m) => {
+  const h = new Date().toISOString().slice(11, 19);
+  if (m.method === 'Runtime.consoleAPICalled') consoles.push(`${h} ${m.params.type} ${m.params.args.map((a) => a.value !== undefined ? String(a.value) : a.description || (a.preview ? JSON.stringify(a.preview.properties?.map((x) => `${x.name}:${x.value}`)) : a.type)).join(' ').slice(0, 600)}`);
+  else if (m.method === 'Runtime.exceptionThrown') consoles.push(`${h} EXCEPTION ${(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').slice(0, 600)}`);
+};
 const SANS_AUDIENCE = "(()=>{const b=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=(u,d)=>String(u).includes('stats/evenement')?true:b(u,d);const f=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('stats/evenement')?Promise.resolve(new Response('{}')):f(u,o)})()";
 async function connecter() {
   for (let i = 0; i < 60; i++) {
@@ -28,8 +35,8 @@ async function connecter() {
         if (p) {
           ws = new WebSocket(`ws://127.0.0.1:9333/devtools/page/${p.id}`);
           await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('ws')); });
-          ws.onmessage = (e) => { const m = JSON.parse(e.data); if (att.has(m.id)) { att.get(m.id)(m); att.delete(m.id); } };
-          await envoie('Page.enable'); await envoie('Network.enable'); await envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*'] });
+          ws.onmessage = (e) => { const m = JSON.parse(e.data); if (att.has(m.id)) { att.get(m.id)(m); att.delete(m.id); } else entendre(m); };
+          await envoie('Runtime.enable'); await envoie('Page.enable'); await envoie('Network.enable'); await envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*'] });
           await envoie('Page.addScriptToEvaluateOnNewDocument', { source: SANS_AUDIENCE });
           return p.url;
         }
@@ -135,6 +142,7 @@ try {
     }
   }
 } catch (e) { rates++; note('ARRET', String(e.stack || e)); photo('arret'); }
+fs.writeFileSync(`${S}/console.txt`, consoles.join('\n'));
 const log = adb('logcat', '-d', '-v', 'brief'); fs.writeFileSync(`${S}/logcat.txt`, log);
 note('plantages', [...new Set(log.split('\n').filter((l) => /FATAL EXCEPTION|InvalidDefinition|jackson.*Exception|No command|chromium.*(Uncaught|Error)/i.test(l)).map((l) => l.trim().slice(0, 220)))].slice(0, 15));
 fs.writeFileSync(`${S}/resultat.txt`, R.join('\n') + `\n${rates} NON\n`);
