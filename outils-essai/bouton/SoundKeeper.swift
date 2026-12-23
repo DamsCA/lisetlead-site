@@ -26,9 +26,14 @@ private let log = Logger(
 /// app the answer to a script, so the page is asked for one that only comes with the end of
 /// the voice.
 ///
-/// Everything here runs on the main thread.
+/// Everything here runs on the main thread, save for the words to the sound system. It answers
+/// when it can, and iOS closes an app whose main thread waits ten seconds while the screen
+/// locks (a slow simulated iPhone, 23 Dec 2026).
 final class SoundKeeper: NSObject {
   static let shared = SoundKeeper()
+  /// One word at a time to the sound system, those of the app's own session included: it is
+  /// not closed over a sound that still plays.
+  static let sound = DispatchQueue(label: "SoundKeeper", qos: .userInitiated)
 
   /// A call stops our sound too: it is started again this soon after.
   private static let interval: TimeInterval = 4
@@ -38,6 +43,7 @@ final class SoundKeeper: NSObject {
   private var open = false
   private var pausedAt: Date?
   private var timer: Timer?
+  /// Only touched on `sound`.
   private var player: AVAudioPlayer?
   private weak var page: WKWebView?
   private var asked = 0
@@ -90,8 +96,10 @@ final class SoundKeeper: NSObject {
   @objc private func rest() {
     timer?.invalidate()
     timer = nil
-    player?.stop()
-    player = nil
+    Self.sound.async { [self] in
+      player?.stop()
+      player = nil
+    }
   }
 
   /// Asks the page for the script that ends with the voice.
@@ -108,10 +116,14 @@ final class SoundKeeper: NSObject {
   }
 
   private func check() {
-    if let pausedAt = pausedAt, Date().timeIntervalSince(pausedAt) > Self.pauseGrace {
-      player?.stop()
-      return
+    let over = pausedAt.map { Date().timeIntervalSince($0) > Self.pauseGrace } ?? false
+    Self.sound.async { [self] in
+      if over { player?.stop() } else { play() }
     }
+  }
+
+  /// On `sound`.
+  private func play() {
     guard player?.isPlaying != true else { return }
     do {
       let session = AVAudioSession.sharedInstance()

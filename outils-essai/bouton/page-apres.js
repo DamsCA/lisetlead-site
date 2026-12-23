@@ -250,7 +250,11 @@
       try {
         await a.play();
       } catch (e) {
-        if (jeton !== this.#jeton || !this.#voulu) return;
+        if (jeton !== this.#jeton) return;
+        if (!this.#voulu) {
+          if (this.#phase === "charge") this.#passer("pause");
+          return;
+        }
         this.#voulu = false;
         this.#passer("pause");
         if (e?.name === "NotSupportedError") this.#pose[cote] = -1;

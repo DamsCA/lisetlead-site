@@ -9,21 +9,9 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVS
   let parleur = AVSpeechSynthesizer()
   var window: UIWindow?
   var web: WKWebView?
-  let mode = ProcessInfo.processInfo.environment["MODE"] ?? "mois-apres"
-  lazy var journal: FileHandle? = {
-    let f = "/tmp/bouton/page-\(mode).txt"
-    FileManager.default.createFile(atPath: f, contents: nil)
-    return FileHandle(forWritingAtPath: f)
-  }()
-  let heure: DateFormatter = {
-    let d = DateFormatter()
-    d.locale = Locale(identifier: "en_US_POSIX"); d.timeZone = TimeZone(identifier: "UTC"); d.dateFormat = "HH:mm:ss.SSS"
-    return d
-  }()
-
-  func dire(_ t: String) {
-    journal?.write("\(heure.string(from: Date())) \(t)\n".data(using: .utf8)!)
-  }
+  let mode = Carnet.mode
+  let pont = Pont()
+  func dire(_ t: String) { Carnet.seul.dire(t) }
 
   func application(_ application: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     window = UIWindow(frame: UIScreen.main.bounds)
@@ -46,7 +34,8 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVS
       <p id="etat">attente</p><script>window.MODE='\(mode)';</script><script>\(js.replacingOccurrences(of: "</script", with: "<\\/script"))</script></body></html>
       """, baseURL: URL(string: "https://essai.invalid/"))
     dire("lance, \(quoi)")
-    Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [self] _ in dire("appli : \(reste())") }
+    if mode.contains("bloque") { Pont.ralentirLeSon() }
+    Timer.scheduledTimer(withTimeInterval: mode.contains("bloque") ? 1 : 5, repeats: true) { [self] _ in dire("appli : \(reste())") }
     return true
   }
   func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) { dire("voix commence") }
@@ -72,21 +61,78 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVS
       parleur.delegate = self; parleur.speak(u); return
     }
     if t == "voix tais" { parleur.stopSpeaking(at: .immediate); return }
-    // Comme use_background_audio, dans NativeBridgePlugin.swift.
     guard t.hasPrefix("garde "), let d = try? JSONSerialization.jsonObject(with: Data(t.dropFirst(6).utf8)) as? [String: Bool] else { return }
-    let s = AVAudioSession.sharedInstance()
-    if d["enabled"] == true, let lit = d["reading"] { SoundKeeper.shared.reading(lit); return }
-    if d["enabled"] == true {
-      SoundKeeper.shared.begin(web)
-      // Variantes d'essai : la session de l'appli s'ouvre au verrouillage seulement, ou sans
-      // melange, ou son type est dit sans l'ouvrir.
-      if mode.contains("plustard") { return }
-      try? s.setCategory(.playback, mode: .default, options: mode.contains("entiere") ? [] : [.mixWithOthers])
-      if mode.contains("typeseul") { return }
-      try? s.setActive(true)
-      dire("session de l'appli ouverte")
-    } else {
-      SoundKeeper.shared.end(); try? s.setActive(false)
+    pont.garder(d, web)
+  }
+}
+
+/// Le carnet de l'essai : une ligne datee, ecrite tout de suite, depuis n'importe quel fil.
+final class Carnet {
+  static let mode = ProcessInfo.processInfo.environment["MODE"] ?? "mois-apres"
+  static let seul = Carnet()
+  private let tour = NSLock()
+  private let heure = DateFormatter()
+  private let fichier: FileHandle?
+  init() {
+    let f = "/tmp/bouton/page-\(Carnet.mode).txt"
+    FileManager.default.createFile(atPath: f, contents: nil)
+    fichier = FileHandle(forWritingAtPath: f)
+    heure.locale = Locale(identifier: "en_US_POSIX"); heure.timeZone = TimeZone(identifier: "UTC"); heure.dateFormat = "HH:mm:ss.SSS"
+  }
+  func dire(_ t: String) {
+    tour.lock(); defer { tour.unlock() }
+    fichier?.write("\(heure.string(from: Date())) \(t)\n".data(using: .utf8)!)
+  }
+}
+
+/// Comme use_background_audio, dans NativeBridgePlugin.swift : sur le fil « ipc » de Tauri.
+final class Pont {
+  let ipc = DispatchQueue(label: "ipc")
+  let vieux = Carnet.mode.contains("vieux")
+
+  func garder(_ d: [String: Bool], _ web: WKWebView?) {
+    ipc.async { [self] in
+      let s = AVAudioSession.sharedInstance()
+      if d["enabled"] == true, let lit = d["reading"] {
+        DispatchQueue.main.async { [self] in
+          if vieux { SoundKeeperVieux.shared.reading(lit) } else { SoundKeeper.shared.reading(lit) }
+        }
+        return
+      }
+      if d["enabled"] == true {
+        DispatchQueue.main.async { [self] in
+          if vieux { SoundKeeperVieux.shared.begin(web) } else { SoundKeeper.shared.begin(web) }
+        }
+        SoundKeeper.sound.sync {
+          try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+          try? s.setActive(true)
+        }
+        Carnet.seul.dire("session de l'appli ouverte")
+      } else {
+        DispatchQueue.main.sync { [self] in
+          if vieux { SoundKeeperVieux.shared.end() } else { SoundKeeper.shared.end() }
+        }
+        SoundKeeper.sound.sync { try? s.setActive(false) }
+        Carnet.seul.dire("session de l'appli fermee")
+      }
     }
+  }
+
+  /// Un systeme du son qui met quatorze secondes a repondre, comme sur l'iPhone simule le
+  /// 23 decembre : iOS ferme l'appli si son fil principal attend dix secondes au verrouillage.
+  static func ralentirLeSon() {
+    let a = class_getInstanceMethod(AVAudioPlayer.self, NSSelectorFromString("play"))!
+    let b = class_getInstanceMethod(AVAudioPlayer.self, #selector(AVAudioPlayer.playLent))!
+    method_exchangeImplementations(a, b)
+    Carnet.seul.dire("son ralenti")
+  }
+}
+extension AVAudioPlayer {
+  @objc func playLent() -> Bool {
+    Carnet.seul.dire("son demande sur le fil principal : \(Thread.isMainThread)")
+    Thread.sleep(forTimeInterval: 14)
+    let oui = playLent()
+    Carnet.seul.dire("son parti : \(oui)")
+    return oui
   }
 }

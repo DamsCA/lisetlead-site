@@ -20,9 +20,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: m1, mac: macos-15-intel, modes: 'mois-neuf-long mois-neuf mois-neuf-long-b' }
-          - { n: m2, mac: macos-15-intel, modes: 'liseuse-neuf-long telephone-neuf liseuse-neuf' }
-          - { n: a1, mac: macos-15, modes: 'mois-neuf-long mois-neuf mois-neuf-long-b' }
+          - { n: m1, mac: macos-15-intel, echelle: 10, modes: 'mois-neuf-long mois-neuf' }
+          - { n: m2, mac: macos-15-intel, echelle: 10, modes: 'liseuse-neuf-long telephone-neuf' }
+          - { n: a1, mac: macos-15, echelle: 10, modes: 'mois-neuf-long mois-neuf mois-neuf-long-b' }
+          # Le son qui tarde quatorze secondes, au verrouillage : avant et apres.
+          - { n: b1, mac: macos-15-intel, echelle: 1, modes: 'mois-neuf-bloque-vieux mois-neuf-bloque mois-neuf-bloque-vieux-b mois-neuf-bloque-b' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -52,14 +54,15 @@ jobs:
           xcrun simctl bootstatus "$id" -b | tail -1
           xcrun simctl spawn "$id" defaults write -g AppleLanguages -array fr-FR
           xcrun simctl spawn "$id" defaults write -g AppleLocale -string fr_FR
-          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float 10
+          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float ${{ matrix.echelle }}
           xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
           j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
           # Peu de journaux : ils prenaient presque tout le Mac.
           j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "setting playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand")'
           j garanties 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "MediaPlayback" OR eventMessage CONTAINS "running-suspended")'
-          j appli '(process == "Temoin" OR process CONTAINS "WebKit") AND (category == "SoundKeeper" OR eventMessage CONTAINS "isPlaying = " OR eventMessage CONTAINS "AudioSession::" OR eventMessage CONTAINS "setting category" OR eventMessage CONTAINS "udible")'
+          j fermetures '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "exhausted" OR eventMessage CONTAINS "exited with context")'
+          j appli '(process == "Temoin" OR process CONTAINS "WebKit") AND (category BEGINSWITH "SoundKeeper" OR eventMessage CONTAINS "isPlaying = " OR eventMessage CONTAINS "AudioSession::" OR eventMessage CONTAINS "setting category" OR eventMessage CONTAINS "udible")'
           (while sleep 1; do for f in $S/photo-*; do [ -f "$f" ] || continue; m=${f#$S/photo-}; rm "$f"; xcrun simctl io "$id" screenshot "$S/$m.png" >/dev/null 2>&1; done; done) &
           (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
           (cd outils-essai/bouton && xcodegen generate --quiet --spec bouton-project.yml)

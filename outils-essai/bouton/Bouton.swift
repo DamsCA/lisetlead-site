@@ -93,6 +93,14 @@ final class Bouton: XCTestCase {
       b.tap(); dors(10)
       note("\(mode) : \(derniere(mode))")
       guard verrouiller() else { note("\(mode) : ecran PAS verrouille"); continue }
+      if mode.contains("bloque") {
+        dors(45)
+        let e = app.state
+        note("\(mode) : 45 s apres le verrou, appli \(e == .notRunning ? "FERMEE PAR iOS" : "toujours la (\(e.rawValue))"), \(derniere(mode))")
+        if etat("hasBlankedScreen") == 1 { verrou(); dors(2) }
+        XCUIDevice.shared.press(.home); dors(3); app.terminate(); dors(2)
+        continue
+      }
       dors(16)
       let m = milieu(titre, "\(mode)-1", 45)
       if m == "Pause", toucher("Pause") {

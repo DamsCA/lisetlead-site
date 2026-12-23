@@ -7,6 +7,7 @@ targets:
     sources:
       - App2.swift
       - SoundKeeper.swift
+      - SoundKeeperVieux.swift
       - { path: page-avant.js, buildPhase: resources }
       - { path: page-apres.js, buildPhase: resources }
     info:
