@@ -95,8 +95,9 @@ final class Bouton: XCTestCase {
       let m = milieu(titre, "\(mode)-1", 45)
       if m == "Pause", toucher("Pause") {
         dors(6); note("\(mode) apres Pause : \(derniere(mode))")
-        _ = milieu(titre, "\(mode)-2", 15); dors(40)
-        note("\(mode) en pause depuis 50 s : \(derniere(mode))")
+        let long = mode.contains("long")
+        _ = milieu(titre, "\(mode)-2", 15); dors(long ? 290 : 40)
+        note("\(mode) en pause depuis \(long ? 300 : 50) s : \(derniere(mode))")
         // Le bouton doit encore dire « Lecture », et relancer la voix.
         let n = milieu(titre, "\(mode)-3", 15)
         if !n.isEmpty, toucher(n) {

@@ -20,9 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: arm, mac: macos-26, modes: 'mois-apres mois-apres-appel mois-apres-muet' }
-          - { n: arm2, mac: macos-26, modes: 'mois-apres-seul liseuse-apres-appel liseuse-apres' }
-          - { n: intel, mac: macos-26-intel, modes: 'mois-apres-appel mois-apres-seul mois-apres' }
+          - { n: arm, mac: macos-26, modes: 'mois-neuf mois-neuf-long' }
+          - { n: arm2, mac: macos-26, modes: 'liseuse-neuf telephone-neuf' }
+          - { n: intel, mac: macos-26-intel, modes: 'mois-neuf telephone-neuf liseuse-neuf-safari' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

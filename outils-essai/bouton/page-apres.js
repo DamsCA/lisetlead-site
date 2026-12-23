@@ -407,13 +407,6 @@
   };
   var getMediaSession = () => navigator.mediaSession;
 
-  // doublure:@/services/tts
-  init_define_process_env();
-
-  // ../../../../../Dev/readest-mois/apps/readest-app/src/services/tts/TTSData.ts
-  init_define_process_env();
-  var SILENCE_DATA = "data:audio/mp3;base64,//MkxAAHiAICWABElBeKPL/RANb2w+yiT1g/gTok//lP/W/l3h8QO/OCdCqCW2Cw//MkxAQHkAIWUAhEmAQXWUOFW2dxPu//9mr60ElY5sseQ+xxesmHKtZr7bsqqX2L//MkxAgFwAYiQAhEAC2hq22d3///9FTV6tA36JdgBJoOGgc+7qvqej5Zu7/7uI9l//MkxBQHAAYi8AhEAO193vt9KGOq+6qcT7hhfN5FTInmwk8RkqKImTM55pRQHQSq//MkxBsGkgoIAABHhTACIJLf99nVI///yuW1uBqWfEu7CgNPWGpUadBmZ////4sL//MkxCMHMAH9iABEmAsKioqKigsLCwtVTEFNRTMuOTkuNVVVVVVVVVVVVVVVVVVV//MkxCkECAUYCAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
-
   // doublure:@/utils/bridge
   init_define_process_env();
   var invokeUseBackgroundAudio = async (d) => {
@@ -429,17 +422,14 @@
   var getUserLocale = () => "fr";
   var getOSPlatform2 = () => /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "autre";
 
-  // doublure:@/services/environment
+  // ../../../../../Dev/readest-mois/apps/readest-app/src/utils/silence.ts
   init_define_process_env();
-  var isTauriAppPlatform = () => true;
-  var getAPIBaseUrl = () => "https://essai.invalid/api";
 
-  // ../../../../../Dev/readest-mois/apps/readest-app/src/services/mois/ecranVerrouille.ts
-  var ATTENTE_MS = 800;
-  var SANS_REPONSE_MS = 1500;
-  var PAUSE_LONGUE_MS = 10 * 6e4;
-  var auPlus = (faire, ms) => Promise.race([faire.catch(() => {
-  }), new Promise((oui) => setTimeout(oui, ms))]);
+  // ../../../../../Dev/readest-mois/apps/readest-app/src/services/tts/TTSData.ts
+  init_define_process_env();
+  var SILENCE_DATA = "data:audio/mp3;base64,//MkxAAHiAICWABElBeKPL/RANb2w+yiT1g/gTok//lP/W/l3h8QO/OCdCqCW2Cw//MkxAQHkAIWUAhEmAQXWUOFW2dxPu//9mr60ElY5sseQ+xxesmHKtZr7bsqqX2L//MkxAgFwAYiQAhEAC2hq22d3///9FTV6tA36JdgBJoOGgc+7qvqej5Zu7/7uI9l//MkxBQHAAYi8AhEAO193vt9KGOq+6qcT7hhfN5FTInmwk8RkqKImTM55pRQHQSq//MkxBsGkgoIAABHhTACIJLf99nVI///yuW1uBqWfEu7CgNPWGpUadBmZ////4sL//MkxCMHMAH9iABEmAsKioqKigsLCwtVTEFNRTMuOTkuNVVVVVVVVVVVVVVVVVVV//MkxCkECAUYCAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
+
+  // ../../../../../Dev/readest-mois/apps/readest-app/src/utils/silence.ts
   var silenceDuneMinute = () => {
     const hz = 8e3;
     const donnees = 60 * hz;
@@ -462,6 +452,44 @@
     vue.setUint32(40, donnees, true);
     return new Blob([octets], { type: "audio/wav" });
   };
+  var ouvrirSilence = () => {
+    const silence = document.createElement("audio");
+    silence.setAttribute("x-webkit-airplay", "deny");
+    silence.preload = "auto";
+    silence.loop = true;
+    if (getOSPlatform() !== "ios") {
+      silence.src = SILENCE_DATA;
+      return silence;
+    }
+    const url = URL.createObjectURL(silenceDuneMinute());
+    silence.src = url;
+    silence.addEventListener("error", () => {
+      if (silence.src !== url) return;
+      URL.revokeObjectURL(url);
+      silence.src = SILENCE_DATA;
+      void silence.play().catch(() => {
+      });
+    });
+    return silence;
+  };
+  var fermerSilence = (silence) => {
+    const url = silence.src;
+    silence.pause();
+    silence.removeAttribute("src");
+    silence.load();
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+  };
+
+  // doublure:@/services/environment
+  init_define_process_env();
+  var isTauriAppPlatform = () => true;
+  var getAPIBaseUrl = () => "https://essai.invalid/api";
+
+  // ../../../../../Dev/readest-mois/apps/readest-app/src/services/mois/ecranVerrouille.ts
+  var ATTENTE_MS = 800;
+  var SANS_REPONSE_MS = 1500;
+  var auPlus = (faire, ms) => Promise.race([faire.catch(() => {
+  }), new Promise((oui) => setTimeout(oui, ms))]);
   var suite = Promise.resolve();
   var aLaSuite = (faire) => {
     suite = auPlus(suite.then(faire), SANS_REPONSE_MS);
@@ -470,12 +498,10 @@
   var EcranVerrouille = class {
     #session = null;
     #silence = null;
-    #urlSilence = null;
     #ouvert = false;
     /** An iPhone that keeps the app awake for the voice (native: SoundKeeper.swift). */
     #garde = false;
     #lit = true;
-    #repos;
     /** The phone is set: only then may it hear about the playback. */
     #pret = false;
     #dernier = null;
@@ -500,33 +526,14 @@
     async #preparer() {
       if (!this.#ouvert) return;
       if (isTauriAppPlatform()) {
-        const iphone = getOSPlatform2() === "ios";
-        if (iphone) {
+        if (getOSPlatform2() === "ios") {
           await invokeUseBackgroundAudio({ enabled: true }).catch(() => {
           });
           if (!this.#ouvert) return;
           this.#garde = true;
         }
-        const silence = document.createElement("audio");
-        silence.setAttribute("x-webkit-airplay", "deny");
-        silence.preload = "auto";
-        silence.loop = true;
-        if (iphone) {
-          this.#urlSilence = URL.createObjectURL(silenceDuneMinute());
-          silence.src = this.#urlSilence;
-          silence.addEventListener(
-            "error",
-            () => {
-              if (this.#silence !== silence) return;
-              silence.src = SILENCE_DATA;
-              void silence.play().catch(() => {
-              });
-            },
-            { once: true }
-          );
-        } else silence.src = SILENCE_DATA;
-        this.#silence = silence;
-        void silence.play().catch(() => {
+        this.#silence = ouvrirSilence();
+        void this.#silence.play().catch(() => {
         });
         if (this.#dernier) this.#garder(this.#dernier[0]);
       }
@@ -567,17 +574,19 @@
       const artwork = await fetchImageAsBase64(this.#titre.artwork).catch(() => "");
       if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });
     }
-    /** The iPhone stays awake for a voice that reads, not for one paused long ago. */
+    /**
+     * The iPhone stays awake for a voice that reads, not for one paused long ago. And the
+     * silence stops with the voice: left alone, it is a sound that plays, and the locked
+     * screen's button said « pause » again, ten seconds into a pause, to nobody.
+     */
     #garder(lit) {
       if (!this.#garde || lit === this.#lit) return;
       this.#lit = lit;
       void invokeUseBackgroundAudio({ enabled: true, reading: lit }).catch(() => {
       });
-      clearTimeout(this.#repos);
-      if (lit) {
-        if (this.#silence?.paused) void this.#silence.play().catch(() => {
-        });
-      } else this.#repos = setTimeout(() => this.#silence?.pause(), PAUSE_LONGUE_MS);
+      if (lit) void this.#silence?.play().catch(() => {
+      });
+      else this.#silence?.pause();
     }
     dire(...etat) {
       if (!this.#ouvert) return;
@@ -613,16 +622,8 @@
       this.#ouvert = false;
       this.#garde = false;
       this.#lit = true;
-      clearTimeout(this.#repos);
-      if (this.#silence) {
-        this.#silence.pause();
-        const silence = this.#silence;
-        this.#silence = null;
-        silence.removeAttribute("src");
-        silence.load();
-      }
-      if (this.#urlSilence) URL.revokeObjectURL(this.#urlSilence);
-      this.#urlSilence = null;
+      if (this.#silence) fermerSilence(this.#silence);
+      this.#silence = null;
       await aLaSuite(() => this.#rendre());
     }
     async #rendre() {
@@ -1681,12 +1682,8 @@
     return e;
   };
   var phase = "attente";
-  var regle = nom.split("-")[2] ?? "";
   var montrer = () => {
     document.getElementById("etat").textContent = phase;
-    if (!muetTemoin) return;
-    if (regle === "muet" || regle === "appel") muetTemoin.muted = phase.startsWith("pause");
-    if (regle === "seul" && !muetTemoin.paused) muetTemoin.pause();
   };
   setInterval(() => {
     const p = tous.map((a) => `${a.paused ? "arret" : "lit"}${a.muted ? "/muet" : ""}@${a.currentTime.toFixed(1)}`);
@@ -1738,6 +1735,50 @@
       l.pause();
     });
   };
+  var sonMuet = () => {
+    const muet = ouvrirSilence();
+    muet.addEventListener("play", () => {
+      navigator.mediaSession.metadata = null;
+    }, { once: true });
+    void muet.play();
+    return (lit) => {
+      if (nom.endsWith("safari")) return;
+      if (!lit) muet.pause();
+      else if (muet.paused) void muet.play().catch(() => {
+      });
+    };
+  };
+  var telephone = () => {
+    const ms = navigator.mediaSession;
+    let n = 0;
+    let lit = false;
+    dire2('garde {"enabled":true}');
+    const suivre = sonMuet();
+    const dis = () => dire2(`voix dis Phrase numero ${n}. Voici la suite de la phrase, assez longue pour durer quelques secondes.`);
+    window.finPhrase = () => {
+      n++;
+      if (lit) dis();
+    };
+    const etat = (e) => {
+      if (lit === e) return;
+      lit = e;
+      phase = `${e ? "lecture" : "pause"} ${n}`;
+      ms.playbackState = e ? "playing" : "paused";
+      dire2(`garde {"enabled":true,"reading":${e}}`);
+      suivre(e);
+      if (e) dis();
+      else dire2("voix tais");
+      ms.metadata = new MediaMetadata({ title: `TEMOIN ${nom}`, artist: "Temoin", album: "Essai", artwork: [{ src: image }] });
+      montrer();
+    };
+    const bascule = (c) => () => {
+      dire2(`commande ${c}`);
+      etat(!lit);
+    };
+    ms.setActionHandler("play", bascule("play"));
+    ms.setActionHandler("pause", bascule("pause"));
+    etat(true);
+  };
   var liseuse = async () => {
     let n = 0;
     window.fetch = async () => {
@@ -1746,15 +1787,7 @@
     };
     const ms = navigator.mediaSession;
     dire2('garde {"enabled":true}');
-    const muet = document.createElement("audio");
-    muet.setAttribute("x-webkit-airplay", "deny");
-    muet.addEventListener("play", () => {
-      ms.metadata = null;
-    });
-    muet.preload = "auto";
-    muet.loop = true;
-    muet.src = SILENCE_DATA;
-    void muet.play();
+    const suivre = sonMuet();
     const client = new FishAudioTTSClient(void 0, { isLinuxApp: false });
     dire2(`voix prete ${await client.init()}`);
     let lit = true;
@@ -1763,22 +1796,22 @@
       phase = e ? "lecture" : "pause";
       ms.playbackState = e ? "playing" : "paused";
       dire2(`garde {"enabled":true,"reading":${e}}`);
+      suivre(e);
       montrer();
+    };
+    const bascule = () => {
+      if (lit) void client.pause();
+      else void client.resume();
+      etat(!lit);
     };
     const actions = [
       ["play", () => {
         dire2("commande play");
-        if (!lit) {
-          void client.resume();
-          etat(true);
-        }
+        bascule();
       }],
       ["pause", () => {
         dire2("commande pause");
-        if (lit) {
-          void client.pause();
-          etat(false);
-        }
+        bascule();
       }],
       ["seekforward", () => dire2("commande avancer")],
       ["seekbackward", () => dire2("commande reculer")],
@@ -1801,6 +1834,7 @@
   document.getElementById("go").addEventListener("click", () => {
     dire2("appui");
     if (nom.startsWith("liseuse")) void liseuse();
+    else if (nom.startsWith("telephone")) telephone();
     else seance();
   });
   dire2("page prete");

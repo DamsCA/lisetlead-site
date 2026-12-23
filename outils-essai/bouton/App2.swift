@@ -5,7 +5,8 @@ import WebKit
 // ESSAI seulement : notre vrai lecteur (page-avant.js, page-apres.js) et notre vrai gardien
 // (SoundKeeper.swift), sans le reste de l'appli. Chaque mot de la page est date et ecrit.
 @main
-final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
+final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVSpeechSynthesizerDelegate {
+  let parleur = AVSpeechSynthesizer()
   var window: UIWindow?
   var web: WKWebView?
   let mode = ProcessInfo.processInfo.environment["MODE"] ?? "mois-apres"
@@ -48,6 +49,11 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
     Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [self] _ in dire("appli : \(reste())") }
     return true
   }
+  func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) { dire("voix commence") }
+  func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
+    dire("voix finit")
+    web?.evaluateJavaScript("finPhrase()")
+  }
   func reste() -> String {
     let r = UIApplication.shared.backgroundTimeRemaining
     return r > 100_000 ? "sans limite" : "\(Int(r)) s restantes"
@@ -58,16 +64,19 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
   func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
     let t = "\(m.body)"
     dire(t)
+    // Comme NativeTTSPlugin.swift : une phrase a la fois, et la pause est un arret.
+    if t.hasPrefix("voix dis ") {
+      let u = AVSpeechUtterance(string: String(t.dropFirst(9)))
+      u.voice = AVSpeechSynthesisVoice(language: "fr-FR"); u.preUtteranceDelay = 0.1
+      parleur.delegate = self; parleur.speak(u); return
+    }
+    if t == "voix tais" { parleur.stopSpeaking(at: .immediate); return }
     // Comme use_background_audio, dans NativeBridgePlugin.swift.
     guard t.hasPrefix("garde "), let d = try? JSONSerialization.jsonObject(with: Data(t.dropFirst(6).utf8)) as? [String: Bool] else { return }
     let s = AVAudioSession.sharedInstance()
     if d["enabled"] == true, let lit = d["reading"] { SoundKeeper.shared.reading(lit); return }
     if d["enabled"] == true {
-      SoundKeeper.shared.begin()
-      // Un script qui ne finit pas : WebKit garde la page eveillee tant qu'il court.
-      if mode.hasSuffix("appel") || mode.hasSuffix("seul") {
-        web?.callAsyncJavaScript("return await new Promise(() => {})", arguments: [:], in: nil, in: .page) { [self] r in dire("appel fini \(r)") }
-      }
+      SoundKeeper.shared.begin(web)
       try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers]); try? s.setActive(true)
     } else {
       SoundKeeper.shared.end(); try? s.setActive(false)
