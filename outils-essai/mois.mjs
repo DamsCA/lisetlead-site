@@ -75,7 +75,7 @@ const ouvrirPdf = () => { const r = sh(`am start -n ${ACT} -a android.intent.act
 async function preparer(hors) {
   // Seuls les rappels lisent les reglages de l'appli et changent l'heure. Les
   // autres parties restent « shell » : lui seul peut preter un fichier a l'appli.
-  if (PARTIE === 'rappels') { adb('root'); await dors(2500); adb('wait-for-device'); }
+  if (PARTIE.startsWith('rappels')) { adb('root'); await dors(2500); adb('wait-for-device'); }
   sh('wm size 720x1560'); sh('wm density 280'); sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`);
   sh('svc wifi disable'); sh('svc data disable'); sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0');
   for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 40000 && Date.now() - t0 < 200000; await dors(3000)) { const p = sh('pidof com.google.android.gms.persistent').trim(); if (p !== vu) { vu = p; t = Date.now(); } }
@@ -87,7 +87,7 @@ async function preparer(hors) {
 }
 
 try {
-  await preparer(PARTIE === 'rappels');
+  await preparer(PARTIE.startsWith('rappels'));
   if (PARTIE === 'seance') {
     note('la question', (await voir('Qu’est-ce qui vous empêche de lire', 30000)) ? 'affichee' : await ecran(), await voir('Qu’est-ce qui vous empêche de lire', 1000)); await dors(800); photo('question'); note('marge du haut', await marges());
     await toucher('Je n’ai pas le temps'); note('la promesse', !!(await voir('Moins de dix minutes par jour suffisent')), true); photo('promesse');
@@ -173,6 +173,37 @@ try {
     note('sinon le telephone le redira demain', essaiPrevu(), plan().includes('Votre essai se termine le 30'));
     await toucher('Fermer'); await dors(3000); note('fermee : plus rien a l’ecran, plus rien de prevu', essaiPrevu(), !(await ecran()).includes('Votre essai se termine') && !plan().includes('Votre essai se termine')); photo('annonce-fermee');
     sh('input keyevent 3'); await dors(2000); sh(`am start -n ${ACT}`); await dors(5000); note('au retour, elle ne revient pas', (await ecran()).slice(0, 160), !(await ecran()).includes('Votre essai se termine'));
+  } else if (PARTIE === 'rappels-eteint') {
+    // Un telephone eteint a l'heure du rappel. L'horloge qui saute rend le meme
+    // service : les alarmes passees sonnent d'un coup, comme au rallumage.
+    sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+    const garde = () => sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+    const attendre = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
+    const SEANCE = /^Séance 2 : /, FIN = /^Votre essai se termine le 30 décembre \| Si vous ne l’avez pas arrêté/;
+    // L'appli ouverte a 9 h, le programme prevu, puis plus jamais rouverte.
+    const poser = async (jour, h) => {
+      sh(`am force-stop ${PKG}`); sh(`rm -f /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`); sh('service call notification 1'); note('heure', heure(`${jour}T09:00`));
+      sh(`am start -n ${ACT}`); await connecter(); await dors(6000);
+      const etat = { v: 1, id: 'concentration', accueil: true, motif: 'temps', faits: { 1: '2026-12-23' }, actions: { 1: true }, heure: h, essai: { fin: '2026-12-30T11:00:00.000Z', prix: '59,99 € par an' } };
+      note('etat pose', await js(`localStorage.setItem('lel-mois', ${JSON.stringify(JSON.stringify(etat))});window.__TAURI_INTERNALS__.invoke('plugin:native-bridge|set_reading_reminders',{enabled:true,reminders:[]}).then(()=>'ok',e=>'ERR '+(e.message||e))`));
+      await dors(3000); sh('input keyevent 3'); await dors(3000); sh(`am force-stop ${PKG}`); await dors(1000); sh(`am start -n ${ACT}`); await connecter(); await dors(8000);
+      const plan = garde(); note('programme', (plan.match(/"at":"[^"]*"|"until":"[^"]*"/g) || []).join(' '), plan.includes('"at":"2026-12-28T') && plan.includes('"until":"2026-12-30T12:00"'));
+      sh('input keyevent 3'); await dors(4000); note('rien pour l’instant', affichees(), affichees().length === 0);
+    };
+    const venir = async (quand, nom, attendu) => { note('heure', heure(quand)); const a = await attendre(); await dors(4000); const v = affichees(); note(nom, v.length ? v : a, v.length === 1 && attendu.test(v[0])); sh('cmd statusbar expand-notifications'); await dors(2500); photo(nom.replace(/\W+/g, '-')); sh('cmd statusbar collapse'); await dors(1500); };
+    // Eteint tout le 28, jour de l'annonce, et rallume le 29 a midi : elle vient.
+    await poser('2026-12-27', '07:30');
+    await venir('2026-12-29T12:00', 'eteint le jour de l’annonce : elle vient au rallumage', FIN);
+    note('garde', (garde().match(/name="(?:handled|shown)_day">[^<]*/g) || []).join(' '));
+    // Eteint le 27 au soir, rallume a minuit et demi : le rappel du 27 vient encore, et
+    // l'annonce du 28 au soir n'est pas perdue pour autant.
+    await poser('2026-12-27', '21:00');
+    await venir('2026-12-28T00:30', 'eteint le soir : le rappel vient apres minuit', SEANCE);
+    note('garde', (garde().match(/name="(?:handled|shown)_day">[^<]*/g) || []).join(' '));
+    await venir('2026-12-28T20:50', 'rien de plus dans la journee', SEANCE);
+    note('heure', heure('2026-12-28T21:06')); const fin = await jusqua(() => { const v = affichees(); return v.some((x) => FIN.test(x)) ? v : null; }, 90000); photo('annonce-le-soir'); note('l’annonce vient le soir meme', fin || affichees(), !!fin && fin.length === 1);
+    // Le lendemain : un seul rappel, et l'essai fini, plus rien.
+    note('heure', heure('2026-12-29T21:06')); const apres = await jusqua(() => { const v = affichees(); return v.some((x) => SEANCE.test(x)) ? v : null; }, 90000); note('le lendemain, la seance', apres || affichees(), !!apres && apres.length === 1);
   } else {
     await preparerPdf();
     const lire = async (nom) => {
