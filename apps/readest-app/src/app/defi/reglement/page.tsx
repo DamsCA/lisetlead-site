@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import BandeHaut from '@/components/BandeHaut';
 import { REGLEMENT } from '@/libs/ouiread/defi';
 
 // lisetlead.com/defi/reglement: the rules of the reading challenge, the same
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
 export default function ReglementPage() {
   return (
     <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
+      <BandeHaut />
       <div className='mx-auto max-w-3xl px-5 py-10 sm:px-8'>
         <a href='/defi' className='text-sm font-semibold text-[#354e89] underline'>
           ← Le défi lecture

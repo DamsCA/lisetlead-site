@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import BandeHaut from '@/components/BandeHaut';
 import { CATALOGUE, type LivreCatalogue } from '@/libs/ouiread/catalogue';
 import {
   chapitresDe,
@@ -136,6 +137,7 @@ export default async function LivrePage({ params }: Parametres) {
 
   return (
     <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
+      <BandeHaut />
       <script
         type='application/ld+json'
         // Fixed text of our own (the catalogue), not user input.

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import BandeHaut from '@/components/BandeHaut';
 
 /** Layout shared by Lis et Lead's legal pages: a scrollable column of readable text. */
 const LegalPage = ({
@@ -11,6 +12,7 @@ const LegalPage = ({
   children: ReactNode;
 }) => (
   <main className='bg-base-100 text-base-content h-screen overflow-y-auto'>
+    <BandeHaut />
     <article className='mx-auto max-w-2xl px-6 pb-16 pt-10 text-[15px] leading-relaxed'>
       <a href='/library' className='text-base-content/70 text-sm underline'>
         ← Retour à Lis et Lead

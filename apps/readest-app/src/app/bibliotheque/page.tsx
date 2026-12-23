@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import BandeHaut from '@/components/BandeHaut';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import MesureCatalogue from './MesureCatalogue';
 
@@ -77,6 +78,7 @@ const QUESTIONS: Array<[string, string]> = [
 export default function BibliothequePage() {
   return (
     <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
+      <BandeHaut />
       <script
         type='application/ld+json'
         // Fixed text of our own, not user input.

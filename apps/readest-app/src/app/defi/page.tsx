@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import BandeHaut from '@/components/BandeHaut';
 import {
   aujourdhui,
   BONUS_JOUR,
@@ -54,6 +55,7 @@ export default function DefiPage() {
 
   return (
     <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
+      <BandeHaut />
       <section className='bg-[radial-gradient(120%_80%_at_80%_0%,#1d273f_0%,#101728_55%,#0b1120_100%)] text-[#f3ecdd]'>
         <header className='mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-8'>
           <a href='/' className='flex items-center gap-2 text-lg font-bold tracking-tight'>
