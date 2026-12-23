@@ -1,6 +1,6 @@
 import { APERCU } from '@/libs/ouiread/mois/possible';
 import { ourApiUrl } from '@/services/environment';
-import { getAccessToken } from '@/utils/access';
+import { getAccessToken, getSubscriptionPlan } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import type { IAPPurchase } from '@/utils/iap';
 import { openExternalUrl } from '@/utils/open';
@@ -76,7 +76,10 @@ export const seraRenouvele = async (): Promise<boolean | null> => {
 };
 
 export type Achat =
-  /** `essai`: it begins with free days, and this comes after (« 59,99 € par an »). */
+  /**
+   * `essai`: it begins with free days, and this comes after (« 59,99 € par an »);
+   * empty when they were taken with another phone, which alone knows the price.
+   */
   | { ok: true; fin: string; essai?: string }
   /** The reader closed the store's window: nothing to say. */
   | { ok: false; raison: 'ferme' }
@@ -157,6 +160,33 @@ const lecteur = (): string | null => {
     return null;
   }
 };
+/** This phone has already looked at what this reader has in the store. */
+const CLE_CONNU = 'lel-achat-connu';
+const noterConnu = () => {
+  try {
+    localStorage.setItem(CLE_CONNU, lecteur() ?? '');
+  } catch {
+    // Looked at again at the next opening.
+  }
+};
+/**
+ * Plus is open, and this phone does not know by what: it may have been taken with
+ * another one, or before the app was installed again. Looked at once: a store gives
+ * free days only once.
+ */
+const prisAilleurs = () => {
+  try {
+    const jeton = localStorage.getItem('token');
+    return (
+      !!jeton &&
+      getSubscriptionPlan(jeton) !== 'free' &&
+      localStorage.getItem(CLE_CONNU) !== lecteur()
+    );
+  } catch {
+    return false;
+  }
+};
+
 /** Google Play names the subscription alone, without « :annuel ». */
 const sansFormule = (id: string) => id.split(':')[0]!;
 
@@ -166,11 +196,14 @@ const essaiDe = ({ productId }: Pick<AVerifier, 'productId'>) => {
   return p?.essais?.[sansFormule(p.id) === productId ? p.id : productId];
 };
 /**
- * The free days, and not a paid period already: our check may come after them. The
- * shortest one paid is a month.
+ * See Achat, `essai`. None for a paid period, which lasts a month at least: our check
+ * may come after the free days. The stores' own test purchases last a day at most.
  */
-const encoreEssai = ({ purchaseDate }: AVerifier, fin: string) =>
-  !(Date.parse(fin) - Date.parse(purchaseDate) > 27 * JOUR_MS);
+const suiteDe = ({ purchaseDate }: AVerifier, fin: string, apres?: string) => {
+  const jours = (Date.parse(fin) - Date.parse(purchaseDate)) / JOUR_MS;
+  if (!fin || jours > 27) return undefined;
+  return apres ?? (jours > 2 ? '' : undefined);
+};
 
 /** Our check may never answer, on a poor network: asked again after this. */
 const PATIENCE_MS = 15_000;
@@ -210,12 +243,16 @@ export const verifierAchat = async (achat: AVerifier, apres = essaiDe(achat)): P
         }),
       });
       const d = (await r.json().catch(() => ({}))) as { plan?: string; expiresAt?: string };
-      if (r.ok || r.status === 409) garderEnCours(null);
+      if (r.ok || r.status === 409) {
+        garderEnCours(null);
+        noterConnu();
+      }
       if (r.status === 409) return { ok: false, raison: 'autre_compte' };
       if (r.ok) {
         if (d.plan !== 'plus') return { ok: false, raison: 'aucun' };
         const fin = d.expiresAt ?? '';
-        return { ok: true, fin, ...(apres && fin && encoreEssai(achat, fin) && { essai: apres }) };
+        const essai = suiteDe(achat, fin, apres);
+        return { ok: true, fin, ...(essai !== undefined && { essai }) };
       }
     } catch {
       // No network: asked again.
@@ -226,6 +263,15 @@ export const verifierAchat = async (achat: AVerifier, apres = essaiDe(achat)): P
   return { ok: false, raison: 'verification' };
 };
 
+/** The end of free days, noted and announced (utils/moisRappel.ts); null: none after all. */
+const noterFin = async (essai: { fin: string; prix: string } | null) => {
+  try {
+    await (await import('@/utils/moisRappel')).noterEssai(essai);
+  } catch {
+    // Noted once our check answers.
+  }
+};
+
 /** Already paid, says the store without any window; null when it knows of nothing. */
 const dejaPaye = async (): Promise<Achat | null> => {
   const deja = await restaurerPlus(true).catch(() => null);
@@ -234,17 +280,17 @@ const dejaPaye = async (): Promise<Achat | null> => {
 
 /** The store is selling: whatever it sells, acheterPlus sees to it. */
 let enVente = 0;
-/** `apres`: see verifierAchat. */
-export const acheterPlus = async (id: string, apres?: string): Promise<Achat> => {
+/** `apres`: see verifierAchat. `jours`: the free days before it. */
+export const acheterPlus = async (id: string, apres?: string, jours = 0): Promise<Achat> => {
   enVente++;
   try {
-    return await vendre(id, apres);
+    return await vendre(id, apres, jours);
   } finally {
     enVente--;
   }
 };
 
-const vendre = async (id: string, apres?: string): Promise<Achat> => {
+const vendre = async (id: string, apres?: string, jours = 0): Promise<Achat> => {
   if (APERCU) {
     localStorage.setItem('lel-apercu-plus', '1');
     const fin = new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -270,7 +316,20 @@ const vendre = async (id: string, apres?: string): Promise<Achat> => {
   if (achat?.purchaseState === 'pending' || /Waiting for approval/.test(dit)) {
     return { ok: false, raison: 'attente' };
   }
-  if (achat) return verifierAchat(achat, essais[id]);
+  if (achat) {
+    // An iPhone may sell just now the other formula, asked for before this one.
+    const suite = essais[SUR_IPHONE ? achat.productId : id];
+    const controle = verifierAchat(achat, suite);
+    if (!suite || !jours) return controle;
+    // Our check may not answer, and the app not be opened again before the first
+    // payment: its end is announced already, by what the store sold.
+    const debut = Date.parse(achat.purchaseDate) || Date.now();
+    await noterFin({ fin: new Date(debut + jours * JOUR_MS).toISOString(), prix: suite });
+    const dit = await controle;
+    const sansEssai = dit.ok ? dit.essai === undefined : dit.raison === 'aucun';
+    if (sansEssai) await noterFin(null);
+    return dit;
+  }
   // Google Play refuses to sell a subscription this reader already has (our check
   // had not answered, or the app was installed again), in the same words as a
   // window closed: looked up here, without a word when there is none.
@@ -305,7 +364,8 @@ export const restaurerPlus = async (silent = false): Promise<Achat> => {
  * A purchase that was paid, and is not open yet; null when there is none. The
  * stores say it without any window: after an attempt that never got its answer (app
  * closed, a new card, or a parent who had to agree), whatever is paid is looked at.
- * Without one, Google Play alone is asked, at each opening and each return as it
+ * So is, once, a subscription taken with another phone: its free days end here too.
+ * Without either, Google Play alone is asked, at each opening and each return as it
  * recommends: it tells which purchase the app never received. One at a time.
  */
 let enRecherche = false;
@@ -322,11 +382,21 @@ export const finirAchat = async (): Promise<Achat | null> => {
 const chercherAchat = async (): Promise<Achat | null> => {
   const p = lireEnCours();
   if (p?.de && p.de !== lecteur()) return null;
-  if (p?.achat) return verifierAchat(p.achat);
-  if (SUR_IPHONE && !p) return null;
-  // Listens to the store: what is paid later is said at once (ACHAT_RECU).
-  await initializeIAP();
+  // The one noted may be over: after its free days, an iPhone has another one, paid.
+  if (p?.achat) return (SUR_IPHONE && (await dejaPaye())) || verifierAchat(p.achat);
+  const ailleurs = !p && prisAilleurs();
+  // Listens to the store: what is paid later is said at once (ACHAT_RECU). An iPhone
+  // has nothing to listen to without an attempt.
+  if (!SUR_IPHONE || p) await initializeIAP();
   if (p) return dejaPaye();
+  if (ailleurs) {
+    const dit = await restaurerPlus(true).catch(() => null);
+    if (!dit || dit.ok || dit.raison !== 'aucun') return dit;
+    // Opened by the site, or given.
+    noterConnu();
+    return null;
+  }
+  if (SUR_IPHONE) return null;
   const jamaisRecu = (await restoreIAPPurchases()).find(
     (a) => a.purchaseState === 'purchased' && a.productId.startsWith('lisetlead'),
   );

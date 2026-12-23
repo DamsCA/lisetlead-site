@@ -80,6 +80,7 @@ import { achatEnAttente, garderMois, lireMois, noterAchat, noterArrivant } from 
 import { RAPPEL_DU_MOIS } from '@/utils/rappelNatif';
 
 const dansJours = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const PLUS = `x.${btoa(JSON.stringify({ plan: 'plus', sub: 'u1' }))}.x`;
 
 beforeEach(() => {
   memoire.clear();
@@ -141,7 +142,11 @@ describe('the month, just after the account', () => {
     acheterPlus.mockImplementation(async (_: string, essai: string) => ({ ok: true, fin, essai }));
     render(<Mois />);
     await waitFor(() => expect(lireMois()!.essai).not.toBeNull());
-    expect(acheterPlus).toHaveBeenCalledWith('annuel', expect.stringMatching(/^59,99\s€ par an$/));
+    expect(acheterPlus).toHaveBeenCalledWith(
+      'annuel',
+      expect.stringMatching(/^59,99\s€ par an$/),
+      7,
+    );
     expect(lireMois()!.essai).toEqual({ fin, prix: expect.stringMatching(/^59,99\s€ par an$/) });
     expect(restaurerPlus).not.toHaveBeenCalled();
   });
@@ -160,6 +165,16 @@ describe('the month, just after the account', () => {
 describe('the end of a trial, promised to be announced', () => {
   const essai = { fin: dansJours(6), prix: '59,99 € par an' };
   const heure = () => screen.findByRole('button', { name: 'Seulement avant la fin de l’essai' });
+  beforeEach(() => void (token = PLUS));
+
+  it('paid, and Plus is not open yet: never says that the sessions are', async () => {
+    token = 'jeton';
+    garderMois({ ...lireMois()!, essai });
+    rappel = 'a_proposer';
+    render(<Mois />);
+    expect(await screen.findByText(/séance sur 30/)).toBeTruthy();
+    expect(screen.queryByText(/sont ouvertes/)).toBeNull();
+  });
 
   it('the app was closed before an hour was chosen: asked again at the next opening', async () => {
     garderMois({ ...lireMois()!, essai });
@@ -195,7 +210,6 @@ describe('the end of a trial, promised to be announced', () => {
 });
 
 describe('a tap on the announcement of a trial’s end', () => {
-  const PLUS = `x.${btoa(JSON.stringify({ plan: 'plus', sub: 'u1' }))}.x`;
   const fin = /^Votre essai se termine le /;
   const toucher = () => act(() => void window.dispatchEvent(new Event(RAPPEL_DU_MOIS)));
 
@@ -211,6 +225,24 @@ describe('a tap on the announcement of a trial’s end', () => {
     expect(screen.getByRole('button', { name: 'Arrêter dans l’App Store' })).toBeTruthy();
     // Seen: the app does not say it again.
     expect(lireMois()!.essai!.dit).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('shows it from the first minute when the app speaks of it', async () => {
+    token = PLUS;
+    const le = (jour: number, h: number) => new Date(2026, 11, jour, h);
+    garderMois({ ...lireMois()!, essai: { fin: le(30, 15).toISOString(), prix: '' } });
+    vi.useFakeTimers({ now: le(26, 23), toFake: ['Date'] });
+    render(<Mois />);
+    expect(await screen.findByText(/séance sur 30/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: fin })).toBeNull();
+    cleanup();
+    vi.setSystemTime(le(27, 0));
+    render(<Mois />);
+    expect(await screen.findByRole('heading', { name: fin })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Arrêter dans l’App Store' })).toBeTruthy();
+    // Taken with another phone: no price is known here.
+    expect(screen.getByText(/votre abonnement commence ce jour-là\./)).toBeTruthy();
     vi.useRealTimers();
   });
 

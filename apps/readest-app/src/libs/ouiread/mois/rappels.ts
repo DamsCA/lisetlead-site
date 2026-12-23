@@ -18,18 +18,25 @@ const deux = (n: number) => String(n).padStart(2, '0');
 /** Days between that reminder and the first payment. */
 export const JOURS_AVANT_FIN = 2;
 
+/**
+ * From the first minute of the day before that reminder, the app speaks of a trial's
+ * end, and the month's page shows where to stop it.
+ */
+export const debutDeLaFin = (fin: Date) =>
+  new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() - JOURS_AVANT_FIN - 1);
+
 /** The first payment is so near that the reminder speaks of it. */
 export const finProche = (e: EtatMois, maintenant: Date): boolean => {
   const fin = premierPaiement(e, maintenant);
-  return !!fin && fin.getTime() - maintenant.getTime() < (JOURS_AVANT_FIN + 1) * 86_400_000;
+  return !!fin && maintenant >= debutDeLaFin(fin);
 };
 
 /**
  * What follows a free trial. « Si »: stopped in the store, it may still be unknown
- * here, for want of a network.
+ * here, for want of a network. Taken with another phone, its price is not known.
  */
 export const suiteEssai = (prix: string) =>
-  `Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : ${prix}.`;
+  `Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là${prix && ` : ${prix}`}.`;
 
 export const TEXTES = {
   jour: (n: number, titre: string, minutes: number) => ({

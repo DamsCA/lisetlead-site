@@ -164,7 +164,7 @@ export default function Mois() {
       }
       mesurer('achat_reussi');
       const { fin, essai } = achat;
-      if (essai) void noterEssai({ fin, prix: essai });
+      if (essai !== undefined) void noterEssai({ fin, prix: essai });
       // The new plan is in the next sign-in token.
       await refresh();
       setVue({ nom: 'heure', ouverture: true });
@@ -185,7 +185,7 @@ export default function Mois() {
       mesurer('achat_commence');
       try {
         const apres = formule.essaiJours ? prixEnMots(choix, formule) : undefined;
-        await ouvert(await acheterPlus(formule.id, apres));
+        await ouvert(await acheterPlus(formule.id, apres, formule.essaiJours));
       } finally {
         setEnCours(false);
       }
@@ -239,7 +239,8 @@ export default function Mois() {
       }
       // Closed before the hour was chosen: the end of the trial has to be announced,
       // as the offer promised.
-      const oubli = !fin && premierPaiement(e, new Date()) && (await etatRappel()) === 'a_proposer';
+      const oubli =
+        plus && !fin && premierPaiement(e, new Date()) && (await etatRappel()) === 'a_proposer';
       setVue(oubli ? { nom: 'heure', ouverture: true } : { nom: 'programme' });
     };
     const choix = token ? achatEnAttente() : null;

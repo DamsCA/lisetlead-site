@@ -141,10 +141,11 @@ interface Ouvert {
 
 /** Begun with free days: their end is noted, and announced (utils/moisRappel.ts). */
 const preparer = async ({ essai, fin }: Reussi): Promise<Ouvert> => {
-  if (!essai) return { finEssai: '' };
+  if (essai === undefined) return { finEssai: '' };
   // Loaded here only: the site never needs the month.
   const { noterEssai } = await import('@/utils/moisRappel');
   const annonce = await noterEssai({ fin, prix: essai });
+  if (annonce.arrete) return { finEssai: '' };
   const jour = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
   return { finEssai: jour, annonce };
 };
@@ -185,7 +186,7 @@ export default function OffrePlus() {
       const jeton = localStorage.getItem('token');
       const deja = !!jeton && getSubscriptionPlan(jeton) === 'plus';
       // Free days: the reader is told when they end. The month's screens say it too.
-      const aDire = !!achat.essai && !window.location.pathname.startsWith('/mois');
+      const aDire = !!etat.finEssai && !window.location.pathname.startsWith('/mois');
       if (deja && !aDire) return;
       if (!deja) await refresh();
       if (montree.current || aDire) {
@@ -363,7 +364,7 @@ export default function OffrePlus() {
       mesurer('achat_commence');
       const par = f === offre?.an ? 'an' : 'mois';
       const apres = f.essaiJours ? `${prix(f.prix, f.devise)} par ${par}` : undefined;
-      await enBoutique(() => acheterPlus(f.id, apres));
+      await enBoutique(() => acheterPlus(f.id, apres, f.essaiJours));
       return;
     }
     setEnvoi(true);

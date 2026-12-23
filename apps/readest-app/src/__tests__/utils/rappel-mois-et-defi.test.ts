@@ -131,6 +131,55 @@ describe('the challenge’s reminder and the guided month', () => {
     expect(heures()).toContain('19:00');
   });
 
+  const jours = () => telephone.prevus.map((r) => r.at.slice(0, 10));
+  const a = (jour: number, h: number) => vi.setSystemTime(new Date(2026, 11, jour, h));
+
+  it('nor once the trial was stopped, after a tap on that warning', async () => {
+    await activerNotifications();
+    poser({ essai });
+    await rafraichirRappel();
+    a(26, 12);
+    await rafraichirRappel();
+    poser({ essai: { ...essai, arrete: true } });
+    await rafraichirRappel();
+    expect(jours()).not.toContain('2026-12-26');
+    expect(jours()[0]).toBe('2026-12-27');
+    expect(heures()).toEqual(new Set(['19:00']));
+  });
+
+  it('nor on the next day, when the warning came again', async () => {
+    await activerNotifications();
+    poser({ essai });
+    a(26, 12);
+    await rafraichirRappel();
+    expect(telephone.prevus.find((r) => r.title === FIN)!.at).toBe('2026-12-27T10:00');
+    a(27, 12);
+    await rafraichirRappel();
+    expect(jours()).not.toContain('2026-12-27');
+    a(29, 8);
+    await rafraichirRappel();
+    expect(telephone.prevus[0]!.at).toBe('2026-12-29T19:00');
+  });
+
+  it('stopped before that warning, its day has the challenge’s again', async () => {
+    await activerNotifications();
+    poser({ essai });
+    a(26, 9);
+    await rafraichirRappel();
+    poser({ essai: { ...essai, arrete: true } });
+    await rafraichirRappel();
+    expect(telephone.prevus[0]!.at).toBe('2026-12-26T19:00');
+  });
+
+  it('a later hour, chosen in the month, rings the same day all the same', async () => {
+    poser({ heure: '09:00' });
+    await activerRappel();
+    a(23, 10);
+    poser({ heure: '21:00' });
+    await rafraichirRappel();
+    expect(telephone.prevus[0]!.at).toBe('2026-12-23T21:00');
+  });
+
   it('turned off, nothing is left but the end of a trial', async () => {
     poser({ heure: '21:00', essai });
     await activerRappel();

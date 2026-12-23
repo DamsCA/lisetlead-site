@@ -11,7 +11,7 @@ import {
   prochaine,
   serie,
 } from '@/libs/ouiread/mois/progression';
-import { jourEnMots, JOURS_AVANT_FIN, suiteEssai } from '@/libs/ouiread/mois/rappels';
+import { debutDeLaFin, jourEnMots, suiteEssai } from '@/libs/ouiread/mois/rappels';
 import {
   AVANT_LA_FIN,
   gererAbonnement,
@@ -106,9 +106,9 @@ export const Programme: React.FC<{
   const ouverte = (jour: number) => plus || jour === SEANCE_OFFERTE;
   const ouvrir = (jour: number) => (ouverte(jour) ? onSeance(jour) : onOffre(jour));
   const fin = etat.essai ? new Date(etat.essai.fin) : null;
-  const joursAvantFin = fin ? (fin.getTime() - maintenant.getTime()) / 86_400_000 : Infinity;
+  const enEssai = !!fin && fin > maintenant;
   const tard = !!fin && tropTardPourArreter(fin, maintenant);
-  const finMontree = !!fin && joursAvantFin > 0 && joursAvantFin <= JOURS_AVANT_FIN + 1;
+  const finMontree = enEssai && maintenant >= debutDeLaFin(fin);
   // Noted for the day.
   useEffect(() => {
     if (finMontree) noterFinDite();
@@ -294,10 +294,10 @@ export const Programme: React.FC<{
       {plus && (
         <p className='mt-6 text-[13px] leading-relaxed text-[#f3ecdd]/70'>
           {fin &&
-            joursAvantFin > 0 &&
+            enEssai &&
             (etat.essai!.arrete
               ? `Votre essai est arrêté${tard ? '' : ' : vous ne paierez rien'}. Vos séances restent ouvertes jusqu’au ${jourEnMots(fin)}. `
-              : `Essai gratuit jusqu’au ${jourEnMots(fin)}, puis ${etat.essai!.prix} si vous ne l’arrêtez pas. `)}
+              : `Essai gratuit jusqu’au ${jourEnMots(fin)}, puis ${etat.essai!.prix || 'votre abonnement commence'} si vous ne l’arrêtez pas. `)}
           <button
             type='button'
             onClick={() => void gererAbonnement()}

@@ -37,6 +37,7 @@ const FIN = expect.stringMatching(/^Votre essai se termine le \d+(er)? \S+$/);
 afterEach(() => void vi.useRealTimers());
 beforeEach(() => {
   memoire.clear();
+  seraRenouvele.mockResolvedValue(null);
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => memoire.get(k) ?? null,
     setItem: (k: string, v: string) => void memoire.set(k, String(v)),
@@ -151,9 +152,12 @@ describe('the end of a trial, said by the app itself', () => {
     vi.useFakeTimers({ now: le(26, 20) });
     poser({ faits, essai });
     expect(finADire(false)).toBeNull();
+    expect(pageDuRappel()).toBe('/defi');
     vi.setSystemTime(le(27, 8));
     expect(finADire(true)).toBeNull();
     expect(finADire(false)).toEqual(dire);
+    // « Continuer ou arrêter » leads to the month, which shows the button by then.
+    expect(pageDuRappel()).toBe('/mois');
     noterFinDite();
     vi.setSystemTime(le(28, 12));
     expect(finADire(false)).toBeNull();
@@ -189,6 +193,37 @@ describe('the end of a trial, said by the app itself', () => {
     expect(pageDuRappel()).toBe('/defi');
     vi.setSystemTime(le(28, 10));
     expect(pageDuRappel()).toBe('/mois');
+  });
+
+  it('taken with another phone: said without a price, or with the one noted here', async () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    expect(await noterEssai({ ...essai, prix: '' })).toMatchObject({ le: '28 décembre' });
+    const sansPrix = 'Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là.';
+    expect(rappelEssai()[0]!.body).toMatch(new RegExp(`^${sansPrix} Pour l’arrêter`));
+    vi.setSystemTime(le(28, 12));
+    expect(finADire(true)!.suite).toBe(sansPrix);
+    vi.setSystemTime(le(23, 16));
+    await noterEssai(essai);
+    await noterEssai({ ...essai, prix: '' });
+    expect(lireMois()!.essai).toEqual(essai);
+  });
+
+  it('taken with another phone, and stopped since: nothing is announced', async () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    seraRenouvele.mockResolvedValue(false);
+    expect(await noterEssai({ ...essai, prix: '' })).toMatchObject({ le: '', arrete: true });
+    expect(quand()).toEqual([]);
+    // One begun just now is not asked about.
+    seraRenouvele.mockClear();
+    expect(await noterEssai(essai)).not.toHaveProperty('arrete');
+    expect(seraRenouvele).not.toHaveBeenCalled();
+  });
+
+  it('none after all: nothing is announced any more', async () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    await noterEssai(essai);
+    expect(await noterEssai(null)).toMatchObject({ le: '' });
+    expect(rappelsDuMois()).toBeNull();
   });
 
   it('outlives the month: the next one begins with the hour, and that end', () => {

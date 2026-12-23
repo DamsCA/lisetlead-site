@@ -27,7 +27,10 @@ vi.mock('@/services/environment', () => ({
 }));
 const mesures: string[] = [];
 vi.mock('@/utils/mesure', () => ({ mesurer: (e: string) => void mesures.push(e) }));
-let annonce = { le: '28 décembre', etat: 'actives' };
+let annonce: { le: string; etat: string; arrete?: boolean } = {
+  le: '28 décembre',
+  etat: 'actives',
+};
 const noterEssai = vi.fn(async (_essai: unknown) => annonce);
 vi.mock('@/utils/moisRappel', () => ({ noterEssai }));
 const activerRappel = vi.fn(async () => 'actives');
@@ -131,6 +134,7 @@ describe('a purchase from that window', () => {
     expect(acheterPlus).toHaveBeenCalledWith(
       'mensuel',
       expect.stringMatching(/^6,99\s€ par mois$/),
+      7,
     );
     // Apple charges for a trial stopped in its last day.
     expect(document.body.textContent).toContain(
@@ -147,7 +151,11 @@ describe('a purchase from that window', () => {
     await ouvrir({ raison: 'voix' } as never);
     toucher(/^Ou à l’année/);
     expect(await screen.findByRole('button', { name: 'Reprendre ma lecture' })).toBeTruthy();
-    expect(acheterPlus).toHaveBeenCalledWith('annuel', expect.stringMatching(/^59,99\s€ par an$/));
+    expect(acheterPlus).toHaveBeenCalledWith(
+      'annuel',
+      expect.stringMatching(/^59,99\s€ par an$/),
+      7,
+    );
   });
 
   it('a formula without free days never says that its trial ends', async () => {
@@ -156,7 +164,7 @@ describe('a purchase from that window', () => {
     await ouvrir();
     toucher(/^Ou à l’année/);
     expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
-    expect(acheterPlus).toHaveBeenCalledWith('annuel', undefined);
+    expect(acheterPlus).toHaveBeenCalledWith('annuel', undefined, 0);
     expect(document.body.textContent).not.toMatch(/Votre essai se termine/);
   });
 
@@ -197,6 +205,31 @@ describe('a purchase from that window', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(noterEssai).toHaveBeenCalledWith({ fin: plusTard.fin, prix: plusTard.essai });
     expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
+  });
+
+  describe('free days taken with another phone', () => {
+    const PLUS = `x.${btoa(JSON.stringify({ plan: 'plus', sub: 'u1' }))}.x`;
+    const ailleurs = { ...plusTard, essai: '' };
+    beforeEach(() => {
+      memoire.set('token', PLUS);
+      finirAchat.mockResolvedValueOnce(ailleurs);
+    });
+
+    it('their end is said here too', async () => {
+      render(<OffrePlus />);
+      expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
+      expect(noterEssai).toHaveBeenCalledWith({ fin: ailleurs.fin, prix: '' });
+      expect(document.body.textContent).toContain('Votre essai se termine le 30 décembre.');
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('stopped since: not a word', async () => {
+      annonce = { le: '', etat: 'actives', arrete: true };
+      render(<OffrePlus />);
+      await waitFor(() => expect(noterEssai).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 
   it('in the guided month, whose own screens say it: no window over them', async () => {

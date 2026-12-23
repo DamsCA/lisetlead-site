@@ -9,11 +9,12 @@ vi.hoisted(() => {
 });
 const acheter = vi.fn();
 const restaurer = vi.fn();
+const ecouter = vi.fn(async () => {});
 vi.mock('@/utils/open', () => ({ openExternalUrl: () => {} }));
 vi.mock('@/utils/event', () => ({ eventDispatcher: { dispatch: () => {} } }));
 vi.mock('@/libs/payment/iap/client', () => ({
   fetchAndTransformIAPPlans: async () => [],
-  initializeIAP: async () => {},
+  initializeIAP: () => ecouter(),
   fetchIAPProducts: async () => [],
   purchaseIAPProduct: (id: string) => acheter(id),
   restoreIAPPurchases: (silent: boolean) => restaurer(silent),
@@ -21,7 +22,10 @@ vi.mock('@/libs/payment/iap/client', () => ({
 vi.mock('@/utils/access', () => ({
   getAccessToken: async () => 'jeton',
   getUserID: async () => 'u1',
+  getSubscriptionPlan: (t: string) => t,
 }));
+const noterEssai = vi.fn(async (_essai: unknown) => ({}));
+vi.mock('@/utils/moisRappel', () => ({ noterEssai }));
 vi.mock('@/services/environment', () => ({
   ourApiUrl: (p: string) => `https://exemple.test${p}`,
 }));
@@ -34,11 +38,12 @@ import {
 } from '@/libs/payment/iap/boutiqueAppli';
 
 const ANNUEL = 'lisetlead.plus.annuel';
-const achat = (transactionId = '2000002', productId = ANNUEL) => ({
+const MENSUEL = 'lisetlead.plus.mensuel';
+const achat = (transactionId = '2000002', productId = ANNUEL, jour = '2026-12-23') => ({
   platform: 'ios',
   productId,
   transactionId,
-  purchaseDate: '2026-12-23T10:00:00Z',
+  purchaseDate: `${jour}T10:00:00Z`,
 });
 const repondre = vi.fn();
 const memoire = new Map<string, string>();
@@ -101,7 +106,58 @@ describe('an iPhone', () => {
     expect(await finirAchat()).toBeNull();
     restaurer.mockResolvedValue([achat()]);
     expect(await finirAchat()).toEqual({ ok: true, fin, essai: '59,99 € par an' });
-    expect(memoire.size).toBe(0);
+    expect(memoire.has('lel-achat-en-cours')).toBe(false);
+  });
+
+  it('sells the other formula, asked for before: its price is the one said', async () => {
+    acheter.mockRejectedValueOnce('Purchase failed or was cancelled');
+    await acheterPlus(ANNUEL, '59,99 € par an', 7);
+    acheter.mockResolvedValue(achat());
+    expect(await acheterPlus(MENSUEL, '6,99 € par mois', 7)).toEqual({
+      ok: true,
+      fin,
+      essai: '59,99 € par an',
+    });
+    expect(noterEssai).toHaveBeenLastCalledWith({ fin, prix: '59,99 € par an' });
+  });
+
+  it('never says the price of a formula it did not sell', async () => {
+    acheter.mockResolvedValue(achat());
+    expect(await acheterPlus(MENSUEL, '6,99 € par mois', 7)).toEqual({ ok: true, fin, essai: '' });
+    expect(noterEssai).not.toHaveBeenCalled();
+  });
+
+  it('our check never answered, and the free days are over: Plus opens by what is paid since', async () => {
+    vi.useFakeTimers();
+    acheter.mockResolvedValue(achat());
+    repondre.mockRejectedValue(new TypeError('Failed to fetch'));
+    const attente = acheterPlus(ANNUEL, '59,99 € par an', 7);
+    await vi.runAllTimersAsync();
+    expect(await attente).toEqual({ ok: false, raison: 'verification' });
+    vi.useRealTimers();
+    // Checked now, the first one would say that Plus is over.
+    repondre.mockReset();
+    repondre.mockImplementation(async (_url: string, { body }: { body: string }) =>
+      Response.json(
+        JSON.parse(body).transactionId === '2000003'
+          ? { plan: 'plus', expiresAt: '2027-12-30T10:00:00Z' }
+          : { plan: 'free' },
+      ),
+    );
+    restaurer.mockResolvedValue([achat('2000003', ANNUEL, '2026-12-30')]);
+    expect(await finirAchat()).toEqual({ ok: true, fin: '2027-12-30T10:00:00Z' });
+    expect(await finirAchat()).toBeNull();
+  });
+
+  it('Plus taken with another phone: its free days are found once, without any window', async () => {
+    memoire.set('token', 'plus');
+    memoire.set('user', JSON.stringify({ id: 'u1' }));
+    restaurer.mockResolvedValue([achat()]);
+    expect(await finirAchat()).toEqual({ ok: true, fin, essai: '' });
+    expect(await finirAchat()).toBeNull();
+    expect(restaurer.mock.calls).toEqual([[true]]);
+    // Nothing is under way: the App Store has nothing to tell later.
+    expect(ecouter).not.toHaveBeenCalled();
   });
 
   it('is asked nothing at an opening when no purchase was under way', async () => {

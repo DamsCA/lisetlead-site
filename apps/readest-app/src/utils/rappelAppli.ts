@@ -6,6 +6,7 @@ import {
   jourDefi,
   type JourFait,
   jourFaitLe,
+  jourIci,
   planifier,
   type Rappel,
 } from '@/libs/ouiread/rappel';
@@ -53,6 +54,28 @@ const jourFait = (): JourFait | null => {
   }
 };
 
+/** The hours the phone was last given, « 2026-12-28T10:00 ». */
+const CLE_CONFIES = 'lel-rappel-confies';
+/** Those of today that are past: this day has had its reminder. */
+const dejaVenus = (): string[] => {
+  const maintenant = new Date();
+  try {
+    const confies = JSON.parse(localStorage.getItem(CLE_CONFIES) || '[]') as string[];
+    return confies.filter((at) => at.startsWith(jourIci(maintenant)) && new Date(at) <= maintenant);
+  } catch {
+    return [];
+  }
+};
+const confier = (enabled: boolean, reminders: Rappel[]) => {
+  try {
+    const heures = [...dejaVenus(), ...reminders.map((r) => r.at)];
+    localStorage.setItem(CLE_CONFIES, JSON.stringify(heures));
+  } catch {
+    // No storage: a day may have the challenge's reminder after another one.
+  }
+  return setReadingReminders({ enabled, reminders });
+};
+
 /** Kept here: the phone says « opened » once, to whoever asks first. */
 let ouvertParRappel = false;
 const lireEtat = async () => {
@@ -64,7 +87,7 @@ const lireEtat = async () => {
 /** Nothing but the end of a free trial, which was promised to be announced. */
 const garderEssai = async () => {
   const reminders = (await duMois())?.rappelEssai() ?? [];
-  return setReadingReminders({ enabled: reminders.length > 0, reminders });
+  return confier(reminders.length > 0, reminders);
 };
 
 const planifierIci = async () => {
@@ -76,7 +99,8 @@ const planifierIci = async () => {
   // there, instead of the challenge: one reminder a day in all.
   let reminders: Rappel[] = mois?.rappels ?? [];
   if (!mois?.quotidien && lire(CLE_DEFI)) {
-    const pris = [...reminders.map((r) => r.at.slice(0, 10)), mois?.annonce];
+    const pris = [...reminders.map((r) => r.at), ...dejaVenus()].map((at) => at.slice(0, 10));
+    if (mois?.annonce) pris.push(mois.annonce);
     reminders = [
       ...reminders,
       ...planifier(new Date(), jourFait()).filter((r) => !pris.includes(r.at.slice(0, 10))),
@@ -84,7 +108,7 @@ const planifierIci = async () => {
       .sort((a, b) => a.at.localeCompare(b.at))
       .slice(0, DUREE);
   }
-  return setReadingReminders({ enabled: true, reminders });
+  return confier(true, reminders);
 };
 
 /**

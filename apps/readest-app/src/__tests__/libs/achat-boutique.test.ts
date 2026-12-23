@@ -24,7 +24,12 @@ vi.mock('@/libs/payment/iap/client', () => ({
   purchaseIAPProduct: (id: string) => acheter(id),
   restoreIAPPurchases: () => restaurer(),
 }));
-vi.mock('@/utils/access', () => ({ getAccessToken: () => jeton() }));
+vi.mock('@/utils/access', () => ({
+  getAccessToken: () => jeton(),
+  getSubscriptionPlan: (t: string) => t,
+}));
+const noterEssai = vi.fn(async (_essai: unknown) => ({}));
+vi.mock('@/utils/moisRappel', () => ({ noterEssai }));
 vi.mock('@/services/environment', () => ({
   ourApiUrl: (p: string) => `https://exemple.test${p}`,
   isTauriAppPlatform: () => true,
@@ -53,6 +58,11 @@ const connecter = (id: string | null) => {
 };
 /** The purchase kept until our check answers. */
 const note = () => memoire.has('lel-achat-en-cours');
+/** The app is opened again. */
+const rouvrir = async () => {
+  vi.resetModules();
+  return import('@/libs/payment/iap/boutiqueAppli');
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,11 +86,11 @@ beforeEach(() => {
 
 describe('acheterPlus', () => {
   it('checks what the store sold', async () => {
+    const fin = '2027-12-23T10:00:00.000Z';
+    repondre.mockResolvedValue(Response.json({ plan: 'plus', expiresAt: fin }));
     acheter.mockResolvedValue(achat());
-    expect(await acheterPlus('lisetlead_plus:annuel')).toEqual({
-      ok: true,
-      fin: '2026-12-30T10:00:00.000Z',
-    });
+    expect(await acheterPlus('lisetlead_plus:annuel')).toEqual({ ok: true, fin });
+    expect(noterEssai).not.toHaveBeenCalled();
     const [url, init] = repondre.mock.calls[0]!;
     expect(url).toBe('https://exemple.test/api/store/verify');
     expect(JSON.parse(init.body)).toEqual({
@@ -208,6 +218,30 @@ describe('paid, and the app is closed before our check answers', () => {
     expect(await finirAchat()).toEqual({ ok: true, fin });
   });
 
+  // The app may not be opened again before the first payment.
+  it('the end of the free days is announced as soon as they are sold', async () => {
+    vi.useFakeTimers();
+    acheter.mockResolvedValue(achat());
+    repondre.mockRejectedValue(new TypeError('Failed to fetch'));
+    const attente = acheterPlus('lisetlead_plus:annuel', '59,99 € par an', 7);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(noterEssai.mock.calls).toEqual([
+      [{ fin: '2026-12-30T10:00:00.000Z', prix: '59,99 € par an' }],
+    ]);
+    await vi.runAllTimersAsync();
+    expect(await attente).toEqual({ ok: false, raison: 'verification' });
+    expect(noterEssai).toHaveBeenCalledTimes(1);
+  });
+
+  it('and no more, when our check says that there were none', async () => {
+    acheter.mockResolvedValue(achat());
+    for (const dit of [{ plan: 'plus', expiresAt: '2027-12-23T10:00:00Z' }, { plan: 'free' }]) {
+      repondre.mockResolvedValue(Response.json(dit));
+      await acheterPlus('lisetlead_plus:annuel', '59,99 € par an', 7);
+      expect(noterEssai).toHaveBeenLastCalledWith(null);
+    }
+  });
+
   it('nothing is left behind by a purchase that opened, nor by a window closed', async () => {
     acheter.mockResolvedValue(achat());
     expect((await acheterPlus('lisetlead_plus:annuel')).ok).toBe(true);
@@ -225,11 +259,6 @@ describe('paid while the app was closed: it never received the purchase', () => 
     acheter.mockReturnValue(new Promise(() => {}));
     void acheterPlus('lisetlead_plus:annuel', '59,99 € par an');
     await vi.waitFor(() => expect(note()).toBe(true));
-  };
-  /** The app is opened again. */
-  const rouvrir = async () => {
-    vi.resetModules();
-    return import('@/libs/payment/iap/boutiqueAppli');
   };
 
   it('Google Play says so at the next opening, without a word from the reader', async () => {
@@ -289,8 +318,10 @@ describe('paid while the app was closed: it never received the purchase', () => 
   });
 
   it('one already received is left alone: it may be another account’s', async () => {
+    const appli = await rouvrir();
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
-    expect(await finirAchat()).toBeNull();
+    expect(await appli.finirAchat()).toBeNull();
+    expect(restaurer).toHaveBeenCalledTimes(1);
     expect(repondre).not.toHaveBeenCalled();
   });
 
@@ -308,6 +339,50 @@ describe('paid while the app was closed: it never received the purchase', () => 
     expect((await acheterPlus('lisetlead_plus:annuel')).ok).toBe(false);
     restaurer.mockResolvedValue([achat()]);
     expect(await restaurerPlus()).toEqual(ouvert);
+  });
+});
+
+describe('Plus is open, and this phone does not know by what', () => {
+  let appli: Awaited<ReturnType<typeof rouvrir>>;
+  beforeEach(async () => {
+    memoire.set('token', 'plus');
+    appli = await rouvrir();
+  });
+
+  it('free days taken with another phone, or before the app was installed again', async () => {
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
+    const fin = '2026-12-30T10:00:00.000Z';
+    // Their price is not known here.
+    expect(await appli.finirAchat()).toEqual({ ok: true, fin, essai: '' });
+    expect(await appli.finirAchat()).toBeNull();
+    expect(repondre).toHaveBeenCalledTimes(1);
+  });
+
+  it('a store that does not answer is asked again, one that has nothing is not', async () => {
+    restaurer.mockRejectedValueOnce('no store');
+    expect(await appli.finirAchat()).toBeNull();
+    expect(memoire.has('lel-achat-connu')).toBe(false);
+    expect(await appli.finirAchat()).toBeNull();
+    expect(memoire.get('lel-achat-connu')).toBe('u1');
+    // Then, as for everybody: only what the app never received.
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
+    expect(await appli.finirAchat()).toBeNull();
+    expect(repondre).not.toHaveBeenCalled();
+  });
+
+  it('the stores’ own test purchases, a day long, are no free days', async () => {
+    restaurer.mockResolvedValue([achat()]);
+    const fin = '2026-12-24T10:00:00.000Z';
+    repondre.mockResolvedValue(Response.json({ plan: 'plus', expiresAt: fin }));
+    expect(await appli.finirAchat()).toEqual({ ok: true, fin });
+  });
+
+  it('known already after a purchase here', async () => {
+    acheter.mockResolvedValue(achat());
+    await appli.acheterPlus('lisetlead_plus:annuel', '59,99 € par an', 7);
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
+    expect(await appli.finirAchat()).toBeNull();
+    expect(repondre).toHaveBeenCalledTimes(1);
   });
 });
 

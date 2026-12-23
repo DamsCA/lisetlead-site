@@ -7,6 +7,7 @@ import {
 } from '@/libs/ouiread/mois/progression';
 import {
   avertissement,
+  debutDeLaFin,
   finDite,
   finProche,
   jourEnMots,
@@ -14,7 +15,7 @@ import {
   suiteEssai,
 } from '@/libs/ouiread/mois/rappels';
 import { jourIci, type Rappel } from '@/libs/ouiread/rappel';
-import { changerMois, estPlus, garderMois, lireMois } from '@/utils/moisAppli';
+import { changerMois, estPlus, garderMois, lireMois, relireEssai } from '@/utils/moisAppli';
 import { type EtatRappel, etatRappel, replanifierRappel } from '@/utils/rappelAppli';
 
 /** The reader chose an hour for their sessions, and there is one left that is open. */
@@ -38,18 +39,30 @@ export interface Annonce {
   le: string;
   /** Whether the phone may show it. */
   etat: EtatRappel;
+  /** Stopped already: nothing is to be paid. */
+  arrete?: boolean;
 }
 
 /**
  * A free trial has begun, in the month or anywhere else in the app: its end is noted,
  * whether or not the reader has begun a month, and planned at once. The app may be
- * closed now, and not opened again before that end.
+ * closed now, and not opened again before that end. Null: there was none after all.
  */
-export const noterEssai = async (essai: NonNullable<EtatMois['essai']>): Promise<Annonce> => {
-  changerMois((e) => ({ ...e, essai }));
+export const noterEssai = async (essai: EtatMois['essai']): Promise<Annonce> => {
+  // Without its price (see Achat), it was not begun just now: the one noted here is
+  // kept, and it may have been stopped since.
+  changerMois((e) => ({
+    ...e,
+    essai: essai && { ...essai, prix: essai.prix || (essaiEnCours(e, new Date())?.prix ?? '') },
+  }));
+  const arrete = !!essai && !essai.prix && (await relireEssai());
   await replanifierRappel();
   const at = rappelEssai()[0]?.at;
-  return { le: at ? jourEnMots(new Date(at)) : '', etat: await etatRappel() };
+  return {
+    le: at ? jourEnMots(new Date(at)) : '',
+    etat: await etatRappel(),
+    ...(arrete && { arrete }),
+  };
 };
 
 interface DuMois {
@@ -98,9 +111,7 @@ export const finADire = (leTelephone: boolean): FinADire | null => {
   const e = lireMois();
   const quand = e && avertissement(e, maintenant);
   if (!e?.essai || !quand) return null;
-  const depuis = leTelephone
-    ? quand
-    : new Date(quand.getFullYear(), quand.getMonth(), quand.getDate() - 1);
+  const depuis = leTelephone ? quand : debutDeLaFin(new Date(e.essai.fin));
   if (depuis > maintenant || finDite(e, depuis)) return null;
   return { jour: jourEnMots(new Date(e.essai.fin)), suite: suiteEssai(e.essai.prix) };
 };

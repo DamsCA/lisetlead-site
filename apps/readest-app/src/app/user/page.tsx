@@ -192,10 +192,11 @@ const ProfilePage = () => {
     if (achat?.ok) {
       mesurer('achat_reussi');
       // Free days: the Plus window notes their end, says it, and offers to announce it.
-      if (achat.essai) window.dispatchEvent(new CustomEvent(PLUS_OUVERT, { detail: achat }));
+      const essai = achat.essai !== undefined;
+      if (essai) window.dispatchEvent(new CustomEvent(PLUS_OUVERT, { detail: achat }));
       // The new plan is in the next sign-in token.
       await refresh();
-      if (!achat.essai) {
+      if (!essai) {
         eventDispatcher.dispatch('toast', {
           type: 'success',
           timeout: 6000,
@@ -220,7 +221,7 @@ const ProfilePage = () => {
     const apres = plan?.trialDays
       ? `${formatPrix(plan.price, plan.currency)} par ${plan.interval === 'year' ? 'an' : 'mois'}`
       : undefined;
-    await enBoutique(() => acheterPlus(productId, apres));
+    await enBoutique(() => acheterPlus(productId, apres, plan?.trialDays));
   };
 
   const handleIAPRestorePurchase = () => enBoutique(() => restaurerPlus());
