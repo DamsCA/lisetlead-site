@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: essai-bouton-iphone-2
+  group: essai-bouton-iphone-3
   cancel-in-progress: true
 jobs:
   bouton:
@@ -20,9 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: arm, mac: macos-26, modes: 'mois-neuf mois-neuf-long' }
-          - { n: arm2, mac: macos-26, modes: 'liseuse-neuf telephone-neuf' }
-          - { n: intel, mac: macos-26-intel, modes: 'mois-neuf telephone-neuf liseuse-neuf-safari' }
+          - { n: intel2, mac: macos-26-intel, modes: 'mois-neuf-long mois-neuf' }
+          - { n: intel3, mac: macos-26-intel, modes: 'liseuse-neuf telephone-neuf' }
+          - { n: arm15, mac: macos-15, modes: 'mois-neuf liseuse-neuf telephone-neuf' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
