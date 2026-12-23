@@ -142,15 +142,27 @@ try {
     await dors(8000); sh('input keyevent 3'); await dors(4000); sh(`am force-stop ${PKG}`); await dors(1000); sh(`am start -n ${ACT}`); await connecter(); await dors(7000); photo('programme'); note('ouverture', `${await chemin()} ${(await ecran()).slice(0, 220)}`, (await chemin()) === '/mois');
     note('rappels gardes par le telephone', sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ').slice(0, 1500));
     const attendre = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
-    const suite = async (jour, avant, apres, attendu, nom, devant) => {
+    const suite = async (jour, avant, apres, attendu, nom, devant, puis = '') => {
       if (!devant) { sh('input keyevent 3'); await dors(2000); } note('heure', heure(`${jour}T${avant}`)); await dors(6000); note('rien avant l’heure', affichees(), affichees().length === 0);
       note('heure', heure(`${jour}T${apres}`)); const r = await attendre(); note(nom, r, r?.length === 1 && r[0] === attendu);
       sh('cmd statusbar expand-notifications'); await dors(2500); photo(nom.replace(/\W+/g, '-'));
       sh('uiautomator dump /sdcard/u.xml'); const u = sh('cat /sdcard/u.xml'); const b = u.match(new RegExp(`text="${attendu.split(' | ')[0].slice(0, 18)}[^"]*"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`));
-      if (b) sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); else { sh('cmd statusbar collapse'); sh(`am start -n ${ACT}`); } await dors(8000); await connecter(); await dors(2500); note('un appui ouvre', `${await chemin()} ${(await ecran()).slice(0, 200)}`, !!b && (await chemin()) === '/mois'); photo(`${nom.replace(/\W+/g, '-')}-ouvert`);
+      if (b) sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); else { sh('cmd statusbar collapse'); sh(`am start -n ${ACT}`); } await dors(8000); await connecter(); await dors(2500); note('un appui ouvre', `${await chemin()} ${(await ecran()).slice(0, 300)}`, !!b && (await chemin()) === '/mois' && (await ecran()).includes(puis)); photo(`${nom.replace(/\W+/g, '-')}-ouvert`);
     };
     await suite('2026-12-24', '07:24', '07:36', 'Séance 2 : Aller au bout de ce que vous commencez | 7 minutes, et c’est fait pour aujourd’hui.', 'rappel du 24');
-    await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine dans 2 jours | Si vous ne l’avez pas arrêté, votre abonnement commence le 30 décembre : 59,99 € par an. Pour l’arrêter à temps, touchez ici aujourd’hui.', 'fin d’essai, appli devant', true);
+    // L'appli devant, sur la bibliotheque : l'annonce vient quand meme, et un appui mene au bouton d'arret.
+    await toucher('Ma bibliothèque'); await dors(5000); note('devant, sur la bibliotheque', await chemin(), (await chemin()) === '/library');
+    await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine le 30 décembre | Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : 59,99 € par an. Pour l’arrêter à temps, touchez ici aujourd’hui.', 'fin d’essai, appli devant', true, 'Arrêter dans Google Play');
+    const plan = () => sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+    const essaiPrevu = () => (plan().match(/"at":"[^"]*"|\d{13}|Votre essai se termine[^"]*/g) || []).join(' ').slice(0, 700);
+    note('vue : plus d’annonce prevue', essaiPrevu(), !plan().includes('Votre essai se termine'));
+    // L'annonce jamais vue (appli ouverte a la meme minute, telephone eteint) : l'appli la dit.
+    note('annonce jamais vue', await js(`(()=>{const e=JSON.parse(localStorage.getItem('lel-mois'));e.accueil=false;delete e.essai.dit;localStorage.setItem('lel-mois',JSON.stringify(e));return e.essai})()`)); await dors(8000);
+    sh('input keyevent 3'); await dors(2000); sh(`am force-stop ${PKG}`); note('heure', heure('2026-12-28T12:00')); sh(`am start -n ${ACT}`); await connecter(); await dors(9000); photo('annonce-par-l-appli');
+    const dit = await ecran(); note('l’appli le dit elle-meme', `${await chemin()} ${(dit.match(/Votre essai.{0,120}/) || [dit.slice(0, 200)])[0]}`, (await chemin()) === '/library' && dit.includes('Votre essai se termine le 30 décembre.') && dit.includes('Continuer ou arrêter'));
+    note('sinon le telephone le redira demain', essaiPrevu(), plan().includes('Votre essai se termine le 30'));
+    await toucher('Fermer'); await dors(3000); note('fermee : plus rien a l’ecran, plus rien de prevu', essaiPrevu(), !(await ecran()).includes('Votre essai se termine') && !plan().includes('Votre essai se termine')); photo('annonce-fermee');
+    sh('input keyevent 3'); await dors(2000); sh(`am start -n ${ACT}`); await dors(5000); note('au retour, elle ne revient pas', (await ecran()).slice(0, 160), !(await ecran()).includes('Votre essai se termine'));
   } else {
     await preparerPdf();
     const lire = async (nom) => {
