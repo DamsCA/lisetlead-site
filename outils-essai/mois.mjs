@@ -65,6 +65,13 @@ const FUSEAU = 3600e3;
 const heure = (iso) => { sh(`cmd alarm set-time ${Date.parse(`${iso}:00Z`) - FUSEAU}`); return sh('date "+%Y-%m-%d %H:%M %Z"').trim(); };
 const affichees = () => sh('dumpsys notification --noredact').split(/(?=NotificationRecord\()/).filter((b) => new RegExp(`^NotificationRecord\\([^\\n]*pkg=${PKG}`).test(b)).map((b) => `${(b.match(/android\.title=\w+ \((.*)\)/) || [])[1]} | ${(b.match(/android\.(?:bigText|text)=\w+ \((.*)\)/) || [])[1]}`);
 
+let id;
+async function preparerPdf() {
+  adb('push', 'outils-essai/essai.pdf', '/sdcard/Download/essai-francais.pdf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
+  id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-francais.pdf'"`).match(/_id=(\d+)/) || [])[1]; note('fichier', id || 'introuvable', !!id);
+}
+const ouvrirPdf = () => { const r = sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`).replace(/\s+/g, ' ').trim(); note('envoi du fichier', r.slice(0, 300), !/Exception|Error/.test(r)); };
+
 async function preparer(hors) {
   // Seuls les rappels lisent les reglages de l'appli et changent l'heure. Les
   // autres parties restent « shell » : lui seul peut preter un fichier a l'appli.
@@ -107,10 +114,14 @@ try {
       note('reste a ecouter', `${await reste()} s`); await dors(35000); photo('action'); note('la fin de la seance', (await ecran()).slice(0, 400));
     }
   } else if (PARTIE === 'plus') {
-    // Un lecteur connecte, sans Plus : une session inventee, gardee parce que le
-    // reseau est coupe pour les comptes et pour le serveur du site.
+    // Un lecteur connecte, sans Plus, avec un livre a lui : la bibliotheque Lis et
+    // Lead est sous ses livres. Une session inventee, gardee parce que le reseau
+    // est coupe pour les comptes et pour le serveur du site.
+    await preparerPdf();
     await toucher('J’ai déjà mes livres'); await dors(5000);
     if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) { await toucher('Passer'); await dors(1500); }
+    ouvrirPdf(); note('un livre a lui', (await jusqua(async () => (await chemin()) === '/reader', 20000)) ? 'ouvert' : 'RIEN', (await chemin()) === '/reader'); await dors(3000);
+    await js("(()=>{const b=[...document.querySelectorAll('button')].find(b=>/biblioth/i.test(b.getAttribute('aria-label')||''));if(b)b.click()})()"); await dors(5000);
     await envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*', '*auth/v1/*', '*lisetlead.com/api/*'] });
     note('session posee', await js(`(()=>{const b=(o)=>btoa(JSON.stringify(o)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');const exp=Math.floor(Date.now()/1000)+3600,id='00000000-0000-4000-8000-000000000001';const token=b({alg:'HS256',typ:'JWT'})+'.'+b({sub:id,exp,plan:'free',role:'authenticated',email:'essai@exemple.test'})+'.x';const user={id,aud:'authenticated',email:'essai@exemple.test',created_at:new Date().toISOString(),user_metadata:{},app_metadata:{}};localStorage.setItem('sb-wwpqbnjktkpdpdaekfdu-auth-token',JSON.stringify({access_token:token,refresh_token:'essai',token_type:'bearer',expires_in:3600,expires_at:exp,user}));localStorage.setItem('token',token);localStorage.setItem('user',JSON.stringify(user));setTimeout(()=>location.reload(),50);return 'ok'})()`));
     await dors(9000); photo('bibliotheque'); note('la bibliotheque, connecte', `${await chemin()} ${(await ecran()).slice(0, 300)}`, !!(await js("localStorage.getItem('token')")));
@@ -121,6 +132,9 @@ try {
     note('la boutique muette est dite', /Google Play ne répond pas pour l’instant/.test(await fenetre()) && /Réessayer/.test(await fenetre()) ? 'oui' : await fenetre(), /Google Play ne répond pas/.test(await fenetre()));
     sh('input keyevent 4'); await dors(2000); photo('fenetre-fermee');
     note('le bouton retour du telephone ferme la fenetre, et elle seule', `${await chemin()}, fenetre : ${(await fenetre()) ? 'encore la' : 'fermee'}`, (await chemin()) === '/library' && !(await fenetre()));
+    // Le compte ferme a clef, sans reseau pour le renouveler : le lecteur reste connecte.
+    note('session perimee posee', await js("(()=>{const c='sb-wwpqbnjktkpdpdaekfdu-auth-token',s=JSON.parse(localStorage.getItem(c));s.expires_at=Math.floor(Date.now()/1000)-600;localStorage.setItem(c,JSON.stringify(s));setTimeout(()=>location.reload(),50);return 'ok'})()"));
+    await dors(20000); photo('perimee'); note('sans reseau, le lecteur reste connecte', `jeton : ${(await js("!!localStorage.getItem('token')")) ? 'garde' : 'EFFACE'}, lecteur : ${(await js("!!localStorage.getItem('user')")) ? 'garde' : 'EFFACE'}`, !!(await js("!!localStorage.getItem('token')&&!!localStorage.getItem('user')")));
   } else if (PARTIE === 'rappels') {
     note('heure', heure('2026-12-23T12:00')); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
     const etat = { v: 1, id: 'concentration', accueil: true, motif: 'temps', faits: { 1: '2026-12-23' }, actions: { 1: true }, heure: '07:30', essai: { fin: '2026-12-30T11:00:00.000Z', prix: '59,99 € par an' } };
@@ -128,19 +142,17 @@ try {
     await dors(8000); sh('input keyevent 3'); await dors(4000); sh(`am force-stop ${PKG}`); await dors(1000); sh(`am start -n ${ACT}`); await connecter(); await dors(7000); photo('programme'); note('ouverture', `${await chemin()} ${(await ecran()).slice(0, 220)}`, (await chemin()) === '/mois');
     note('rappels gardes par le telephone', sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ').slice(0, 1500));
     const attendre = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
-    const suite = async (jour, avant, apres, attendu, nom) => {
-      sh('input keyevent 3'); await dors(2000); note('heure', heure(`${jour}T${avant}`)); await dors(6000); note('rien avant l’heure', affichees(), affichees().length === 0);
+    const suite = async (jour, avant, apres, attendu, nom, devant) => {
+      if (!devant) { sh('input keyevent 3'); await dors(2000); } note('heure', heure(`${jour}T${avant}`)); await dors(6000); note('rien avant l’heure', affichees(), affichees().length === 0);
       note('heure', heure(`${jour}T${apres}`)); const r = await attendre(); note(nom, r, r?.length === 1 && r[0] === attendu);
       sh('cmd statusbar expand-notifications'); await dors(2500); photo(nom.replace(/\W+/g, '-'));
       sh('uiautomator dump /sdcard/u.xml'); const u = sh('cat /sdcard/u.xml'); const b = u.match(new RegExp(`text="${attendu.split(' | ')[0].slice(0, 18)}[^"]*"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`));
       if (b) sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); else { sh('cmd statusbar collapse'); sh(`am start -n ${ACT}`); } await dors(8000); await connecter(); await dors(2500); note('un appui ouvre', `${await chemin()} ${(await ecran()).slice(0, 200)}`, !!b && (await chemin()) === '/mois'); photo(`${nom.replace(/\W+/g, '-')}-ouvert`);
     };
     await suite('2026-12-24', '07:24', '07:36', 'Séance 2 : Aller au bout de ce que vous commencez | 7 minutes, et c’est fait pour aujourd’hui.', 'rappel du 24');
-    await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine dans 2 jours | Le 30 décembre, votre abonnement commence : 59,99 € par an. Pour l’arrêter avant, touchez ici.', 'fin d’essai');
+    await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine dans 2 jours | Si vous ne l’avez pas arrêté, votre abonnement commence le 30 décembre : 59,99 € par an. Pour l’arrêter à temps, touchez ici aujourd’hui.', 'fin d’essai, appli devant', true);
   } else {
-    adb('push', 'outils-essai/essai.pdf', '/sdcard/Download/essai-francais.pdf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
-    const id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-francais.pdf'"`).match(/_id=(\d+)/) || [])[1]; note('fichier', id || 'introuvable', !!id);
-    const ouvrirPdf = () => { const r = sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`).replace(/\s+/g, ' ').trim(); note('envoi du fichier', r.slice(0, 300), !/Exception|Error/.test(r)); };
+    await preparerPdf();
     const lire = async (nom) => {
       await dors(12000); await connecter(); await dors(4000); photo(nom); const c = await chemin();
       note(`${nom} : le PDF s’ouvre`, `${c} ${(await ecran()).slice(0, 160)}`, c === '/reader'); return c === '/reader';
