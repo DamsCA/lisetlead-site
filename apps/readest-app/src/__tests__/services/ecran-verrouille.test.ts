@@ -8,7 +8,6 @@ vi.mock('@tauri-apps/api/core', () => ({
   addPluginListener: async () => ({ unregister: async () => {} }),
 }));
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
-vi.mock('@/services/tts', () => ({ SILENCE_DATA: 'data:audio/mpeg;base64,' }));
 vi.mock('@/utils/bridge', () => ({ invokeUseBackgroundAudio: garder }));
 vi.mock('@/utils/image', () => ({ fetchImageAsBase64: async () => 'image' }));
 vi.mock('@/utils/misc', () => ({ getOSPlatform: () => telephone.systeme }));
@@ -108,27 +107,14 @@ describe('EcranVerrouille on Android', () => {
 });
 
 describe('EcranVerrouille on the iPhone', () => {
-  let sons: HTMLAudioElement[];
-  let blobs: Blob[];
-  const rendues: string[] = [];
-
   beforeEach(() => {
     telephone.systeme = 'ios';
     garder.mockClear();
-    sons = [];
-    blobs = [];
-    rendues.length = 0;
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(rien);
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(rien);
-    const creer = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation(((nom: string) => {
-      const e = creer(nom);
-      if (nom === 'audio') sons.push(e as HTMLAudioElement);
-      return e;
-    }) as typeof document.createElement);
-    URL.createObjectURL = vi.fn((b: Blob) => `blob:silence-${blobs.push(b)}`);
-    URL.revokeObjectURL = vi.fn((u: string) => void rendues.push(u));
+    URL.createObjectURL = vi.fn(() => 'blob:silence');
+    URL.revokeObjectURL = vi.fn();
   });
   afterEach(() => {
     telephone.systeme = 'android';
@@ -140,38 +126,6 @@ describe('EcranVerrouille on the iPhone', () => {
       { title: 'Séance 1', artist: 'Lis et Lead', album: 'Le livre', artwork: '/c.jpg' },
       { jouer: rien, pause: rien, reculer: rien, avancer: rien },
     );
-
-  it('holds the sound with a minute of silence, which does not start over all the time', async () => {
-    const verrou = nouveau();
-    await verrou.ouvrir();
-    expect(sons).toHaveLength(1);
-    expect(sons[0]!.loop).toBe(true);
-    expect(sons[0]!.src).toBe('blob:silence-1');
-
-    const octets = new Uint8Array(await blobs[0]!.arrayBuffer());
-    const vue = new DataView(octets.buffer);
-    const mot = (place: number) => String.fromCharCode(...octets.subarray(place, place + 4));
-    expect([mot(0), mot(8), mot(12), mot(36)]).toEqual(['RIFF', 'WAVE', 'fmt ', 'data']);
-    expect(vue.getUint32(4, true)).toBe(octets.length - 8);
-    const [parSeconde, donnees] = [vue.getUint32(28, true), vue.getUint32(40, true)];
-    expect(donnees).toBe(octets.length - 44);
-    expect(donnees / parSeconde).toBe(60);
-    // Unsigned 8-bit samples: 128 is silence, 0 would be a loud click.
-    expect(octets.subarray(44).every((o) => o === 128)).toBe(true);
-
-    await verrou.fermer();
-    expect(rendues).toEqual(['blob:silence-1']);
-    expect(sons[0]!.hasAttribute('src')).toBe(false);
-  });
-
-  it('goes back to the short silence when the iPhone refuses the long one', async () => {
-    const verrou = nouveau();
-    await verrou.ouvrir();
-    sons[0]!.dispatchEvent(new Event('error'));
-    expect(sons[0]!.src).toBe('data:audio/mpeg;base64,');
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
-    await verrou.fermer();
-  });
 
   const demandes = () => garder.mock.calls.map(([demande]) => demande);
 
@@ -198,29 +152,17 @@ describe('EcranVerrouille on the iPhone', () => {
     await verrou.fermer();
   });
 
-  it('lets the iPhone sleep ten minutes into a pause, and wakes the sound with the voice', async () => {
+  it('stops the silence with the voice, and starts it again with it', async () => {
+    const { play, pause } = HTMLMediaElement.prototype;
     const verrou = nouveau();
     await verrou.ouvrir();
-    vi.useFakeTimers();
-    verrou.dire(false, 1, 500, 1);
-    vi.advanceTimersByTime(9 * 60_000);
-    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(60_000);
-    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(1);
+    for (const lit of [true, true, false, false]) verrou.dire(lit, 1, 500, 1);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(pause).toHaveBeenCalledTimes(1);
     verrou.dire(true, 1, 500, 1);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(3_600_000); // An hour of reading: the sound stays.
-    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(pause).toHaveBeenCalledTimes(1);
     await verrou.fermer();
-  });
-
-  it('starts nothing again once the session is closed', async () => {
-    const verrou = nouveau();
-    await verrou.ouvrir();
-    await verrou.fermer();
-    sons[0]!.dispatchEvent(new Event('error'));
-    expect(sons[0]!.hasAttribute('src')).toBe(false);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
   });
 });

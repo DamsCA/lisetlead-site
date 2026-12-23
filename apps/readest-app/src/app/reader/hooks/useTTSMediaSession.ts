@@ -4,9 +4,9 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { buildTTSMediaMetadata } from '@/utils/ttsMetadata';
 import { useTranslation } from '@/hooks/useTranslation';
-import { SILENCE_DATA } from '@/services/tts';
 import { getMediaSession, TauriMediaSession } from '@/libs/mediaSession';
 import { fetchImageAsBase64 } from '@/utils/image';
+import { fermerSilence, ouvrirSilence } from '@/utils/silence';
 
 interface UseTTSMediaSessionProps {
   bookKey: string;
@@ -24,27 +24,33 @@ export const useTTSMediaSession = ({ bookKey }: UseTTSMediaSessionProps) => {
   // this enables WebAudio to play even when the mute toggle switch is ON
   const unblockAudio = () => {
     if (unblockerAudioRef.current) return;
-    unblockerAudioRef.current = document.createElement('audio');
-    unblockerAudioRef.current.setAttribute('x-webkit-airplay', 'deny');
-    unblockerAudioRef.current.addEventListener('play', () => {
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = null;
-      }
-    });
-    unblockerAudioRef.current.preload = 'auto';
-    unblockerAudioRef.current.loop = true;
-    unblockerAudioRef.current.src = SILENCE_DATA;
+    unblockerAudioRef.current = ouvrirSilence();
+    unblockerAudioRef.current.addEventListener(
+      'play',
+      () => {
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.metadata = null;
+        }
+      },
+      { once: true },
+    );
     unblockerAudioRef.current.play();
+  };
+
+  // On an iPhone the silence stops and starts with the voice: left alone, it is a
+  // sound that plays, and the locked screen says « pause » for a voice at rest. The
+  // app keeps the page awake itself (native: SoundKeeper.swift).
+  const followVoice = (reading: boolean) => {
+    const silence = unblockerAudioRef.current;
+    if (!silence) return;
+    if (!reading) silence.pause();
+    else if (silence.paused) void silence.play().catch(() => {});
   };
 
   const releaseUnblockAudio = () => {
     if (!unblockerAudioRef.current) return;
     try {
-      unblockerAudioRef.current.pause();
-      unblockerAudioRef.current.currentTime = 0;
-      unblockerAudioRef.current.removeAttribute('src');
-      unblockerAudioRef.current.src = '';
-      unblockerAudioRef.current.load();
+      fermerSilence(unblockerAudioRef.current);
       unblockerAudioRef.current = null;
       console.log('Unblock audio released');
     } catch (err) {
@@ -113,6 +119,7 @@ export const useTTSMediaSession = ({ bookKey }: UseTTSMediaSessionProps) => {
     mediaSessionRef,
     unblockerAudioRef,
     unblockAudio,
+    followVoice,
     releaseUnblockAudio,
     initMediaSession,
     deinitMediaSession,

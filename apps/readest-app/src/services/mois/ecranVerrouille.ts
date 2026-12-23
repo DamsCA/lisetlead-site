@@ -1,8 +1,8 @@
 import { getMediaSession, TauriMediaSession } from '@/libs/mediaSession';
-import { SILENCE_DATA } from '@/services/tts';
 import { invokeUseBackgroundAudio } from '@/utils/bridge';
 import { fetchImageAsBase64 } from '@/utils/image';
 import { getOSPlatform } from '@/utils/misc';
+import { fermerSilence, ouvrirSilence } from '@/utils/silence';
 import { isTauriAppPlatform } from '@/services/environment';
 
 // The session goes on with the phone locked, and its buttons show there: the same
@@ -23,39 +23,9 @@ type Etat = [lecture: boolean, position: number, duree: number, vitesse: number]
 const ATTENTE_MS = 800;
 /** Nor does the next step, for a phone that never answers. */
 const SANS_REPONSE_MS = 1500;
-/** Paused for longer than this, the iPhone may go to sleep. */
-const PAUSE_LONGUE_MS = 10 * 60_000;
 
 const auPlus = (faire: Promise<void>, ms: number): Promise<void> =>
   Promise.race([faire.catch(() => {}), new Promise<void>((oui) => setTimeout(oui, ms))]);
-
-/**
- * A minute of silence (WAV, 8 kHz, 8 bits), for the iPhone. The usual one lasts a sixth
- * of a second: it starts over several times a second for as long as the voice reads, and
- * each time the iPhone stops, rewinds and starts its whole player.
- */
-const silenceDuneMinute = (): Blob => {
-  const hz = 8000;
-  const donnees = 60 * hz;
-  const octets = new Uint8Array(44 + donnees).fill(128);
-  const vue = new DataView(octets.buffer);
-  const mot = (place: number, texte: string) => {
-    for (let i = 0; i < texte.length; i++) octets[place + i] = texte.charCodeAt(i);
-  };
-  mot(0, 'RIFF');
-  vue.setUint32(4, 36 + donnees, true);
-  mot(8, 'WAVEfmt ');
-  vue.setUint32(16, 16, true);
-  vue.setUint16(20, 1, true); // PCM
-  vue.setUint16(22, 1, true); // one channel
-  vue.setUint32(24, hz, true);
-  vue.setUint32(28, hz, true); // bytes per second
-  vue.setUint16(32, 1, true); // bytes per sample
-  vue.setUint16(34, 8, true); // bits per sample
-  mot(36, 'data');
-  vue.setUint32(40, donnees, true);
-  return new Blob([octets], { type: 'audio/wav' });
-};
 
 // One after the other, from a session to the next: a service opened after the
 // word to close it would stay on for good.
@@ -68,12 +38,10 @@ const aLaSuite = (faire: () => Promise<void>) => {
 export class EcranVerrouille {
   #session: TauriMediaSession | MediaSession | null = null;
   #silence: HTMLAudioElement | null = null;
-  #urlSilence: string | null = null;
   #ouvert = false;
   /** An iPhone that keeps the app awake for the voice (native: SoundKeeper.swift). */
   #garde = false;
   #lit = true;
-  #repos: ReturnType<typeof setTimeout> | undefined;
   /** The phone is set: only then may it hear about the playback. */
   #pret = false;
   #dernier: Etat | null = null;
@@ -104,32 +72,13 @@ export class EcranVerrouille {
   async #preparer() {
     if (!this.#ouvert) return;
     if (isTauriAppPlatform()) {
-      const iphone = getOSPlatform() === 'ios';
-      if (iphone) {
+      if (getOSPlatform() === 'ios') {
         await invokeUseBackgroundAudio({ enabled: true }).catch(() => {});
         if (!this.#ouvert) return;
         this.#garde = true;
       }
-      const silence = document.createElement('audio');
-      silence.setAttribute('x-webkit-airplay', 'deny');
-      silence.preload = 'auto';
-      silence.loop = true;
-      if (iphone) {
-        this.#urlSilence = URL.createObjectURL(silenceDuneMinute());
-        silence.src = this.#urlSilence;
-        // Refused by an older system: the short one, as before.
-        silence.addEventListener(
-          'error',
-          () => {
-            if (this.#silence !== silence) return;
-            silence.src = SILENCE_DATA;
-            void silence.play().catch(() => {});
-          },
-          { once: true },
-        );
-      } else silence.src = SILENCE_DATA;
-      this.#silence = silence;
-      void silence.play().catch(() => {});
+      this.#silence = ouvrirSilence();
+      void this.#silence.play().catch(() => {});
       if (this.#dernier) this.#garder(this.#dernier[0]);
     }
     const session = getMediaSession();
@@ -175,17 +124,17 @@ export class EcranVerrouille {
     if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });
   }
 
-  /** The iPhone stays awake for a voice that reads, not for one paused long ago. */
+  /**
+   * The iPhone stays awake for a voice that reads, not for one paused long ago. And the
+   * silence stops with the voice: left alone, it is a sound that plays, and the locked
+   * screen's button said « pause » again, ten seconds into a pause, to nobody.
+   */
   #garder(lit: boolean) {
     if (!this.#garde || lit === this.#lit) return;
     this.#lit = lit;
     void invokeUseBackgroundAudio({ enabled: true, reading: lit }).catch(() => {});
-    clearTimeout(this.#repos);
-    // Only if it stopped: a « play » for nothing would put it before the voice, and the
-    // headphones' button pauses or plays according to the first of the two.
-    if (lit) {
-      if (this.#silence?.paused) void this.#silence.play().catch(() => {});
-    } else this.#repos = setTimeout(() => this.#silence?.pause(), PAUSE_LONGUE_MS);
+    if (lit) void this.#silence?.play().catch(() => {});
+    else this.#silence?.pause();
   }
 
   dire(...etat: Etat) {
@@ -224,16 +173,8 @@ export class EcranVerrouille {
     this.#ouvert = false;
     this.#garde = false;
     this.#lit = true;
-    clearTimeout(this.#repos);
-    if (this.#silence) {
-      this.#silence.pause();
-      const silence = this.#silence;
-      this.#silence = null;
-      silence.removeAttribute('src');
-      silence.load();
-    }
-    if (this.#urlSilence) URL.revokeObjectURL(this.#urlSilence);
-    this.#urlSilence = null;
+    if (this.#silence) fermerSilence(this.#silence);
+    this.#silence = null;
     await aLaSuite(() => this.#rendre());
   }
 

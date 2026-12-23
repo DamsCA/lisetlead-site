@@ -779,7 +779,7 @@ class NativeBridgePlugin: Plugin {
       }
       let session = AVAudioSession.sharedInstance()
       if args.enabled {
-        DispatchQueue.main.async { SoundKeeper.shared.begin() }
+        DispatchQueue.main.async { SoundKeeper.shared.begin(self.webView) }
         try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try session.setActive(true)
         logger.log("AVAudioSession activated")

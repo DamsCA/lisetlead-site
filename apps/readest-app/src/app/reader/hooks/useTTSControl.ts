@@ -85,6 +85,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const {
     mediaSessionRef,
     unblockAudio,
+    followVoice,
     releaseUnblockAudio,
     initMediaSession,
     deinitMediaSession,
@@ -99,6 +100,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // long ago (SoundKeeper.swift). Closed by handleStop.
     if (appService?.isIOSApp && state !== 'stopped') {
       invokeUseBackgroundAudio({ enabled: true, reading: state === 'playing' }).catch(() => {});
+      followVoice(state === 'playing');
     }
   };
 

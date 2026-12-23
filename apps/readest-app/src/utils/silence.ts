@@ -1,0 +1,62 @@
+import { SILENCE_DATA } from '@/services/tts/TTSData';
+import { getOSPlatform } from './misc';
+
+// A silent element that loops keeps the phone's sound open between two recordings, for
+// the reader's voice and for the guided month.
+
+/**
+ * A minute of silence (WAV, 8 kHz, 8 bits), for the iPhone. The usual one lasts a sixth
+ * of a second: it starts over several times a second for as long as the voice reads, and
+ * each time the iPhone stops, rewinds and starts its whole player.
+ */
+const silenceDuneMinute = (): Blob => {
+  const hz = 8000;
+  const donnees = 60 * hz;
+  const octets = new Uint8Array(44 + donnees).fill(128);
+  const vue = new DataView(octets.buffer);
+  const mot = (place: number, texte: string) => {
+    for (let i = 0; i < texte.length; i++) octets[place + i] = texte.charCodeAt(i);
+  };
+  mot(0, 'RIFF');
+  vue.setUint32(4, 36 + donnees, true);
+  mot(8, 'WAVEfmt ');
+  vue.setUint32(16, 16, true);
+  vue.setUint16(20, 1, true); // PCM
+  vue.setUint16(22, 1, true); // one channel
+  vue.setUint32(24, hz, true);
+  vue.setUint32(28, hz, true); // bytes per second
+  vue.setUint16(32, 1, true); // bytes per sample
+  vue.setUint16(34, 8, true); // bits per sample
+  mot(36, 'data');
+  vue.setUint32(40, donnees, true);
+  return new Blob([octets], { type: 'audio/wav' });
+};
+
+export const ouvrirSilence = (): HTMLAudioElement => {
+  const silence = document.createElement('audio');
+  silence.setAttribute('x-webkit-airplay', 'deny');
+  silence.preload = 'auto';
+  silence.loop = true;
+  if (getOSPlatform() !== 'ios') {
+    silence.src = SILENCE_DATA;
+    return silence;
+  }
+  const url = URL.createObjectURL(silenceDuneMinute());
+  silence.src = url;
+  // Refused by an older system: the short one, as before.
+  silence.addEventListener('error', () => {
+    if (silence.src !== url) return;
+    URL.revokeObjectURL(url);
+    silence.src = SILENCE_DATA;
+    void silence.play().catch(() => {});
+  });
+  return silence;
+};
+
+export const fermerSilence = (silence: HTMLAudioElement) => {
+  const url = silence.src;
+  silence.pause();
+  silence.removeAttribute('src');
+  silence.load();
+  if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+};

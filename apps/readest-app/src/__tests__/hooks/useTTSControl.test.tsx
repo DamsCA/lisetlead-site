@@ -201,14 +201,16 @@ vi.mock('@/utils/ttsTime', () => ({
   }),
 }));
 
-const { mockDeinitMediaSession } = vi.hoisted(() => ({
+const { mockDeinitMediaSession, mockFollowVoice } = vi.hoisted(() => ({
   mockDeinitMediaSession: vi.fn(() => Promise.resolve()),
+  mockFollowVoice: vi.fn(),
 }));
 
 vi.mock('@/app/reader/hooks/useTTSMediaSession', () => ({
   useTTSMediaSession: () => ({
     mediaSessionRef: { current: null },
     unblockAudio: vi.fn(),
+    followVoice: mockFollowVoice,
     releaseUnblockAudio: vi.fn(),
     initMediaSession: vi.fn().mockResolvedValue(undefined),
     deinitMediaSession: mockDeinitMediaSession,
@@ -276,6 +278,7 @@ describe('useTTSControl on the iPhone', () => {
     ttsControllerInstances.length = 0;
     pendingInitResolvers.length = 0;
     vi.mocked(invokeUseBackgroundAudio).mockClear();
+    mockFollowVoice.mockClear();
   });
 
   afterEach(() => {
@@ -309,10 +312,12 @@ describe('useTTSControl on the iPhone', () => {
       { enabled: true, reading: true },
       { enabled: false },
     ]);
+    expect(mockFollowVoice.mock.calls).toEqual([[true], [false], [true]]);
   });
 
   it('says nothing of the kind on Android', async () => {
     expect(await readPauseReadStop()).toEqual([]);
+    expect(mockFollowVoice).not.toHaveBeenCalled();
   });
 });
 

@@ -221,6 +221,9 @@ export const Seance: React.FC<{
       if (i.phase === 'fin') {
         void verrou.current?.fermer();
         fini.current();
+      } else if (i.phase === 'panne') {
+        // The voice did not come: the locked screen offers to try again, and the phone may sleep.
+        verrou.current?.dire(false, i.ecoule, i.total, vitesseDite.current);
       } else if (
         (change && (i.phase === 'pause' || i.phase === 'lecture')) ||
         (i.phase === 'lecture' && Date.now() - gardee > REPERE_MS)
