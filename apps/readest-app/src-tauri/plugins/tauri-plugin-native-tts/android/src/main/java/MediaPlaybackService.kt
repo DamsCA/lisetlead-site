@@ -61,21 +61,31 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         var currentTitle: String = "Read Aloud"
         var currentArtist: String = "Reading your content"
         var currentArtwork: Bitmap? = null
+
+        /**
+         * The page plays the sound itself, in an <audio> element (the guided
+         * month): the web view then holds the phone's audio focus. Asking for it
+         * here as well takes it away from the page, and Android pauses the voice
+         * a second after it began.
+         */
+        var pagePlaysAudio: Boolean = false
     }
 
     override fun onCreate() {
         super.onCreate()
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val result = audioManager.requestAudioFocus(
-            afChangeListener,
-            AudioManager.STREAM_MUSIC,
-            AudioManager.AUDIOFOCUS_GAIN
-        )
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            Log.d("MediaPlaybackService", "Audio focus granted")
-        } else {
-            Log.w("MediaPlaybackService", "Failed to gain audio focus")
+        if (!pagePlaysAudio) {
+            val result = audioManager.requestAudioFocus(
+                afChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN
+            )
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                Log.d("MediaPlaybackService", "Audio focus granted")
+            } else {
+                Log.w("MediaPlaybackService", "Failed to gain audio focus")
+            }
         }
 
         player = ExoPlayer.Builder(this).build()

@@ -5,6 +5,11 @@ import { Toast } from '@/components/Toast';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
+import { useAppUrlIngress } from '@/hooks/useAppUrlIngress';
+import { useClipUrlIngress } from '@/hooks/useClipUrlIngress';
+import { useOpenAnnotationLink } from '@/hooks/useOpenAnnotationLink';
+import { useOpenShareLink } from '@/hooks/useOpenShareLink';
+import { useOpenWithBooks } from '@/hooks/useOpenWithBooks';
 import { MOIS, NB_SEANCES, SEANCE_OFFERTE } from '@/libs/ouiread/mois/mois';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import {
@@ -87,6 +92,14 @@ export default function Mois() {
   const plus = estPlus(token);
 
   const bibliotheque = useCallback(() => routeur.replace('/library'), [routeur]);
+
+  // A book opened from the phone's files, or a link, goes first, as everywhere
+  // else in the app (app/library, app/reader).
+  useAppUrlIngress();
+  useOpenWithBooks();
+  useOpenAnnotationLink();
+  useOpenShareLink();
+  useClipUrlIngress();
 
   useEffect(() => {
     const relire = () => setEtat(lireMois() ?? etatVide(MOIS.id));

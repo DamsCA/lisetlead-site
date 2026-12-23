@@ -100,6 +100,7 @@ class SetMediaSessionActiveArgs {
   var notificationText: String? = null
   var foregroundServiceTitle: String? = null
   var foregroundServiceText: String? = null
+  var pagePlaysAudio: Boolean? = null
 }
 
 @TauriPlugin(
@@ -555,6 +556,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 MediaPlaybackService.pluginEventTrigger = { event, data -> trigger(event, data) }
                 MediaPlaybackService.currentTitle = FOREGROUND_SERVICE_TITLE
                 MediaPlaybackService.currentArtist = FOREGROUND_SERVICE_TEXT
+                MediaPlaybackService.pagePlaysAudio = args.pagePlaysAudio ?: false
                 ContextCompat.startForegroundService(activity, intent)
             } else {
                 activity.stopService(intent)

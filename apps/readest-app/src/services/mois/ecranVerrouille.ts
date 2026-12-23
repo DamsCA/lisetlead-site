@@ -76,6 +76,7 @@ export class EcranVerrouille {
         notificationText: this.#titre.album,
         foregroundServiceTitle: this.#titre.title,
         foregroundServiceText: this.#titre.album,
+        pagePlaysAudio: true,
       });
       const artwork = await fetchImageAsBase64(this.#titre.artwork).catch(() => '');
       if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });

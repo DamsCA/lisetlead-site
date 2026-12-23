@@ -76,7 +76,12 @@ export class LecteurSeance {
       this.#annoncer();
     });
     a.addEventListener('playing', () => {
-      if (cote !== this.#cote || !this.#voulu) return;
+      if (cote !== this.#cote) return;
+      // Playing without us: the call is over, the phone gives the voice back.
+      if (!this.#voulu) {
+        if (a.paused) return;
+        this.#voulu = true;
+      }
       this.#passer('lecture');
     });
     // A call, another app, the headphones pulled out: the phone paused us.

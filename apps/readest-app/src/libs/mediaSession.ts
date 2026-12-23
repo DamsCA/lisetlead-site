@@ -23,6 +23,8 @@ export interface MediaSessionState {
   notificationText?: string;
   foregroundServiceTitle?: string;
   foregroundServiceText?: string;
+  /** The sound comes from an <audio> of the page, which holds Android's audio focus. */
+  pagePlaysAudio?: boolean;
 }
 
 interface Permissions {

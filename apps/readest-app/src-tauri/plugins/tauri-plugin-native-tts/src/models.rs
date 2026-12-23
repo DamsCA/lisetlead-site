@@ -71,6 +71,7 @@ pub struct SetMediaSessionActiveRequest {
     pub notification_text: Option<String>,
     pub foreground_service_title: Option<String>,
     pub foreground_service_text: Option<String>,
+    pub page_plays_audio: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

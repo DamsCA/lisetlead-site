@@ -143,4 +143,43 @@ describe('LecteurSeance', () => {
     expect(quiJoue()).toHaveLength(0);
     expect(dits).toHaveLength(avant);
   });
+
+  it('goes on when the phone gives the voice back after a call', async () => {
+    const l = new LecteurSeance(
+      UNITES,
+      async () => morceau(),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    await l.aller(0);
+    await tour();
+    expect(dernier().phase).toBe('lecture');
+    const [voix] = quiJoue();
+
+    voix!.pause(); // The call comes in: the phone cuts the voice, nobody touched the button.
+    expect(dernier().phase).toBe('pause');
+    expect(l.ecoute).toBe(false);
+
+    await voix!.play(); // It is over: the phone starts the element again by itself.
+    expect(dernier().phase).toBe('lecture');
+    l.basculer(); // And the button stops it, as the reader sees it playing.
+    expect(quiJoue()).toHaveLength(0);
+    expect(dernier().phase).toBe('pause');
+  });
+
+  it('stays paused when « playing » comes late, after the reader paused', async () => {
+    const l = new LecteurSeance(
+      UNITES,
+      async () => morceau(),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    await l.aller(0);
+    await tour();
+    const [voix] = quiJoue();
+    l.pause();
+    voix!.dispatchEvent(new Event('playing'));
+    expect(dernier().phase).toBe('pause');
+    expect(l.ecoute).toBe(false);
+  });
 });
