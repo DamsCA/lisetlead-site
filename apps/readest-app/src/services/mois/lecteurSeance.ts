@@ -167,7 +167,12 @@ export class LecteurSeance {
     try {
       await a.play();
     } catch (e) {
-      if (jeton !== this.#jeton || !this.#voulu) return;
+      if (jeton !== this.#jeton) return;
+      if (!this.#voulu) {
+        // Paused before its first sound: left « loading », the button started nothing more.
+        if (this.#phase === 'charge') this.#passer('pause');
+        return;
+      }
       // Refused without a tap, or cut by a pause: the button is there to go on.
       this.#voulu = false;
       this.#passer('pause');

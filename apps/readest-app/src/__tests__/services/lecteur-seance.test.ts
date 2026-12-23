@@ -184,6 +184,35 @@ describe('LecteurSeance', () => {
     expect(l.ecoute).toBe(false);
   });
 
+  // The sound takes a moment to start: a first tap, then a second one, then a third.
+  it('starts again after a pause asked for while the voice was starting', async () => {
+    const refuser: Array<(e: DOMException) => void> = [];
+    vi.spyOn(FauxAudio.prototype, 'play').mockImplementationOnce(function (this: FauxAudio) {
+      this.paused = false;
+      return new Promise<void>((_, non) => refuser.push(non));
+    });
+    const l = new LecteurSeance(
+      UNITES,
+      async () => morceau(),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    void l.aller(0);
+    await tour();
+    expect(refuser).toHaveLength(1);
+    expect(dernier().phase).toBe('charge');
+
+    l.basculer();
+    refuser[0]!(new DOMException('Interrupted by a pause', 'AbortError'));
+    await tour();
+    expect(dernier().phase).toBe('pause');
+
+    l.basculer();
+    await tour();
+    expect(quiJoue()).toHaveLength(1);
+    expect(dernier().phase).toBe('lecture');
+  });
+
   // Its locked screen shows the last element loaded, even at rest: the button said
   // « play » while the voice was reading, and could not stop it.
   it('mutes the element that waits, on an iPhone only', async () => {
