@@ -14,7 +14,7 @@ let np = 0;
 const photo = (n) => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }); fs.writeFileSync(`${S}/${String(++np).padStart(2, '0')}-${n}.png`, r.stdout); };
 const R = []; let rates = 0;
 const note = (nom, vu, bon) => { if (bon === false) rates++; const l = `${bon === undefined ? '   ' : bon ? 'OK ' : 'NON'} ${nom} : ${typeof vu === 'string' ? vu : JSON.stringify(vu)}`; R.push(l); console.log(l); };
-const json = (path) => new Promise((ok, ko) => { const q = http.get({ host: '127.0.0.1', port: 9333, path, headers: { Host: 'localhost' } }, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { ko(e); } }); }); q.on('error', ko); });
+const json = (path) => new Promise((ok, ko) => { const q = http.get({ host: '127.0.0.1', port: 9333, path, headers: { Host: 'localhost' } }, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { ko(e); } }); }); q.on('error', ko); q.setTimeout(5000, () => q.destroy(new Error('muet'))); });
 let ws, n = 1; const att = new Map();
 const envoie = (method, params = {}) => new Promise((ok) => { const id = n++; att.set(id, ok); ws.send(JSON.stringify({ id, method, params })); });
 // Ce que la page dit dans sa console, avec l'heure.
@@ -110,7 +110,7 @@ try {
     note('heure', heure('2026-12-23T12:00')); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
     const etat = { v: 1, id: 'concentration', accueil: true, motif: 'temps', faits: { 1: '2026-12-23' }, actions: { 1: true }, heure: '07:30', essai: { fin: '2026-12-30T11:00:00.000Z', prix: '59,99 € par an' } };
     note('etat pose', await js(`localStorage.setItem('lel-mois', ${JSON.stringify(JSON.stringify(etat))});window.__TAURI_INTERNALS__.invoke('plugin:native-bridge|set_reading_reminders',{enabled:true,reminders:[]}).then(()=>'ok',e=>'ERR '+(e.message||e))`));
-    sh(`am force-stop ${PKG}`); await dors(1000); sh(`am start -n ${ACT}`); await connecter(); await dors(7000); photo('programme'); note('ouverture', `${await chemin()} ${(await ecran()).slice(0, 220)}`, (await chemin()) === '/mois');
+    await dors(8000); sh('input keyevent 3'); await dors(4000); sh(`am force-stop ${PKG}`); await dors(1000); sh(`am start -n ${ACT}`); await connecter(); await dors(7000); photo('programme'); note('ouverture', `${await chemin()} ${(await ecran()).slice(0, 220)}`, (await chemin()) === '/mois');
     note('rappels gardes par le telephone', sh(`cat /data/data/${PKG}/shared_prefs/readest_reading_reminders_v1.xml`).replace(/&quot;/g, '"').replace(/\s+/g, ' ').slice(0, 1500));
     const attendre = (ms = 60000) => jusqua(() => { const a = affichees(); return a.length ? a : null; }, ms);
     const suite = async (jour, avant, apres, attendu, nom) => {
@@ -118,7 +118,7 @@ try {
       note('heure', heure(`${jour}T${apres}`)); const r = await attendre(); note(nom, r, r?.length === 1 && r[0] === attendu);
       sh('cmd statusbar expand-notifications'); await dors(2500); photo(nom.replace(/\W+/g, '-'));
       sh('uiautomator dump /sdcard/u.xml'); const u = sh('cat /sdcard/u.xml'); const b = u.match(new RegExp(`text="${attendu.split(' | ')[0].slice(0, 18)}[^"]*"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`));
-      if (b) sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await dors(8000); await connecter(); await dors(2500); note('un appui ouvre', `${await chemin()} ${(await ecran()).slice(0, 200)}`, !!b && (await chemin()) === '/mois'); photo(`${nom.replace(/\W+/g, '-')}-ouvert`);
+      if (b) sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); else { sh('cmd statusbar collapse'); sh(`am start -n ${ACT}`); } await dors(8000); await connecter(); await dors(2500); note('un appui ouvre', `${await chemin()} ${(await ecran()).slice(0, 200)}`, !!b && (await chemin()) === '/mois'); photo(`${nom.replace(/\W+/g, '-')}-ouvert`);
     };
     await suite('2026-12-24', '07:24', '07:36', 'Séance 2 : Aller au bout de ce que vous commencez | 7 minutes, et c’est fait pour aujourd’hui.', 'rappel du 24');
     await suite('2026-12-28', '07:24', '07:36', 'Votre essai se termine dans 2 jours | Le 30 décembre, votre abonnement commence : 59,99 € par an. Pour l’arrêter avant, touchez ici.', 'fin d’essai');
