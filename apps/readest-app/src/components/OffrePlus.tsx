@@ -12,11 +12,8 @@ import {
   fetchStripePlans,
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
-import {
-  fetchAndTransformIAPPlans,
-  getSubscriptionSuccessUrl,
-  purchaseIAPProduct,
-} from '@/libs/payment/iap/client';
+import { chargerFormules, STORE_APP } from '@/libs/payment/iap/boutiqueAppli';
+import { getSubscriptionSuccessUrl, purchaseIAPProduct } from '@/libs/payment/iap/client';
 import { acheterLivre, prixLivreUnite, type PrixUnite } from '@/libs/ouiread/catalogueClient';
 import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
 import { formatPrix as prix } from '@/utils/prix';
@@ -28,16 +25,17 @@ import { formatPrix as prix } from '@/utils/prix';
 // once (api/stripe/livre, 30 Nov 2026), shown only when a price is set in Stripe.
 
 // In the Google Play and App Store apps, Plus is paid through the store, as
-// both require (21 Dec 2026): no Stripe there, so no 7 free days and no book
-// bought on its own.
-const STORE_APP = ['playstore', 'appstore'].includes(process.env['NEXT_PUBLIC_DIST_CHANNEL'] ?? '');
-const STORE_IDS = (process.env['NEXT_PUBLIC_IAP_PRODUCT_IDS'] ?? '')
-  .split(',')
-  .map((id) => id.trim())
-  .filter(Boolean);
+// both require (21 Dec 2026): no Stripe there, no book bought on its own, and the
+// free days are those the store gives this reader (23 Dec 2026).
 
 type Formule = { id: string; prix: number; devise: string };
-type Offre = { mois: Formule | null; an: Formule | null; essai: boolean; unite: PrixUnite | null };
+type Offre = {
+  mois: Formule | null;
+  an: Formule | null;
+  /** Free days first; 0 without a trial. */
+  essai: number;
+  unite: PrixUnite | null;
+};
 
 const ESSAI_JOURS = 7;
 
@@ -57,12 +55,14 @@ const essaiPossible = async () => {
 };
 
 const chargerOffre = async (d: DetailOffre): Promise<Offre> => {
+  if (STORE_APP) {
+    const { mois, an } = await chargerFormules().catch(() => ({ mois: null, an: null }));
+    return { mois, an, essai: mois?.essaiJours ?? 0, unite: null };
+  }
   const [plans, essai, unite] = await Promise.all([
-    STORE_APP
-      ? fetchAndTransformIAPPlans(STORE_IDS).catch(() => [])
-      : fetchStripePlans().catch(() => []),
-    STORE_APP ? Promise.resolve(false) : essaiPossible(),
-    !STORE_APP && d.raison === 'livre' && d.id ? prixLivreUnite() : Promise.resolve(null),
+    fetchStripePlans().catch(() => []),
+    essaiPossible(),
+    d.raison === 'livre' && d.id ? prixLivreUnite() : Promise.resolve(null),
   ]);
   const formule = (intervalle: 'month' | 'year'): Formule | null => {
     const p = (
@@ -78,7 +78,12 @@ const chargerOffre = async (d: DetailOffre): Promise<Offre> => {
       ? { id: p.productId, prix: p.price, devise: p.currency || 'eur' }
       : null;
   };
-  return { mois: formule('month'), an: formule('year'), essai, unite };
+  return {
+    mois: formule('month'),
+    an: formule('year'),
+    essai: essai ? ESSAI_JOURS : 0,
+    unite,
+  };
 };
 
 const textes = (d: DetailOffre) => {
@@ -86,7 +91,7 @@ const textes = (d: DetailOffre) => {
     const qui = d.voix ?? 'une voix premium';
     return {
       titre: d.voix ? `Continuer l’écoute avec ${d.voix} ?` : 'Continuer avec la voix premium ?',
-      texte: `Votre écoute offerte avec les voix premium est terminée pour ce mois-ci : la lecture continue avec la voix standard. Avec Plus, ${qui} vous lit tous vos livres, en français, même ceux écrits en anglais.`,
+      texte: `Votre écoute offerte avec les voix premium est terminée pour ce mois-ci : la lecture continue avec la voix standard. Avec Plus, ${qui} reprend tout de suite, en français, même dans vos livres écrits en anglais.`,
       non: 'Continuer avec la voix standard',
     };
   }
@@ -131,7 +136,7 @@ export default function OffrePlus() {
 
   if (!detail || !user) return null;
   const t = textes(detail);
-  const essai = !!offre?.essai;
+  const essai = offre?.essai ?? 0;
 
   const fermer = () => {
     mesurer('offre_plus_refusee');
@@ -207,13 +212,13 @@ export default function OffrePlus() {
           {envoi
             ? 'Un instant…'
             : essai
-              ? `Essayer Plus gratuitement ${ESSAI_JOURS} jours`
+              ? `Essayer Plus gratuitement ${essai} jours`
               : 'Passer à Plus'}
         </button>
         {mois && (
           <p className='lel-offre__prix'>
             {essai
-              ? `Gratuit pendant ${ESSAI_JOURS} jours, puis ${prix(mois.prix, mois.devise)} par mois. Résiliable à tout moment depuis votre compte.`
+              ? `Gratuit pendant ${essai} jours, puis ${prix(mois.prix, mois.devise)} par mois. Résiliable à tout moment depuis votre compte.`
               : `${prix(mois.prix, mois.devise)} par mois, résiliable à tout moment.`}
           </p>
         )}

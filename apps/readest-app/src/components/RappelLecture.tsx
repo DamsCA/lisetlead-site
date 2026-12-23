@@ -2,13 +2,14 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
 import { rafraichirRappel } from '@/utils/rappelAppli';
 
 // Phone apps only: each time the app is opened or comes back to the front, the
 // reading reminder's next days are planned again (utils/rappelAppli.ts), and a
-// tap on the reminder opens the challenge.
+// tap on the reminder opens the challenge, or the guided month (app/mois).
 
 /** An iPhone may say which notification was tapped just after the app is back. */
 const SECOND_REGARD_MS = 1500;
@@ -22,7 +23,8 @@ export default function RappelLecture() {
     const verifier = async () => {
       if (!(await rafraichirRappel())) return;
       mesurer('notif_ouverte');
-      routeur.push('/defi');
+      const duMois = MOIS_POSSIBLE && (await import('@/utils/moisRappel')).rappelsDuMois();
+      routeur.push(duMois ? '/mois' : '/defi');
     };
     const auRetour = () => {
       if (document.visibilityState !== 'visible') return;

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Auth } from '@supabase/auth-ui-react';
 import { ThemeSupa } from '@supabase/auth-ui-shared';
 import { FcGoogle } from 'react-icons/fc';
-import { FaApple, FaGithub, FaDiscord } from 'react-icons/fa';
+import { FaApple } from 'react-icons/fa';
 import { IoArrowBack } from 'react-icons/io5';
 
 import { useAuth } from '@/context/AuthContext';
@@ -24,6 +24,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { invoke } from '@tauri-apps/api/core';
 import { handleAuthCallback } from '@/helpers/auth';
 import { getUserProfilePlan } from '@/utils/access';
+import { openExternalUrl } from '@/utils/open';
 import {
   AUTH_EMAILS_ENABLED,
   AUTH_OAUTH_PROVIDERS,
@@ -55,6 +56,12 @@ const BRAND_AUTH = {
       inputBorderRadius: '12px',
     },
     space: { buttonPadding: '12px 16px', inputPadding: '12px 16px' },
+    fonts: {
+      bodyFontFamily: 'inherit',
+      buttonFontFamily: 'inherit',
+      inputFontFamily: 'inherit',
+      labelFontFamily: 'inherit',
+    },
   },
   dark: {
     colors: {
@@ -75,13 +82,6 @@ interface SingleInstancePayload {
   cwd: string;
 }
 
-interface ProviderLoginProp {
-  provider: OAuthProvider;
-  handleSignIn: (provider: OAuthProvider) => void;
-  Icon: React.ElementType;
-  label: string;
-}
-
 const WEB_AUTH_CALLBACK = `${getBaseUrl()}/auth/callback`;
 // Where sign-in comes back to the phone app. Lis et Lead's app has used
 // lisetlead://connexion since 25 Nov 2026, and Supabase allows that address.
@@ -98,21 +98,6 @@ const WEB_FORM_PROVIDERS = AUTH_OAUTH_PROVIDERS.filter(
     !(provider === 'google' && GOOGLE_ON_OUR_DOMAIN) &&
     !(provider === 'apple' && APPLE_ON_OUR_DOMAIN),
 );
-
-const ProviderLogin: React.FC<ProviderLoginProp> = ({ provider, handleSignIn, Icon, label }) => {
-  return (
-    <button
-      onClick={() => handleSignIn(provider)}
-      className={clsx(
-        'mb-2 flex w-64 items-center justify-center rounded border p-2.5',
-        'bg-base-100 border-base-300 hover:bg-base-200 shadow-sm transition',
-      )}
-    >
-      <Icon />
-      <span className='text-base-content/75 px-2 text-sm'>{label}</span>
-    </button>
-  );
-};
 
 export default function AuthPage() {
   const _ = useTranslation();
@@ -230,9 +215,9 @@ export default function AuthPage() {
       const type = params.get('type');
       if (accessToken) {
         let next = params.get('next') ?? '/';
-        if (getUserProfilePlan(accessToken) === 'free') {
-          next = '/user';
-        }
+        const demandee = new URLSearchParams(window.location.search).get('redirect');
+        if (demandee) next = safeNext(demandee);
+        else if (getUserProfilePlan(accessToken) === 'free') next = '/user';
         handleAuthCallback({ accessToken, refreshToken, type, next, login, navigate: router.push });
         return;
       }
@@ -255,7 +240,7 @@ export default function AuthPage() {
           accessToken: session.access_token,
           refreshToken: session.refresh_token,
           type: 'oauth',
-          next: '/',
+          next: safeNext(new URLSearchParams(window.location.search).get('redirect')),
           login,
           navigate: router.push,
         });
@@ -429,13 +414,129 @@ export default function AuthPage() {
     return null;
   }
 
+  // The page a new reader sees first: the app's own face, not the sign-in module's
+  // default look (23 Nov 2026). The store apps have the same one since 23 Dec 2026.
+  const surTelephone = isTauriAppPlatform();
+  const pourLeMois = new URLSearchParams(window.location.search).get('redirect') === '/mois';
+  // The month's screens are night blue in every theme: this one, in their middle, too.
+  const nuit = surTelephone && pourLeMois;
+  const enTete = (
+    <div className='mb-8 flex flex-col items-center text-center'>
+      <img src='/icon.png?v=2' alt='' width={64} height={64} className='mb-4 rounded-2xl' />
+      <h1 className='font-display text-base-content text-2xl font-extrabold tracking-[-0.02em]'>
+        Lis et Lead
+      </h1>
+      <p className='text-base-content/70 mt-2 text-sm leading-relaxed'>
+        {authView === 'sign_in'
+          ? _('Connectez-vous pour retrouver vos livres sur tous vos appareils.')
+          : pourLeMois
+            ? 'Créez votre compte gratuit : vos séances y sont gardées, et vous les retrouvez sur tous vos appareils.'
+            : _('Créez votre compte gratuit : vos trois livres offerts vous attendent.')}
+      </p>
+    </div>
+  );
+  const boutonGoogle = (surClic: () => void) => (
+    <button
+      type='button'
+      onClick={surClic}
+      className={clsx(
+        'flex w-full items-center justify-center gap-2 rounded-full border px-4 py-3',
+        'text-sm font-medium shadow-sm transition',
+        nuit
+          ? 'border-transparent bg-white text-[#101728]'
+          : 'bg-base-100 border-base-300 hover:bg-base-200 text-base-content',
+      )}
+    >
+      <FcGoogle className='h-5 w-5' />
+      <span>
+        {authView === 'sign_up'
+          ? 'Continuer avec Google'
+          : _('Sign in with {{provider}}', { provider: 'Google' })}
+      </span>
+    </button>
+  );
+  const boutonApple = (surClic: () => void) => (
+    <button
+      type='button'
+      onClick={surClic}
+      className={clsx(
+        'mt-3 flex w-full items-center justify-center gap-2 rounded-full px-4 py-3',
+        'bg-black text-sm font-medium text-white shadow-sm transition hover:bg-neutral-800',
+      )}
+    >
+      <FaApple className='h-5 w-5' />
+      <span>
+        {authView === 'sign_up'
+          ? 'Continuer avec Apple'
+          : _('Sign in with {{provider}}', { provider: 'Apple' })}
+      </span>
+    </button>
+  );
+  const ou = <div className='divider text-base-content/60 my-4 text-xs'>{_('or')}</div>;
+  // The form's own « Connectez-vous » / « Inscrivez-vous » links switch its view
+  // inside the module: the headline above follows them (audit of 30 Nov 2026:
+  // /auth?inscription=1 kept « Créez votre compte » on sign-in).
+  const formulaire = (redirectTo: string, providers: typeof WEB_FORM_PROVIDERS) => (
+    <div
+      onClickCapture={(e) => {
+        const lien = (e.target as Element | null)?.closest?.('a[href^="#auth-"]');
+        const vers = lien?.getAttribute('href');
+        if (vers === '#auth-sign-in') setAuthView('sign_in');
+        else if (vers === '#auth-sign-up') setAuthView('sign_up');
+      }}
+    >
+      <Auth
+        key={authView}
+        view={authView}
+        supabaseClient={supabase}
+        appearance={{ theme: ThemeSupa, variables: BRAND_AUTH }}
+        theme={isDarkMode || nuit ? 'dark' : 'light'}
+        // E-mails serve the forgotten password only (22 Nov 2026): sign-in stays
+        // Google or e-mail + password, without a one-time link.
+        magicLink={false}
+        providers={providers}
+        redirectTo={redirectTo}
+        localization={getAuthLocalization()}
+      />
+    </div>
+  );
+  // From the phone's browser, the reader comes straight back to this page of the app.
+  const pageLegale = (page: 'cgu' | 'confidentialite', texte: string) =>
+    surTelephone ? (
+      <button
+        type='button'
+        onClick={() => openExternalUrl(`https://lisetlead.com/${page}`)}
+        className='underline'
+      >
+        {texte}
+      </button>
+    ) : (
+      <a href={`/${page}`} className='underline'>
+        {texte}
+      </a>
+    );
+  const mentions = (
+    <p className='text-base-content/70 mt-6 text-center text-xs leading-relaxed'>
+      {_('By creating an account, you accept our')} {pageLegale('cgu', _('terms of use'))}{' '}
+      {_('and confirm that you have read our')} {pageLegale('confidentialite', _('privacy policy'))}
+      .
+    </p>
+  );
+  // Apple's own window exists on an iPhone only. Elsewhere it would go through
+  // Supabase, which answers « missing OAuth secret » (checked on 23 Dec 2026).
+  const appleDansLAppli = appService?.isIOSApp || USE_APPLE_SIGN_IN;
+
   // For tauri app development, use a custom OAuth server to handle the OAuth callback
   // For tauri app production, use deeplink to handle the OAuth callback
   // For web app, use the built-in OAuth callback page /auth/callback
-  return isTauriAppPlatform() ? (
+  return surTelephone ? (
     <div
+      data-theme={nuit ? 'default-dark' : undefined}
       className={clsx(
-        'bg-base-100 full-height inset-0 flex select-none flex-col items-center overflow-hidden',
+        'full-height inset-0 flex select-none flex-col items-center overflow-hidden',
+        nuit
+          ? 'bg-[#0b1120] bg-[radial-gradient(120%_62%_at_50%_-8%,#2a3a6b_0%,#152040_46%,#0b1120_100%)]'
+          : 'bg-base-100',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
     >
@@ -443,6 +544,7 @@ export default function AuthPage() {
         className={clsx('flex h-full w-full flex-col items-center overflow-y-auto')}
         style={{
           paddingTop: `${safeAreaInsets?.top || 0}px`,
+          paddingBottom: `${safeAreaInsets?.bottom || 0}px`,
         }}
       >
         <div
@@ -471,50 +573,15 @@ export default function AuthPage() {
           )}
         </div>
         <div
-          className={clsx(
-            'z-20 flex flex-col items-center pb-8',
-            appService?.hasTrafficLight ? 'mt-24' : 'mt-12',
-          )}
+          className={clsx('w-full px-8 pb-8', appService?.hasTrafficLight ? 'mt-24' : 'mt-16')}
           style={{ maxWidth: '420px' }}
         >
-          <ProviderLogin
-            provider='google'
-            handleSignIn={tauriSignIn}
-            Icon={FcGoogle}
-            label={_('Sign in with {{provider}}', { provider: 'Google' })}
-          />
-          <ProviderLogin
-            provider='apple'
-            handleSignIn={
-              appService?.isIOSApp || USE_APPLE_SIGN_IN ? tauriSignInApple : tauriSignIn
-            }
-            Icon={FaApple}
-            label={_('Sign in with {{provider}}', { provider: 'Apple' })}
-          />
-          <ProviderLogin
-            provider='github'
-            handleSignIn={tauriSignIn}
-            Icon={FaGithub}
-            label={_('Sign in with {{provider}}', { provider: 'GitHub' })}
-          />
-          <ProviderLogin
-            provider='discord'
-            handleSignIn={tauriSignIn}
-            Icon={FaDiscord}
-            label={_('Sign in with {{provider}}', { provider: 'Discord' })}
-          />
-          <hr aria-hidden='true' className='border-base-300 my-3 mt-6 w-64 border-t' />
-          <div className='w-full'>
-            <Auth
-              supabaseClient={supabase}
-              appearance={{ theme: ThemeSupa }}
-              theme={isDarkMode ? 'dark' : 'light'}
-              magicLink={true}
-              providers={[]}
-              redirectTo={getTauriRedirectTo(false)}
-              localization={getAuthLocalization()}
-            />
-          </div>
+          {enTete}
+          {boutonGoogle(() => void tauriSignIn('google'))}
+          {appleDansLAppli && boutonApple(() => void tauriSignInApple())}
+          {ou}
+          {formulaire(getTauriRedirectTo(false), [])}
+          {mentions}
         </div>
       </div>
     </div>
@@ -526,19 +593,7 @@ export default function AuthPage() {
       >
         <IoArrowBack className='text-base-content' />
       </button>
-      {/* The page a new reader sees first: the app's own face, not the sign-in
-          module's default look (23 Nov 2026). */}
-      <div className='mb-8 flex flex-col items-center text-center'>
-        <img src='/icon.png?v=2' alt='' width={64} height={64} className='mb-4 rounded-2xl' />
-        <h1 className='font-display text-base-content text-2xl font-extrabold tracking-[-0.02em]'>
-          Lis et Lead
-        </h1>
-        <p className='text-base-content/70 mt-2 text-sm leading-relaxed'>
-          {authView === 'sign_up'
-            ? _('Créez votre compte gratuit : vos trois livres offerts vous attendent.')
-            : _('Connectez-vous pour retrouver vos livres sur tous vos appareils.')}
-        </p>
-      </div>
+      {enTete}
       {appli && (
         <div className='mb-5 rounded-2xl border border-[#e8c06a] bg-[#e8c06a]/15 px-4 py-3 text-left text-sm leading-relaxed text-base-content'>
           <p className='font-semibold'>Vous êtes dans {appli}.</p>
@@ -550,86 +605,24 @@ export default function AuthPage() {
       )}
       {GOOGLE_ON_OUR_DOMAIN && !appli && (
         <>
-          <button
-            type='button'
-            onClick={() =>
-              startGoogleSignIn(new URLSearchParams(window.location.search).get('redirect'))
-            }
-            className={clsx(
-              'flex w-full items-center justify-center gap-2 rounded-full border px-4 py-3',
-              'bg-base-100 border-base-300 hover:bg-base-200 text-base-content text-sm font-medium shadow-sm transition',
-            )}
-          >
-            <FcGoogle className='h-5 w-5' />
-            <span>
-              {authView === 'sign_up'
-                ? 'Continuer avec Google'
-                : _('Sign in with {{provider}}', { provider: 'Google' })}
-            </span>
-          </button>
-          {!APPLE_ON_OUR_DOMAIN && (
-            <div className='divider text-base-content/60 my-4 text-xs'>{_('or')}</div>
+          {boutonGoogle(
+            () =>
+              void startGoogleSignIn(new URLSearchParams(window.location.search).get('redirect')),
           )}
+          {!APPLE_ON_OUR_DOMAIN && ou}
         </>
       )}
       {APPLE_ON_OUR_DOMAIN && (!appli || iphone) && (
         <>
-          <button
-            type='button'
-            onClick={() =>
-              startAppleSignIn(new URLSearchParams(window.location.search).get('redirect'))
-            }
-            className={clsx(
-              'mt-3 flex w-full items-center justify-center gap-2 rounded-full px-4 py-3',
-              'bg-black text-sm font-medium text-white shadow-sm transition hover:bg-neutral-800',
-            )}
-          >
-            <FaApple className='h-5 w-5' />
-            <span>
-              {authView === 'sign_up'
-                ? 'Continuer avec Apple'
-                : _('Sign in with {{provider}}', { provider: 'Apple' })}
-            </span>
-          </button>
-          <div className='divider text-base-content/60 my-4 text-xs'>{_('or')}</div>
+          {boutonApple(
+            () =>
+              void startAppleSignIn(new URLSearchParams(window.location.search).get('redirect')),
+          )}
+          {ou}
         </>
       )}
-      {/* The form's own « Connectez-vous » / « Inscrivez-vous » links switch its
-          view inside the module: the headline above follows them (audit of
-          30 Nov 2026: /auth?inscription=1 kept « Créez votre compte » on sign-in). */}
-      <div
-        onClickCapture={(e) => {
-          const lien = (e.target as Element | null)?.closest?.('a[href^="#auth-"]');
-          const vers = lien?.getAttribute('href');
-          if (vers === '#auth-sign-in') setAuthView('sign_in');
-          else if (vers === '#auth-sign-up') setAuthView('sign_up');
-        }}
-      >
-        <Auth
-          key={authView}
-          view={authView}
-          supabaseClient={supabase}
-          appearance={{ theme: ThemeSupa, variables: BRAND_AUTH }}
-          theme={isDarkMode ? 'dark' : 'light'}
-          // E-mails serve the forgotten password only (22 Nov 2026): sign-in stays
-          // Google or e-mail + password, without a one-time link.
-          magicLink={false}
-          providers={WEB_FORM_PROVIDERS}
-          redirectTo={getWebRedirectTo()}
-          localization={getAuthLocalization()}
-        />
-      </div>
-      <p className='text-base-content/70 mt-6 text-center text-xs leading-relaxed'>
-        {_('By creating an account, you accept our')}{' '}
-        <a href='/cgu' className='underline'>
-          {_('terms of use')}
-        </a>{' '}
-        {_('and confirm that you have read our')}{' '}
-        <a href='/confidentialite' className='underline'>
-          {_('privacy policy')}
-        </a>
-        .
-      </p>
+      {formulaire(getWebRedirectTo(), WEB_FORM_PROVIDERS)}
+      {mentions}
     </div>
   );
 }

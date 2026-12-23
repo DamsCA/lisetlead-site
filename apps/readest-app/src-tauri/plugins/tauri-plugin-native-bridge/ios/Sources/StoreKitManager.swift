@@ -31,6 +31,37 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
     productsRequest?.start()
   }
 
+  /// The free days each subscription starts with, for a reader who still has a right
+  /// to them: only StoreKit 2 (iOS 15) knows whether a trial was already taken.
+  func trialDays(productIds: [String], completion: @escaping ([String: Int]) -> Void) {
+    guard #available(iOS 15.0, macOS 12.0, *) else {
+      completion([:])
+      return
+    }
+    Task {
+      var days: [String: Int] = [:]
+      let products = (try? await StoreKit.Product.products(for: productIds)) ?? []
+      for product in products {
+        guard let subscription = product.subscription,
+          let offer = subscription.introductoryOffer,
+          offer.paymentMode == .freeTrial,
+          await subscription.isEligibleForIntroOffer
+        else { continue }
+        let unit: Int
+        switch offer.period.unit {
+        case .day: unit = 1
+        case .week: unit = 7
+        case .month: unit = 30
+        case .year: unit = 365
+        @unknown default: unit = 0
+        }
+        days[product.id] = unit * offer.period.value * max(1, offer.periodCount)
+      }
+      let found = days
+      DispatchQueue.main.async { completion(found) }
+    }
+  }
+
   func purchase(
     product: SKProduct, completion: @escaping (Result<SKPaymentTransaction, Error>) -> Void
   ) {

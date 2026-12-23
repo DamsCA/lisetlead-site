@@ -1,5 +1,6 @@
 import { isTauriAppPlatform } from '@/services/environment';
 import { SEUIL_JOUR } from '@/libs/ouiread/defi';
+import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import { jourDefi, type JourFait, jourFaitLe, planifier } from '@/libs/ouiread/rappel';
 import {
   readingReminderState,
@@ -33,8 +34,25 @@ const lireEtat = async () => {
   return etat;
 };
 
-const planifierIci = () =>
-  setReadingReminders({ enabled: true, reminders: planifier(new Date(), jourFait()) });
+const planifierIci = async () => {
+  // A reader in the guided month (app/mois) is told about it, at the hour chosen
+  // there, instead of the challenge: one reminder a day in all.
+  const duMois = MOIS_POSSIBLE && (await import('@/utils/moisRappel')).rappelsDuMois();
+  return setReadingReminders({
+    enabled: true,
+    reminders: duMois || planifier(new Date(), jourFait()),
+  });
+};
+
+/** The month went on, or its hour changed: planned again, when reminders are on. */
+export const replanifierRappel = async () => {
+  if (!isTauriAppPlatform()) return;
+  try {
+    if ((await lireEtat()).enabled) await planifierIci();
+  } catch {
+    // An app from before the reminder.
+  }
+};
 
 export const etatRappel = async (): Promise<
   'indisponible' | 'bloquees' | 'actives' | 'a_proposer'

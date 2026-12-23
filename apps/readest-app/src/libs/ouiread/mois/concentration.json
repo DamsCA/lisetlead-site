@@ -1,0 +1,292 @@
+{
+  "id": "concentration",
+  "livre": "le-pouvoir-de-la-concentration",
+  "titre": "Le pouvoir de la concentration",
+  "auteur": "Theron Q. Dumont",
+  "couverture": "/mois/concentration/couverture.jpg",
+  "blocs": [14, 19, 45, 10, 19, 25, 22, 26, 25, 31, 24, 18, 23, 14, 93, 15, 24, 22, 24, 52, 28],
+  "seances": [
+    {
+      "jour": 1,
+      "titre": "La concentration s’apprend",
+      "accroche": "En chacun de nous, une part veut avancer, l’autre tire en arrière. Une seule chose tranche.",
+      "action": "Notez en trois lignes, avec vos mots, ce que vous retenez de cette séance.",
+      "de": [1, 0],
+      "a": [2, 6],
+      "minutes": 9
+    },
+    {
+      "jour": 2,
+      "titre": "Aller au bout de ce que vous commencez",
+      "accroche": "Un seul secret explique pourquoi les uns réussissent et pourquoi les autres échouent.",
+      "action": "Choisissez une tâche de cinq minutes que vous repoussez depuis des jours, et menez-la jusqu’au bout sans vous interrompre.",
+      "de": [2, 7],
+      "a": [2, 18],
+      "minutes": 7
+    },
+    {
+      "jour": 3,
+      "titre": "Reprendre la main sur votre esprit",
+      "accroche": "Trois choses empêchent de se concentrer. L’une d’elles se corrige vite, par la pratique.",
+      "action": "Pendant deux minutes, montre en main, gardez votre esprit sur une seule pensée et ramenez-le chaque fois qu’il s’échappe.",
+      "de": [3, 0],
+      "a": [3, 20],
+      "minutes": 8,
+      "sans": [[3, 10], [3, 11], [3, 12]]
+    },
+    {
+      "jour": 4,
+      "titre": "Ne plus gaspiller votre énergie",
+      "accroche": "Ouvrez toutes les soupapes d’une locomotive, et le train s’arrête. Il en va de même pour vous.",
+      "action": "Asseyez-vous et comptez, pendant deux minutes, les gestes que vos yeux, vos doigts et vos pieds font sans raison.",
+      "de": [3, 21],
+      "a": [3, 30],
+      "minutes": 8
+    },
+    {
+      "jour": 5,
+      "titre": "Calmer le corps pour calmer l’esprit",
+      "accroche": "Votre poignée de main et votre souffle en disent long sur l’état de votre esprit.",
+      "action": "Levez-vous, tenez-vous bien d’aplomb sur vos deux pieds, la poitrine haute, et prenez cinq inspirations lentes et profondes.",
+      "de": [3, 31],
+      "a": [3, 44],
+      "minutes": 8
+    },
+    {
+      "jour": 6,
+      "titre": "Passer du souhait à la volonté",
+      "accroche": "Un garçon de courses portait un « P » sur sa veste. À la banque, personne ne savait pourquoi.",
+      "action": "Résumez votre but en une seule lettre, écrivez-la sur un papier et gardez-le dans votre poche, sans dire à personne ce qu’elle signifie.",
+      "de": [4, 0],
+      "a": [5, 7],
+      "minutes": 9
+    },
+    {
+      "jour": 7,
+      "titre": "Inspirer confiance par vos pensées",
+      "accroche": "La plupart des gens traversent la vie au pas de course et font fuir ce qu’ils recherchent.",
+      "action": "Avant votre prochaine conversation, taisez-vous une minute et ne pensez qu’au sujet dont vous allez parler.",
+      "de": [5, 8],
+      "a": [6, 11],
+      "minutes": 9
+    },
+    {
+      "jour": 8,
+      "titre": "Réveiller votre volonté d’agir",
+      "accroche": "Une femme frêle a porté seule ce qu’il a fallu ensuite trois hommes pour soulever.",
+      "action": "Choisissez une toute petite tâche, comme laver une tasse ou plier un vêtement, et faites-la avec un soin infini.",
+      "de": [6, 12],
+      "a": [7, 7],
+      "minutes": 9
+    },
+    {
+      "jour": 9,
+      "titre": "Décider plus vite, tenir plus longtemps",
+      "accroche": "Il faut autant d’énergie pour dire « je continue » que pour dire « j’abandonne ».",
+      "action": "Au prochain petit choix qui se présente, un plat, un trajet, une réponse, décidez en dix secondes et n’y revenez plus.",
+      "de": [7, 8],
+      "a": [7, 21],
+      "minutes": 8
+    },
+    {
+      "jour": 10,
+      "titre": "Demander vraiment ce que vous voulez",
+      "accroche": "Entre deux coureurs, c’est le désir le plus intense qui l’emporte, parfois d’un cheveu.",
+      "action": "Écrivez en une seule phrase ce que vous voulez vraiment obtenir, sans « peut-être » ni « j’aimerais bien ».",
+      "de": [8, 0],
+      "a": [8, 14],
+      "minutes": 8
+    },
+    {
+      "jour": 11,
+      "titre": "Retrouver la paix de l’esprit",
+      "accroche": "Beaucoup se couchent avec leur travail en tête et se demandent pourquoi ils ne dorment pas.",
+      "action": "Notez une plainte qui vous revient souvent, puis écrivez juste en dessous une pensée de force pour la remplacer.",
+      "de": [8, 15],
+      "a": [9, 13],
+      "minutes": 9,
+      "sans": [[8, 24], [8, 25]]
+    },
+    {
+      "jour": 12,
+      "titre": "Faire le tri dans vos habitudes",
+      "accroche": "Nos habitudes nous font ou nous défont, bien plus que nous n’aimons l’admettre.",
+      "action": "Notez trois habitudes de votre journée et écrivez à côté de chacune si elle est bonne ou mauvaise pour vous.",
+      "de": [9, 14],
+      "a": [10, 12],
+      "minutes": 8,
+      "sans": [[9, 18]]
+    },
+    {
+      "jour": 13,
+      "titre": "Tenir vos résolutions, même les petites",
+      "accroche": "Une mauvaise habitude ne dort jamais : voici comment en mettre une bonne à sa place.",
+      "action": "Faites aujourd’hui une petite chose pour la seule raison qu’elle est difficile : prendre l’escalier, par exemple, ou laisser le dernier carré de chocolat.",
+      "de": [10, 13],
+      "a": [10, 30],
+      "minutes": 9
+    },
+    {
+      "jour": 14,
+      "titre": "Avancer d’un pas chaque jour",
+      "accroche": "Dans un long voyage, les à-coups fatiguent. Seuls les efforts réguliers mènent au bout.",
+      "action": "Notez en une phrase le pas que vous avez fait aujourd’hui vers un but qui vous tient à cœur. S’il n’y en a pas encore, faites-en un tout petit.",
+      "de": [11, 0],
+      "a": [11, 15],
+      "minutes": 8
+    },
+    {
+      "jour": 15,
+      "titre": "Préparer votre journée et oser agir",
+      "accroche": "Il ne faut pas plus d’énergie pour être courageux que pour être lâche.",
+      "action": "Écrivez, avec une quantité précise, ce que vous voulez avoir terminé ce soir : deux appels, trois pages, un tiroir rangé.",
+      "de": [11, 16],
+      "a": [12, 5],
+      "minutes": 8
+    },
+    {
+      "jour": 16,
+      "titre": "Faire face à la peur",
+      "accroche": "Personne ne sait de quoi vous êtes capable, pas même vous, tant que vous n’avez pas essayé.",
+      "action": "Pensez à une chose qui vous intimide, puis écrivez : « J’ai du courage parce que j’en ai besoin et parce que je m’en sers. »",
+      "de": [12, 6],
+      "a": [13, 6],
+      "minutes": 8,
+      "sans": [[12, 15], [12, 16], [12, 17]]
+    },
+    {
+      "jour": 17,
+      "titre": "Bien vous entourer, et donner en retour",
+      "accroche": "Ceux que vous fréquentez éveillent ce que vous avez de meilleur, ou le laissent dormir.",
+      "action": "Remerciez, de vive voix ou par message, une personne qui vous a rendu service et à qui vous n’avez encore rien donné en retour.",
+      "de": [13, 7],
+      "a": [13, 22],
+      "minutes": 7,
+      "sans": [[13, 17]]
+    },
+    {
+      "jour": 18,
+      "titre": "Passer de « je peux » à « je le fais »",
+      "accroche": "La plupart des gens sont battus avant même d’avoir commencé. Voici ce que font les autres.",
+      "action": "Choisissez une chose que vous repoussez parce qu’elle vous paraît difficile et consacrez-lui cinq minutes, montre en main.",
+      "de": [14, 0],
+      "a": [14, 13],
+      "minutes": 6,
+      "sans": [[14, 4]]
+    },
+    {
+      "jour": 19,
+      "titre": "Garder une seule pensée en tête",
+      "accroche": "Une loupe rassemble le soleil, et il brûle. Votre attention a la même force.",
+      "action": "Choisissez une seule pensée, regardez l’heure, et voyez combien de temps vous la gardez avant qu’une autre ne la remplace.",
+      "de": [15, 0],
+      "a": [15, 16],
+      "minutes": 8,
+      "sans": [[15, 2], [15, 6]]
+    },
+    {
+      "jour": 20,
+      "titre": "Faire obéir votre corps",
+      "accroche": "Rester assis cinq minutes sans bouger un seul muscle est plus difficile qu’il n’y paraît.",
+      "action": "Asseyez-vous sur une chaise, détendez-vous, et voyez combien de temps vous restez sans bouger un seul muscle.",
+      "de": [15, 17],
+      "a": [15, 37],
+      "minutes": 9
+    },
+    {
+      "jour": 21,
+      "titre": "Ne plus vous énerver pour des riens",
+      "accroche": "Vous froncez les sourcils, vous tapez du pied, et vous ne vous en rendez pas compte.",
+      "action": "Dehors, arrêtez-vous une minute, comptez les odeurs que vous distinguez, puis n’en suivez plus qu’une seule.",
+      "de": [15, 38],
+      "a": [15, 59],
+      "minutes": 7,
+      "sans": [[15, 44], [15, 45], [15, 49]]
+    },
+    {
+      "jour": 22,
+      "titre": "Résister à une envie",
+      "accroche": "Garder une bonne nouvelle pour soi demande de rassembler toutes ses forces.",
+      "action": "Pensez à une nouvelle que vous brûlez de raconter, et retenez-vous de l’annoncer à la première personne que vous verrez.",
+      "de": [15, 60],
+      "a": [15, 83],
+      "minutes": 8,
+      "sans": [[15, 65], [15, 68], [15, 83]]
+    },
+    {
+      "jour": 23,
+      "titre": "Vous souvenir au bon moment",
+      "accroche": "Une lettre oubliée dans une poche : une phrase dite au bon moment aurait suffi.",
+      "action": "Regardez une photo pendant deux minutes, fermez les yeux, revoyez chaque détail, puis regardez-la de nouveau pour corriger.",
+      "de": [15, 84],
+      "a": [16, 14],
+      "minutes": 9
+    },
+    {
+      "jour": 24,
+      "titre": "Voir clairement ce que vous voulez",
+      "accroche": "Avant d’être bâtie, chaque maison a d’abord existé dans la tête de quelqu’un.",
+      "action": "Écrivez trois phrases sur ce qui vous tient le plus à cœur, et gardez la feuille pour en ajouter une demain.",
+      "de": [17, 0],
+      "a": [17, 23],
+      "minutes": 9
+    },
+    {
+      "jour": 25,
+      "titre": "Rester fidèle à votre idéal",
+      "accroche": "Personne ne franchit une clôture en souhaitant simplement être de l’autre côté.",
+      "action": "Pensez à une chose que vous souhaitez depuis longtemps et écrivez le tout premier pas, celui que vous pouvez faire cette semaine.",
+      "de": [18, 0],
+      "a": [19, 6],
+      "minutes": 8,
+      "sans": [[18, 11]]
+    },
+    {
+      "jour": 26,
+      "titre": "Avancer avec les autres",
+      "accroche": "Personne ne reste neutre : l’ambiance de votre lieu de travail vous aide ou vous nuit.",
+      "action": "Commencez votre prochaine conversation par une bonne nouvelle, même toute petite, avant de parler de ce qui va mal.",
+      "de": [19, 7],
+      "a": [19, 23],
+      "minutes": 8,
+      "sans": [[19, 13]]
+    },
+    {
+      "jour": 27,
+      "titre": "Exercer votre volonté chaque jour",
+      "accroche": "Ce sera sans doute la première fois que vous resterez assis dix minutes à ne rien faire.",
+      "action": "Asseyez-vous face à une porte et regardez la poignée pendant quatre minutes sans bouger. Quand vos pensées s’en écartent, ramenez-les.",
+      "de": [20, 0],
+      "a": [20, 27],
+      "minutes": 8
+    },
+    {
+      "jour": 28,
+      "titre": "Aller plus vite sans vous énerver",
+      "accroche": "C’est en s’exerçant à la lenteur que l’on devient capable d’aller plus vite.",
+      "action": "Faites une tâche de tous les jours un peu plus vite que d’habitude, d’un geste régulier et sans vous énerver.",
+      "de": [20, 28],
+      "a": [20, 42],
+      "minutes": 8
+    },
+    {
+      "jour": 29,
+      "titre": "Dire « je peux » et essayer",
+      "accroche": "Dire « je ne peux pas », c’est dire en réalité « je ne veux pas essayer ».",
+      "action": "Prenez une petite chose dont vous dites souvent « je ne peux pas » et essayez-la pendant deux minutes.",
+      "de": [20, 43],
+      "a": [21, 14],
+      "minutes": 7,
+      "sans": [[20, 44]]
+    },
+    {
+      "jour": 30,
+      "titre": "Ce que vous emportez de ce mois",
+      "accroche": "Vous avez maintenant tous les exercices : il vous reste à vivre à la hauteur de votre idéal.",
+      "action": "Écrivez un point fort que ces trente jours vous ont montré, puis un point faible que vous travaillerez le mois prochain.",
+      "de": [21, 15],
+      "a": [21, 27],
+      "minutes": 8
+    }
+  ]
+}

@@ -136,7 +136,9 @@ data class ProductData(
     val price: String,
     val priceCurrencyCode: String?,
     val priceAmountMicros: Long,
-    val productType: String
+    val productType: String,
+    // Free days this reader would get first, when Google Play offers a trial.
+    val trialDays: Int = 0
 )
 
 data class PurchaseData(
@@ -837,6 +839,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                         put("priceCurrencyCode", product.priceCurrencyCode)
                         put("priceAmountMicros", product.priceAmountMicros)
                         put("productType", product.productType)
+                        put("trialDays", product.trialDays)
                     }
                     productsArray.put(productObject)
                 }

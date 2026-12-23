@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { navigateToLogin } from '@/utils/nav';
+import { CarteMois } from './moisEnTete';
 
 interface LibraryEmptyStateProps {
   onImport: () => void;
@@ -23,6 +24,11 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
   return (
     <div className='hero-content text-neutral-content text-center'>
       <div className='flex max-w-md flex-col items-center'>
+        {CarteMois && (
+          <div className='mb-12 w-full'>
+            <CarteMois />
+          </div>
+        )}
         <PiBooks aria-hidden className='text-base-content/60 mb-10 size-16' />
         <h1 className='mb-5 text-balance text-4xl font-semibold leading-tight tracking-tight'>
           {_('Start your library')}

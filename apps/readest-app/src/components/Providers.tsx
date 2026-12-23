@@ -11,6 +11,7 @@ import { useEnv } from '@/context/EnvContext';
 import { CSPostHogProvider } from '@/context/PHContext';
 import { SyncProvider } from '@/context/SyncContext';
 import OffrePlus from '@/components/OffrePlus';
+import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import SignalerProbleme from '@/components/SignalerProbleme';
 import { installerJournalErreurs } from '@/utils/signaler';
 import { estPageDeTexte } from '@/utils/pagesDeTexte';
@@ -91,7 +92,8 @@ const finalizeTelemetryDecision = ({
 
   // Brand-new user. Default to opt-out for privacy; ask only the prompt
   // bucket so the rest get a friction-free first launch.
-  if (rollIntoTelemetryPromptBucket()) {
+  // Never in the store apps, whose first opening is the guided month's (app/mois).
+  if (!MOIS_POSSIBLE && rollIntoTelemetryPromptBucket()) {
     setTelemetryDecision('pending');
     onShowPrompt();
   } else {

@@ -84,6 +84,7 @@ import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
 import LibraryEmptyState from './components/LibraryEmptyState';
+import { useMoisDabord } from './hooks/useMoisDabord';
 import WelcomeGift from './components/WelcomeGift';
 import PseudoDefi from './components/PseudoDefi';
 import FinEssai from './components/FinEssai';
@@ -1467,7 +1468,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [openBook],
   );
 
-  if (!appService || !insets || checkOpenWithBooks || checkLastOpenBooks) {
+  // The store apps open on the guided month for somebody new (app/mois).
+  const moisDabord = useMoisDabord(
+    libraryLoaded && !checkOpenWithBooks && !checkLastOpenBooks,
+    !libraryBooks.some((b) => !b.deletedAt),
+    !!searchParams?.toString(),
+  );
+
+  if (!appService || !insets || checkOpenWithBooks || checkLastOpenBooks || moisDabord) {
     return <div className={clsx('full-height', !appService?.isLinuxApp && 'bg-base-200')} />;
   }
 

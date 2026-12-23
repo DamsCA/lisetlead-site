@@ -55,6 +55,7 @@ export const transformIAPProductToAvailablePlan = (product: IAPProduct): Availab
     currency: product.priceCurrencyCode || 'USD',
     interval: mapProductIdToInterval(product.id),
     productName: product.title,
+    trialDays: product.trialDays,
   };
 };
 

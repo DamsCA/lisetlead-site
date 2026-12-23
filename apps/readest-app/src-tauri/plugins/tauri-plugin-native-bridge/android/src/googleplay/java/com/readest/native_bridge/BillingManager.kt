@@ -136,8 +136,12 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
                         return@flatMap withBasePlan.mapNotNull { requested ->
                             val basePlan = requested.substringAfter(':')
                             val offers = productDetails.subscriptionOfferDetails.orEmpty()
-                            val offer = offers.firstOrNull { it.basePlanId == basePlan && it.offerId == null }
-                                ?: offers.firstOrNull { it.basePlanId == basePlan }
+                                .filter { it.basePlanId == basePlan }
+                            // Google Play only returns the offers this reader may take:
+                            // the free trial comes first, else the plain base plan.
+                            val trial = offers.firstOrNull { freeDays(it) > 0 }
+                            val offer = trial ?: offers.firstOrNull { it.offerId == null }
+                                ?: offers.firstOrNull()
                             val phase = offer?.pricingPhases?.pricingPhaseList?.lastOrNull()
                             if (offer == null || phase == null) return@mapNotNull null
                             offerTokens[requested] = offer.offerToken
@@ -148,7 +152,8 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
                                 price = phase.formattedPrice,
                                 priceCurrencyCode = phase.priceCurrencyCode,
                                 priceAmountMicros = phase.priceAmountMicros,
-                                productType = "subscription"
+                                productType = "subscription",
+                                trialDays = trial?.let { freeDays(it) } ?: 0
                             )
                         }
                     }
@@ -194,6 +199,18 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
                 callback(emptyList())
             }
         }
+    }
+
+    // The free days an offer starts with (its period is written « P1W », « P7D »), else 0.
+    private fun freeDays(offer: ProductDetails.SubscriptionOfferDetails): Int {
+        val first = offer.pricingPhases.pricingPhaseList.firstOrNull() ?: return 0
+        if (first.priceAmountMicros != 0L) return 0
+        val period = Regex("P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?")
+            .matchEntire(first.billingPeriod) ?: return 0
+        val (years, months, weeks, days) = period.destructured
+        fun n(value: String) = value.toIntOrNull() ?: 0
+        return (n(years) * 365 + n(months) * 30 + n(weeks) * 7 + n(days)) *
+            maxOf(1, first.billingCycleCount)
     }
 
     fun purchaseProduct(productId: String, callback: (PurchaseData?) -> Unit) {
@@ -307,6 +324,10 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
             
             val purchaseData = convertToPurchaseData(purchase, "purchased")
             purchaseCallback?.invoke(purchaseData)
+            purchaseCallback = null
+        } else {
+            // Paid later (cash, bank): nothing is bought yet, the page must not wait.
+            purchaseCallback?.invoke(null)
             purchaseCallback = null
         }
     }

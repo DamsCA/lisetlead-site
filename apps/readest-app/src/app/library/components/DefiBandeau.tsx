@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PiTrophyDuotone } from 'react-icons/pi';
 import { getAccessToken } from '@/utils/access';
+import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import { ourApiUrl } from '@/services/environment';
 
 // A band at the top of the library that brings readers to the reading
@@ -19,6 +20,14 @@ const DefiBandeau = () => {
   const [moi, setMoi] = useState<Moi | null>(null);
   const [enCours, setEnCours] = useState(true);
   const [seuil, setSeuil] = useState(15);
+  // Those the store apps welcomed with the guided month have their own daily
+  // meeting: the challenge is left to its page.
+  const [accueil, setAccueil] = useState(MOIS_POSSIBLE);
+
+  useEffect(() => {
+    if (!MOIS_POSSIBLE) return;
+    void import('@/utils/moisAppli').then((m) => setAccueil(!!m.lireMois()?.accueil));
+  }, []);
 
   useEffect(() => {
     let annule = false;
@@ -47,10 +56,11 @@ const DefiBandeau = () => {
     };
   }, []);
 
-  if (!enCours) return null;
+  if (!enCours || accueil) return null;
   const reste = moi ? Math.max(0, seuil - moi.minutesAujourdhui) : 0;
   const detail = !moi
-    ? 'Chaque minute de lecture compte. Les 3 premiers gagnent un livre conseillé par Kevin Trudeau.'
+    ? // Somebody who found the app in a store does not know Kevin Trudeau.
+      `Chaque minute de lecture compte. Les 3 premiers gagnent un livre${MOIS_POSSIBLE ? '' : ' conseillé par Kevin Trudeau'}.`
     : moi.horsConcours
       ? `${moi.points} points · hors concours`
       : `${moi.points} points${moi.rang ? ` · ${moi.rang}${moi.rang === 1 ? 'er' : 'e'}` : ''}${

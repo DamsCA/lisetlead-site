@@ -81,6 +81,8 @@ struct ProductData: Codable {
   let priceCurrencyCode: String?
   let priceAmountMicros: Int64
   let productType: String
+  // Free days this reader would get first, when the App Store offers a trial.
+  let trialDays: Int
 }
 
 struct PurchaseData: Codable {
@@ -966,19 +968,22 @@ class NativeBridgePlugin: Plugin {
       let args = try invoke.parseArgs(FetchProductsRequest.self)
 
       StoreKitManager.shared.fetchProducts(productIds: args.productIds) { products in
-        let productsData: [ProductData] = products.map { product in
-          return ProductData(
-            id: product.productIdentifier,
-            title: product.localizedTitle,
-            description: product.localizedDescription,
-            price: product.price.stringValue,
-            priceCurrencyCode: product.priceLocale.currencyCode,
-            priceAmountMicros: Int64(product.price.doubleValue * 1_000_000),
-            productType: product.productIdentifier.contains("monthly")
-              || product.productIdentifier.contains("yearly") ? "subscription" : "consumable"
-          )
+        StoreKitManager.shared.trialDays(productIds: args.productIds) { trials in
+          let productsData: [ProductData] = products.map { product in
+            return ProductData(
+              id: product.productIdentifier,
+              title: product.localizedTitle,
+              description: product.localizedDescription,
+              price: product.price.stringValue,
+              priceCurrencyCode: product.priceLocale.currencyCode,
+              priceAmountMicros: Int64(product.price.doubleValue * 1_000_000),
+              productType: product.productIdentifier.contains("monthly")
+                || product.productIdentifier.contains("yearly") ? "subscription" : "consumable",
+              trialDays: trials[product.productIdentifier] ?? 0
+            )
+          }
+          invoke.resolve(["products": productsData])
         }
-        invoke.resolve(["products": productsData])
       }
     } catch {
       invoke.reject("Failed to parse fetch products arguments: \(error.localizedDescription)")

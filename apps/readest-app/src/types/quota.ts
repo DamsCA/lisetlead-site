@@ -28,4 +28,6 @@ export type AvailablePlan = {
   currency: string;
   interval: PlanInterval;
   productName: string;
+  /** Free days this reader would get first (store apps, when a trial is on). */
+  trialDays?: number;
 };

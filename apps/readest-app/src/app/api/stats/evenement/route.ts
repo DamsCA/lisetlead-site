@@ -131,6 +131,12 @@ const EVENEMENTS = new Set([
   // The daily reminder (libs/ouiread/notifications.ts, 30 Nov 2026): offered by
   // our card or the challenge page, accepted or refused, and opened (sent by
   // the service worker when the notification is tapped).
+  // The guided month of the phone apps (app/mois, 23 Dec 2026).
+  'mois_question_temps',
+  'mois_question_concentration',
+  'mois_question_finir',
+  'mois_question_livres',
+  'mois_seance_1_finie',
   'notif_proposee',
   'notif_acceptee',
   'notif_refusee',

@@ -118,6 +118,9 @@ pub struct Product {
     pub price_currency_code: Option<String>,
     pub price_amount_micros: i64,
     pub product_type: String, // "consumable", "non_consumable", or "subscription"
+    // Free days this reader would get first, when the store offers a trial.
+    #[serde(default)]
+    pub trial_days: Option<i32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

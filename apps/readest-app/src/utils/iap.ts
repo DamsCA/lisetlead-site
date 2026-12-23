@@ -8,6 +8,8 @@ export interface IAPProduct {
   priceCurrencyCode?: string;
   priceAmountMicros: number;
   productType?: 'consumable' | 'non_consumable' | 'subscription';
+  /** Free days this reader would get first, when the store offers a trial. */
+  trialDays?: number;
 }
 
 interface IAPPurchaseBase {
