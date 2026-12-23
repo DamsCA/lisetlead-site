@@ -135,17 +135,17 @@ try {
     else {
       await toucher('J’ai déjà mes livres'); await dors(6000); photo('bibliotheque'); note('bibliotheque', `${await chemin()} ${(await ecran()).slice(0, 300)}`);
       if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) { await toucher('Passer'); await dors(1500); }
-      // Six fois de suite, une fois l'appli devant, une fois en arriere-plan comme
+      // Douze fois de suite, une fois l'appli devant, une fois en arriere-plan comme
       // quand on touche un fichier dans une autre appli.
       let bons = 0; const detail = [];
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 12; k++) {
         if (k % 2) { sh('input keyevent 3'); await dors(3000); }
         ouvrirPdf(); const t = Date.now(); const ok = await jusqua(async () => (await chemin()) === '/reader', 15000);
         detail.push(`${k % 2 ? 'arriere-plan' : 'devant'} ${ok ? `ouvert en ${Math.round((Date.now() - t) / 100) / 10} s` : 'RIEN'}`); if (ok) bons++;
         await dors(3000);
-        if (k < 5) { await js("(()=>{const b=[...document.querySelectorAll('button')].find(b=>/biblioth/i.test(b.getAttribute('aria-label')||''));if(b)b.click()})()"); await dors(5000); }
+        if (k < 11) { await js("(()=>{const b=[...document.querySelectorAll('button')].find(b=>/biblioth/i.test(b.getAttribute('aria-label')||''));if(b)b.click()})()"); await dors(5000); }
       }
-      note('le PDF s’ouvre', `${bons} fois sur 6 : ${detail.join(', ')}`, bons === 6);
+      note('le PDF s’ouvre', `${bons} fois sur 12 : ${detail.join(', ')}`, bons === 12);
       if (await lire('depuis la bibliotheque')) {
         sh('input tap 360 780'); await dors(2000); photo('pdf-outils'); note('boutons', String(await js("[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.title||'').replace(/\\s+/g,' ').trim()).filter(Boolean).join(' | ')")).slice(0, 700));
         await toucher('Écouter'); await dors(9000); photo('pdf-lu-1'); await dors(7000); photo('pdf-lu-2'); note('ecran pendant la lecture', (await ecran()).slice(0, 400));
