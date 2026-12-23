@@ -57,7 +57,9 @@ const heure = (iso) => { sh(`cmd alarm set-time ${Date.parse(`${iso}:00Z`) - FUS
 const affichees = () => sh('dumpsys notification --noredact').split(/(?=NotificationRecord\()/).filter((b) => new RegExp(`^NotificationRecord\\([^\\n]*pkg=${PKG}`).test(b)).map((b) => `${(b.match(/android\.title=\w+ \((.*)\)/) || [])[1]} | ${(b.match(/android\.(?:bigText|text)=\w+ \((.*)\)/) || [])[1]}`);
 
 async function preparer(hors) {
-  adb('root'); await dors(2500); adb('wait-for-device');
+  // Seuls les rappels lisent les reglages de l'appli et changent l'heure. Les
+  // autres parties restent « shell » : lui seul peut preter un fichier a l'appli.
+  if (PARTIE === 'rappels') { adb('root'); await dors(2500); adb('wait-for-device'); }
   sh('wm size 720x1560'); sh('wm density 280'); sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`);
   sh('svc wifi disable'); sh('svc data disable'); sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0');
   for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 40000 && Date.now() - t0 < 200000; await dors(3000)) { const p = sh('pidof com.google.android.gms.persistent').trim(); if (p !== vu) { vu = p; t = Date.now(); } }
@@ -114,7 +116,7 @@ try {
   } else {
     adb('push', 'outils-essai/essai.pdf', '/sdcard/Download/essai-francais.pdf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
     const id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='essai-francais.pdf'"`).match(/_id=(\d+)/) || [])[1]; note('fichier', id || 'introuvable', !!id);
-    const ouvrirPdf = () => sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`);
+    const ouvrirPdf = () => { const r = sh(`am start -n ${ACT} -a android.intent.action.VIEW -d content://media/external/file/${id} -t application/pdf --grant-read-uri-permission`).replace(/\s+/g, ' ').trim(); note('envoi du fichier', r.slice(0, 300), !/Exception|Error/.test(r)); };
     const lire = async (nom) => {
       await dors(12000); await connecter(); await dors(4000); photo(nom); const c = await chemin();
       note(`${nom} : le PDF s’ouvre`, `${c} ${(await ecran()).slice(0, 160)}`, c === '/reader'); return c === '/reader';
