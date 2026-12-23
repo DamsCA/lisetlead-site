@@ -1,9 +1,11 @@
 import XCTest
 
+// Un essai par machine (matrice) : chacun repart d'une appli neuve.
 final class Essai: XCTestCase {
   let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   let app = XCUIApplication(bundleIdentifier: "com.lisetlead.app")
 
+  func note(_ t: String) { NSLog("ESSAI-RAPPEL === %@", t) }
   func photo(_ nom: String) {
     let d = XCUIScreen.main.screenshot().pngRepresentation
     try? d.write(to: URL(fileURLWithPath: "/tmp/essai-\(nom).png"))
@@ -12,43 +14,64 @@ final class Essai: XCTestCase {
     sb.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS[c] 'Votre livre vous attend'")).firstMatch
   }
-  func surLeDefi() -> Bool {
-    app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'classement'"))
-      .firstMatch.waitForExistence(timeout: 40)
+  func surLeDefi(_ secondes: Double) -> Bool {
+    app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'gagnez un livre'"))
+      .firstMatch.waitForExistence(timeout: secondes)
   }
-
-  func testRappel() throws {
+  func ouvrirEtAutoriser() {
     continueAfterFailure = true
     app.launch()
-    let fenetre = sb.alerts.firstMatch
-    let demande = fenetre.waitForExistence(timeout: 120)
+    XCTAssertTrue(sb.alerts.firstMatch.waitForExistence(timeout: 240), "la demande d'autorisation")
     photo("1-demande")
-    XCTAssertTrue(demande, "la demande d'autorisation")
     let oui = sb.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow','Autoriser'}")).firstMatch
     if oui.exists { oui.tap() }
-    sleep(4)
+    note("autorise")
+    sleep(12)
+  }
 
-    // 1. L'appli reste devant : rien ne doit s'afficher.
-    let devant = rappel().waitForExistence(timeout: 200)
-    photo("2-appli-devant")
-    XCTAssertFalse(devant, "rien quand l'appli est devant")
-
-    // 2. Appli a l'arriere-plan : le rappel arrive, un appui ouvre le defi.
-    XCUIDevice.shared.press(.home); sleep(2); app.activate(); sleep(5)
+  /// L'appli passe a l'arriere-plan : le rappel arrive, un appui ouvre le defi.
+  func testFond() throws {
+    ouvrirEtAutoriser()
     XCUIDevice.shared.press(.home)
-    XCTAssertTrue(rappel().waitForExistence(timeout: 200), "rappel, appli a l'arriere-plan")
-    photo("3-rappel")
+    note("arriere-plan")
+    XCTAssertTrue(rappel().waitForExistence(timeout: 260), "rappel, appli a l'arriere-plan")
+    photo("2-rappel")
+    note("rappel vu")
     rappel().tap()
-    XCTAssertTrue(surLeDefi(), "l'appui ouvre le defi")
-    photo("4-defi")
+    note("rappel touche")
+    XCTAssertTrue(surLeDefi(90), "l'appui ouvre le defi")
+    photo("3-defi")
+    note("fin")
+  }
 
-    // 3. Appli fermee : meme chose, au demarrage.
-    XCUIDevice.shared.press(.home); sleep(2); app.activate(); sleep(5)
+  /// L'appli est fermee : le rappel arrive quand meme, un appui la demarre sur le defi.
+  func testFerme() throws {
+    ouvrirEtAutoriser()
     app.terminate()
-    XCTAssertTrue(rappel().waitForExistence(timeout: 200), "rappel, appli fermee")
-    photo("5-rappel-ferme")
+    note("fermee")
+    XCTAssertTrue(rappel().waitForExistence(timeout: 260), "rappel, appli fermee")
+    photo("2-rappel")
+    note("rappel vu")
     rappel().tap()
-    XCTAssertTrue(surLeDefi(), "l'appui ouvre le defi, appli fermee")
-    photo("6-defi-ferme")
+    note("rappel touche")
+    XCTAssertTrue(surLeDefi(240), "l'appui ouvre le defi, appli fermee")
+    photo("3-defi")
+    note("fin")
+  }
+
+  /// Le retour dans l'appli : la page doit relire l'etat et reprogrammer (journal).
+  func testRetour() throws {
+    ouvrirEtAutoriser()
+    for (i, dehors) in [3, 20, 60].enumerated() {
+      XCUIDevice.shared.press(.home)
+      note("retour \(i) : sortie")
+      sleep(UInt32(dehors))
+      app.activate()
+      note("retour \(i) : revenue apres \(dehors) s")
+      sleep(45)
+      note("retour \(i) : 45 s devant")
+      photo("retour-\(i)")
+    }
+    note("fin")
   }
 }

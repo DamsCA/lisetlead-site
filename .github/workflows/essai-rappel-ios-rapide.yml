@@ -1,0 +1,46 @@
+name: Essai rapide du rappel sur simulateur iPhone
+on:
+  push:
+    branches: [appli-rappel-essai-ios-rapide]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  essai:
+    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        cas: [testFond, testFerme, testRetour]
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: the app already built for the simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51281049436 -R "$GITHUB_REPOSITORY" -n appli-simulateur-x86_64 -D recu
+          tar xzf recu/appli-simulateur.tgz && ls -d appli.app
+          command -v xcodegen || brew install xcodegen
+      - name: an Xcode that has its simulator
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcrun simctl list runtimes
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version; echo "choisi: $choix, SDK $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          xcrun simctl list devices available | grep -i iphone | head -5
+          test -n "$(xcrun simctl list devices available | grep -i iphone)"
+      - name: try the reminder
+        run: bash outils-essai/essai-ios.sh ${{ matrix.cas }}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: essai-ios-${{ matrix.cas }}
+          path: sortie
+          retention-days: 7
