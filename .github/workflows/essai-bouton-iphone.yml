@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: essai-bouton-iphone
+  group: essai-bouton-iphone-2
   cancel-in-progress: true
 jobs:
   bouton:
@@ -20,9 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: arm, mac: macos-26 }
-          - { n: arm2, mac: macos-26 }
-          - { n: intel, mac: macos-26-intel }
+          - { n: arm, mac: macos-26, modes: 'mois-apres mois-apres-appel mois-apres-muet' }
+          - { n: arm2, mac: macos-26, modes: 'mois-apres-seul liseuse-apres-appel liseuse-apres' }
+          - { n: intel, mac: macos-26-intel, modes: 'mois-apres-appel mois-apres-seul mois-apres' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -41,7 +41,7 @@ jobs:
       - name: le bouton
         run: |
           set +e -uo pipefail
-          S=/tmp/bouton; rm -rf $S; mkdir -p $S
+          S=/tmp/bouton; rm -rf $S; mkdir -p $S; echo '${{ matrix.modes }}' > $S/modes.txt
           id=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
@@ -58,7 +58,7 @@ jobs:
           j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
           j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand" OR eventMessage CONTAINS "Received state update")'
           j garanties 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "cquiring assertion" OR eventMessage CONTAINS "nvalidating assertion" OR eventMessage CONTAINS "running-suspended")'
-          j appli '(process == "Temoin" AND (NOT subsystem BEGINSWITH "com.apple." OR category == "ProcessSuspension")) OR (process CONTAINS "WebKit.WebContent" AND category == "ProcessSuspension")'
+          j appli '(process == "Temoin" OR process CONTAINS "WebKit") AND (category == "ProcessSuspension" OR category == "Media" OR category BEGINSWITH "MediaSession" OR category == "NowPlaying" OR (process == "Temoin" AND NOT subsystem BEGINSWITH "com.apple."))'
           (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
           (cd outils-essai/bouton && xcodegen generate --quiet --spec bouton-project.yml)
           P=outils-essai/bouton/Bouton.xcodeproj

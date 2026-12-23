@@ -41,7 +41,7 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
     let js = try! String(contentsOf: Bundle.main.url(forResource: quoi, withExtension: "js")!, encoding: .utf8)
     web!.loadHTMLString("""
       <!DOCTYPE html><html lang="fr"><meta name="viewport" content="width=device-width"><title>temoin</title>
-      <body style="font:24px sans-serif;padding:80px 20px"><button id="go" style="font-size:32px;padding:30px">Commencer</button>
+      <body style="font:24px sans-serif;padding:80px 20px"><button id="go" style="font-size:32px;padding:30px">Commencer</button><br><br><button id="stop" style="font-size:32px;padding:30px">Arreter</button>
       <p id="etat">attente</p><script>window.MODE='\(mode)';</script><script>\(js.replacingOccurrences(of: "</script", with: "<\\/script"))</script></body></html>
       """, baseURL: URL(string: "https://essai.invalid/"))
     dire("lance, \(quoi)")
@@ -64,6 +64,10 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
     if d["enabled"] == true, let lit = d["reading"] { SoundKeeper.shared.reading(lit); return }
     if d["enabled"] == true {
       SoundKeeper.shared.begin()
+      // Un script qui ne finit pas : WebKit garde la page eveillee tant qu'il court.
+      if mode.hasSuffix("appel") || mode.hasSuffix("seul") {
+        web?.callAsyncJavaScript("return await new Promise(() => {})", arguments: [:], in: nil, in: .page) { [self] r in dire("appel fini \(r)") }
+      }
       try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers]); try? s.setActive(true)
     } else {
       SoundKeeper.shared.end(); try? s.setActive(false)

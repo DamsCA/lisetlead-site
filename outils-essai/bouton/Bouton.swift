@@ -6,7 +6,9 @@ final class Bouton: XCTestCase {
   let app = XCUIApplication(bundleIdentifier: "com.lisetlead.temoin")
   let ecran = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   let dossier = "/tmp/bouton"
-  let modes = ["mois-avant", "mois-apres", "liseuse-avant", "liseuse-apres", "mois-apres-safari", "liseuse-apres-safari"]
+  var modes: [String] {
+    ((try? String(contentsOfFile: "\(dossier)/modes.txt", encoding: .utf8)) ?? "mois-apres").split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
+  }
 
   func dors(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
   func verrou() { XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")) }
@@ -93,18 +95,24 @@ final class Bouton: XCTestCase {
       let m = milieu(titre, "\(mode)-1", 45)
       if m == "Pause", toucher("Pause") {
         dors(6); note("\(mode) apres Pause : \(derniere(mode))")
-        let n = milieu(titre, "\(mode)-2", 15); dors(20)
-        note("\(mode) toujours en pause : \(derniere(mode))")
-        if n == "Lecture", toucher("Lecture") {
-          dors(8); note("\(mode) apres Lecture : \(derniere(mode))")
-          _ = milieu(titre, "\(mode)-3", 15)
+        _ = milieu(titre, "\(mode)-2", 15); dors(40)
+        note("\(mode) en pause depuis 50 s : \(derniere(mode))")
+        // Le bouton doit encore dire « Lecture », et relancer la voix.
+        let n = milieu(titre, "\(mode)-3", 15)
+        if !n.isEmpty, toucher(n) {
+          dors(8); note("\(mode) apres « \(n) » : \(derniere(mode))")
+          _ = milieu(titre, "\(mode)-4", 15)
         }
       }
       // En poche, sans rien regarder : la voix continue-t-elle ?
-      note("\(mode) en poche : \(derniere(mode))"); dors(75)
-      note("\(mode) apres 75 s : \(derniere(mode))")
-      let e = ecouteurs(); dors(5)
-      note("\(mode) ecouteurs (envoye \(e)) : \(derniere(mode)) ; commandes recues : \(commandes(mode))")
+      note("\(mode) en poche : \(derniere(mode))"); dors(60)
+      note("\(mode) apres 60 s : \(derniere(mode))")
+      for n in 1...2 {
+        let e = ecouteurs(); dors(5)
+        note("\(mode) ecouteurs \(n) (envoye \(e)) : \(derniere(mode))")
+        if n == 1 { dors(45); note("\(mode) 50 s plus tard : \(derniere(mode))") }
+      }
+      note("\(mode) commandes recues : \(commandes(mode))")
       if etat("hasBlankedScreen") == 1 { verrou(); dors(2) }
       XCUIDevice.shared.press(.home); dors(3); app.terminate(); dors(2)
     }

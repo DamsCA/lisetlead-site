@@ -1681,12 +1681,16 @@
     return e;
   };
   var phase = "attente";
+  var regle = nom.split("-")[2] ?? "";
   var montrer = () => {
     document.getElementById("etat").textContent = phase;
+    if (!muetTemoin) return;
+    if (regle === "muet" || regle === "appel") muetTemoin.muted = phase.startsWith("pause");
+    if (regle === "seul" && !muetTemoin.paused) muetTemoin.pause();
   };
   setInterval(() => {
     const p = tous.map((a) => `${a.paused ? "arret" : "lit"}${a.muted ? "/muet" : ""}@${a.currentTime.toFixed(1)}`);
-    const m = muetTemoin ? ` | muet ${muetTemoin.paused ? "arret" : "lit"}@${muetTemoin.currentTime.toFixed(1)}` : "";
+    const m = muetTemoin ? ` | muet ${muetTemoin.paused ? "arret" : "lit"}${muetTemoin.muted ? "/muet" : ""}@${muetTemoin.currentTime.toFixed(1)}` : "";
     dire2(`${phase} | ${p.join(" ")}${m}`);
   }, 1e3);
   var image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==";
@@ -1729,6 +1733,10 @@
       l.jouer();
       void l.aller(0, 0);
     });
+    document.getElementById("stop").addEventListener("click", () => {
+      dire2("appui arreter");
+      l.pause();
+    });
   };
   var liseuse = async () => {
     let n = 0;
@@ -1737,6 +1745,7 @@
       return new Response(sons[n++ % 3].slice().buffer, { headers: { "Content-Type": "audio/mpeg" } });
     };
     const ms = navigator.mediaSession;
+    dire2('garde {"enabled":true}');
     const muet = document.createElement("audio");
     muet.setAttribute("x-webkit-airplay", "deny");
     muet.addEventListener("play", () => {
@@ -1753,6 +1762,7 @@
       lit = e;
       phase = e ? "lecture" : "pause";
       ms.playbackState = e ? "playing" : "paused";
+      dire2(`garde {"enabled":true,"reading":${e}}`);
       montrer();
     };
     const actions = [
