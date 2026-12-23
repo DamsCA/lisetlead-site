@@ -184,13 +184,16 @@ describe('LecteurSeance', () => {
     expect(l.ecoute).toBe(false);
   });
 
-  // The sound takes a moment to start: a first tap, then a second one, then a third.
-  it('starts again after a pause asked for while the voice was starting', async () => {
-    const refuser: Array<(e: DOMException) => void> = [];
-    vi.spyOn(FauxAudio.prototype, 'play').mockImplementationOnce(function (this: FauxAudio) {
-      this.paused = false;
-      return new Promise<void>((_, non) => refuser.push(non));
-    });
+  // A tap, then two more, before the first sound: it takes a moment to start, and a phone
+  // call leaves the request without any answer.
+  it.each([
+    ['is cut by the pause', true],
+    ['never gets an answer', false],
+  ])('starts again after a pause when the first request %s', async (_, repond) => {
+    let refuser = (_e: DOMException) => {};
+    vi.spyOn(FauxAudio.prototype, 'play').mockImplementationOnce(
+      () => new Promise<void>((_oui, non) => (refuser = non)),
+    );
     const l = new LecteurSeance(
       UNITES,
       async () => morceau(),
@@ -199,11 +202,10 @@ describe('LecteurSeance', () => {
     l.jouer();
     void l.aller(0);
     await tour();
-    expect(refuser).toHaveLength(1);
     expect(dernier().phase).toBe('charge');
 
     l.basculer();
-    refuser[0]!(new DOMException('Interrupted by a pause', 'AbortError'));
+    if (repond) refuser(new DOMException('Interrupted by a pause', 'AbortError'));
     await tour();
     expect(dernier().phase).toBe('pause');
 
@@ -211,6 +213,23 @@ describe('LecteurSeance', () => {
     await tour();
     expect(quiJoue()).toHaveLength(1);
     expect(dernier().phase).toBe('lecture');
+  });
+
+  it('keeps « loading » after a pause while the recording is on its way', async () => {
+    let donner = () => {};
+    const l = new LecteurSeance(
+      UNITES,
+      () => new Promise((oui) => (donner = () => oui(morceau()))),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    void l.aller(0);
+    l.basculer();
+    expect(dernier().phase).toBe('charge');
+    donner();
+    await tour();
+    expect(dernier().phase).toBe('pause');
+    expect(quiJoue()).toHaveLength(0);
   });
 
   // Its locked screen shows the last element loaded, even at rest: the button said
