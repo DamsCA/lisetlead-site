@@ -30,7 +30,7 @@ final class Bouton: XCTestCase {
   }
   func ecris(_ nom: String, _ t: String) { try? t.write(toFile: "\(dossier)/\(nom).txt", atomically: true, encoding: .utf8) }
   func photo(_ nom: String) {
-    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dossier)/\(nom).png"))
+    try? "oui".write(toFile: "\(dossier)/photo-\(nom)", atomically: true, encoding: .utf8)
   }
   /// Sur un Mac lent, un appui peut etre pris pour un appui long, et rien ne se verrouille.
   func verrouiller() -> Bool {
@@ -81,6 +81,7 @@ final class Bouton: XCTestCase {
   }
 
   func testBouton() {
+    continueAfterFailure = true
     for mode in modes {
       let titre = "TEMOIN \(mode)"
       try? "oui".write(toFile: "\(dossier)/lancer-\(mode)", atomically: true, encoding: .utf8)

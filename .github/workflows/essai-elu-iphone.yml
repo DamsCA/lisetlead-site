@@ -1,0 +1,79 @@
+name: Essai de l'appli elue par l'iPhone simule
+
+# ESSAI seulement : a chaque demarrage de la voix, iOS elit-il notre appli « lecteur du moment » ?
+# Sans cela, pas de carte ni de bouton sur l'ecran verrouille.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - '.github/workflows/essai-elu-iphone.yml'
+permissions:
+  contents: read
+concurrency:
+  group: essai-elu-iphone-1
+  cancel-in-progress: true
+jobs:
+  elu:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: intel, mac: macos-26-intel }
+          - { n: arm15, mac: macos-15 }
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: xcodegen, et un Xcode qui a son simulateur
+        run: |
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: les demarrages
+        run: |
+          set +e -uo pipefail
+          S=/tmp/bouton; rm -rf $S; mkdir -p $S; true
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          k=max(t[0] for t in l); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])")
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array fr-FR
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float 10
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
+          # Peu de journaux : ils prenaient presque tout le Mac.
+          j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "setting playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand")'
+          j appli '(process == "Temoin" OR process CONTAINS "WebKit") AND (category == "SoundKeeper" OR eventMessage CONTAINS "isPlaying = " OR eventMessage CONTAINS "AudioSession::" OR eventMessage CONTAINS "setting category" OR eventMessage CONTAINS "udible")'
+          (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
+          (cd outils-essai/bouton && xcodegen generate --quiet --spec bouton-project.yml)
+          P=outils-essai/bouton/Bouton.xcodeproj
+          xcodebuild build-for-testing -project $P -scheme Bouton -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
+          xcrun simctl install "$id" /tmp/dd/Build/Products/Debug-iphonesimulator/Temoin.app || exit 1
+          for n in 1 2 3 4 5 6; do for m in mois-avant mois-neuf liseuse-avant liseuse-neuf telephone-avant telephone-neuf; do
+            f=$S/page-$m-seul-$n.txt
+            SIMCTL_CHILD_MODE=$m-seul-$n xcrun simctl launch "$id" com.lisetlead.temoin >/dev/null
+            t=0; c=0; while [ $t -lt 60 ] && [ "${c:-0}" -lt 7 ]; do sleep 1; t=$((t+1)); c=$(grep -c ' lecture' "$f" 2>/dev/null); done
+            echo "$(date -u +%H:%M:%S) $m $n : $t s, $(grep ' | ' "$f" | tail -1 | cut -c1-120)" | tee -a $S/demarrages.txt
+            xcrun simctl terminate "$id" com.lisetlead.temoin; sleep 6
+          done; done
+          kill $(jobs -p) 2>/dev/null
+          gzip $S/mediaremoted.txt $S/appli.txt; exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: elu-${{ matrix.n }}
+          path: /tmp/bouton
+          retention-days: 5

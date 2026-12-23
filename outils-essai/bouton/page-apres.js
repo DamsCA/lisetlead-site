@@ -452,7 +452,12 @@
     vue.setUint32(40, donnees, true);
     return new Blob([octets], { type: "audio/wav" });
   };
+  var annoncer = (type) => {
+    const son = navigator.audioSession;
+    if (son) son.type = type;
+  };
   var ouvrirSilence = () => {
+    annoncer("playback");
     const silence = document.createElement("audio");
     silence.setAttribute("x-webkit-airplay", "deny");
     silence.preload = "auto";
@@ -478,6 +483,7 @@
     silence.removeAttribute("src");
     silence.load();
     if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+    annoncer("auto");
   };
 
   // doublure:@/services/environment
@@ -1833,6 +1839,7 @@
   };
   document.getElementById("go").addEventListener("click", () => {
     dire2("appui");
+    setTimeout(() => dire2(`session ${navigator.audioSession?.type ?? "absente"}`), 4e3);
     if (nom.startsWith("liseuse")) void liseuse();
     else if (nom.startsWith("telephone")) telephone();
     else seance();

@@ -64,6 +64,7 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVS
   func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
     let t = "\(m.body)"
     dire(t)
+    if t == "page prete", mode.contains("seul") { web?.evaluateJavaScript("document.getElementById('go').click()"); return }
     // Comme NativeTTSPlugin.swift : une phrase a la fois, et la pause est un arret.
     if t.hasPrefix("voix dis ") {
       let u = AVSpeechUtterance(string: String(t.dropFirst(9)))

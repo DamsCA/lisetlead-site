@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: essai-bouton-iphone-3
+  group: essai-bouton-iphone-4
   cancel-in-progress: true
 jobs:
   bouton:
@@ -20,9 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: intel2, mac: macos-26-intel, modes: 'mois-neuf-long mois-neuf' }
-          - { n: intel3, mac: macos-26-intel, modes: 'liseuse-neuf telephone-neuf' }
-          - { n: arm15, mac: macos-15, modes: 'mois-neuf liseuse-neuf telephone-neuf' }
+          - { n: c1, mac: macos-26-intel, modes: 'mois-neuf mois-neuf-long' }
+          - { n: c2, mac: macos-26-intel, modes: 'liseuse-neuf telephone-neuf' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -56,9 +55,11 @@ jobs:
           xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
           j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
-          j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand" OR eventMessage CONTAINS "Received state update")'
-          j garanties 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "cquiring assertion" OR eventMessage CONTAINS "nvalidating assertion" OR eventMessage CONTAINS "running-suspended")'
-          j appli '(process == "Temoin" OR process CONTAINS "WebKit") AND (category == "ProcessSuspension" OR category == "Media" OR category BEGINSWITH "MediaSession" OR category == "NowPlaying" OR (process == "Temoin" AND NOT subsystem BEGINSWITH "com.apple."))'
+          # Peu de journaux : ils prenaient presque tout le Mac.
+          j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "setting playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand")'
+          j garanties 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "MediaPlayback" OR eventMessage CONTAINS "running-suspended")'
+          j appli '(process == "Temoin" OR process CONTAINS "WebKit") AND (category == "SoundKeeper" OR eventMessage CONTAINS "isPlaying = " OR eventMessage CONTAINS "AudioSession::" OR eventMessage CONTAINS "setting category" OR eventMessage CONTAINS "udible")'
+          (while sleep 1; do for f in $S/photo-*; do [ -f "$f" ] || continue; m=${f#$S/photo-}; rm "$f"; xcrun simctl io "$id" screenshot "$S/$m.png" >/dev/null 2>&1; done; done) &
           (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
           (cd outils-essai/bouton && xcodegen generate --quiet --spec bouton-project.yml)
           P=outils-essai/bouton/Bouton.xcodeproj
