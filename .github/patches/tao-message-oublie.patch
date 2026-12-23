@@ -1,0 +1,46 @@
+diff --git a/src/platform_impl/android/mod.rs b/src/platform_impl/android/mod.rs
+index 857abaa..01b1695 100644
+--- a/src/platform_impl/android/mod.rs
++++ b/src/platform_impl/android/mod.rs
+@@ -292,17 +292,21 @@ impl<T: 'static> EventLoop<T> {
+             }
+           }
+         }
+-        Some(EventSource::User) => {
+-          while let Ok(event) = self.receiver.try_recv() {
+-            call_event_handler!(
+-              event_handler,
+-              self.window_target(),
+-              control_flow,
+-              event::Event::UserEvent(event)
+-            );
+-          }
+-        }
+-        None => {}
++        Some(EventSource::User) | None => {}
++      }
++
++      // Every event may also mean that `EventLoopProxy::send_event` has woken the loop:
++      //
++      // > All return values may also imply ALOOPER_POLL_WAKE. If you call this in a loop,
++      // > you must treat all return values as if they also indicated ALOOPER_POLL_WAKE.
++      // > https://developer.android.com/ndk/reference/group/looper#alooper_pollonce
++      while let Ok(event) = self.receiver.try_recv() {
++        call_event_handler!(
++          event_handler,
++          self.window_target(),
++          control_flow,
++          event::Event::UserEvent(event)
++        );
+       }
+ 
+       call_event_handler!(
+@@ -414,7 +418,7 @@ pub struct EventLoopProxy<T: 'static> {
+ 
+ impl<T> EventLoopProxy<T> {
+   pub fn send_event(&self, event: T) -> Result<(), event_loop::EventLoopClosed<T>> {
+-    _ = self.queue.try_send(event);
++    _ = self.queue.send(event);
+     self.looper.wake();
+     Ok(())
+   }

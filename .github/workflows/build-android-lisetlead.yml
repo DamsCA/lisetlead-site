@@ -39,6 +39,20 @@ jobs:
       # page has loaded, left the app frozen on a black screen (seen on 1.1.8 too).
       - name: patch Tauri (commands run without the plugin store locked)
         run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-commandes-hors-verrou.patch"
+      # tao, the event loop under Tauri, forgot a message for the page when Android
+      # brought the app back to the front at the same moment: a file opened from the
+      # phone, or the answer of a sign-in or a purchase, then waited for the next
+      # message (seen on 1.1.14, 23 Dec 2026). This is its authors' own fix, tao 0.36
+      # and 0.37 (pull requests 1271 and 1304), on the version this Tauri asks for.
+      - name: patch tao (a message for the page is no longer forgotten)
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/tao"
+          git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
+          test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
+          git -C "$t" apply --verbose "$PWD/.github/patches/tao-message-oublie.patch"
+          sed -i "s|^\[patch.crates-io\]\$|[patch.crates-io]\ntao = { path = \"$t\" }|" Cargo.toml
+          grep -qxF "tao = { path = \"$t\" }" Cargo.toml
       - name: setup pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
       - name: setup node
@@ -89,6 +103,12 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
           workspaces: apps/readest-app/src-tauri
+      - name: check that the app is built with the patched tao
+        run: |
+          set -euo pipefail
+          tao=$(cargo tree -i tao --depth 0 --target aarch64-linux-android)
+          echo "$tao"
+          grep -qF "($RUNNER_TEMP/tao)" <<<"$tao"
       - name: build the unsigned bundle (arm64 + armv7)
         shell: bash
         env:
