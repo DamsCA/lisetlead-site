@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 env:
-  RUN: '51262326168'
+  RUN: '51271386797'
 jobs:
   essai:
     runs-on: ubuntu-latest
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: [redemarre, froid]
+        partie: [soir, redemarre, froid, commandes, parcours]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: enable KVM
