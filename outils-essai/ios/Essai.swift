@@ -23,19 +23,20 @@ final class Essai: XCTestCase {
     app.launch()
     XCTAssertTrue(sb.alerts.firstMatch.waitForExistence(timeout: 240), "la demande d'autorisation")
     photo("1-demande")
+    // Sur une machine chargee, le premier appui se perd parfois : on recommence.
     let oui = sb.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow','Autoriser'}")).firstMatch
-    if oui.exists { oui.tap() }
+    var appuis = 0
+    while oui.exists && appuis < 8 { oui.tap(); appuis += 1; sleep(4) }
+    note("appuis sur Autoriser : \(appuis), fenetre partie : \(!sb.alerts.firstMatch.exists)")
     note("autorise")
-    sleep(12)
+    sleep(20)
   }
 
-  /// Guette le bandeau, avec des photos dans les premieres secondes de chaque minute.
+  /// Guette le bandeau. Les photos viennent du Mac (essai-ios.sh), pas d'ici.
   func guetter(_ secondes: Double) -> Bool {
     let fin = Date().addingTimeInterval(secondes)
     while Date() < fin {
       if rappel().exists { return true }
-      let t = Calendar.current.dateComponents([.minute, .second], from: Date())
-      if (0...5).contains(t.second!) { photo("min-\(t.minute!)-\(t.second!)") }
       usleep(200_000)
     }
     return false
@@ -48,7 +49,6 @@ final class Essai: XCTestCase {
   func attendreEtToucher(_ nom: String, _ delai: Double) {
     let bandeau = guetter(200)
     note(bandeau ? "bandeau vu" : "PAS DE BANDEAU")
-    photo("2-rappel")
     if !bandeau {
       centreDeNotifications()
       photo("2-centre")
