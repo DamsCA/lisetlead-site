@@ -11,10 +11,11 @@ import {
   finProche,
   jourEnMots,
   planifierMois,
+  suiteEssai,
 } from '@/libs/ouiread/mois/rappels';
 import { jourIci, type Rappel } from '@/libs/ouiread/rappel';
 import { changerMois, estPlus, garderMois, lireMois } from '@/utils/moisAppli';
-import { replanifierRappel } from '@/utils/rappelAppli';
+import { type EtatRappel, etatRappel, replanifierRappel } from '@/utils/rappelAppli';
 
 /** The reader chose an hour for their sessions, and there is one left that is open. */
 const chaqueJour = (e: EtatMois) =>
@@ -32,39 +33,76 @@ export const rappelEssai = (): Rappel[] => {
     : [];
 };
 
+export interface Annonce {
+  /** « 28 décembre »; empty when no notification is to come any more. */
+  le: string;
+  /** Whether the phone may show it. */
+  etat: EtatRappel;
+}
+
+/**
+ * A free trial has begun, in the month or anywhere else in the app: its end is noted,
+ * whether or not the reader has begun a month, and planned at once. The app may be
+ * closed now, and not opened again before that end.
+ */
+export const noterEssai = async (essai: NonNullable<EtatMois['essai']>): Promise<Annonce> => {
+  changerMois((e) => ({ ...e, essai }));
+  await replanifierRappel();
+  const at = rappelEssai()[0]?.at;
+  return { le: at ? jourEnMots(new Date(at)) : '', etat: await etatRappel() };
+};
+
+interface DuMois {
+  quotidien: boolean;
+  rappels: Rappel[];
+  annonce?: string;
+}
+
 /**
  * What the guided month has to say in the coming days, or null when there is none
  * on this phone. `quotidien`: its sessions are reminded each day, and the
- * challenge's reminder (utils/rappelAppli.ts) leaves them its place.
+ * challenge's reminder (utils/rappelAppli.ts) leaves them its place. `annonce`: the
+ * day of the warning before a trial's end, also once its hour is past: that day has
+ * no other reminder.
  */
-export const rappelsDuMois = (): { quotidien: boolean; rappels: Rappel[] } | null => {
+export const rappelsDuMois = (): DuMois | null => {
   const maintenant = new Date();
   let e = lireMois();
   if (!e || !(commence(e) || e.essai || e.heure)) return null;
   if (e.essai && !essaiEnCours(e, maintenant)) e = changerMois((x) => ({ ...x, essai: null }));
   const quotidien = chaqueJour(e);
-  return { quotidien, rappels: quotidien ? planifierMois(maintenant, e) : rappelEssai() };
+  const quand = avertissement(e, maintenant);
+  return {
+    quotidien,
+    rappels: quotidien ? planifierMois(maintenant, e) : rappelEssai(),
+    ...(quand && { annonce: jourIci(quand) }),
+  };
 };
 
 export interface FinADire {
   /** « 30 décembre ». */
   jour: string;
-  /** « 59,99 € par an ». */
-  prix: string;
+  /** What comes then, unless it was stopped, and at what price. */
+  suite: string;
 }
 
 /**
  * The end of a free trial, when the app has to say it itself (components/
  * RappelLecture): its hour is past, and the reader saw it nowhere in the app. An
  * opening wipes the phone's notification, and one just after that hour keeps it from
- * coming at all.
+ * coming at all. `leTelephone`: the phone may show it. Where it may not, the app says
+ * it as soon as it is opened, from the day before: there may be no other opening.
  */
-export const finADire = (): FinADire | null => {
+export const finADire = (leTelephone: boolean): FinADire | null => {
   const maintenant = new Date();
   const e = lireMois();
   const quand = e && avertissement(e, maintenant);
-  if (!e?.essai || !quand || quand > maintenant || finDite(e, quand)) return null;
-  return { jour: jourEnMots(new Date(e.essai.fin)), prix: e.essai.prix };
+  if (!e?.essai || !quand) return null;
+  const depuis = leTelephone
+    ? quand
+    : new Date(quand.getFullYear(), quand.getMonth(), quand.getDate() - 1);
+  if (depuis > maintenant || finDite(e, depuis)) return null;
+  return { jour: jourEnMots(new Date(e.essai.fin)), suite: suiteEssai(e.essai.prix) };
 };
 
 /** The reader sees it now: no need to say it again. */

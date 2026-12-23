@@ -76,7 +76,7 @@ const planifierIci = async () => {
   // there, instead of the challenge: one reminder a day in all.
   let reminders: Rappel[] = mois?.rappels ?? [];
   if (!mois?.quotidien && lire(CLE_DEFI)) {
-    const pris = reminders.map((r) => r.at.slice(0, 10));
+    const pris = [...reminders.map((r) => r.at.slice(0, 10)), mois?.annonce];
     reminders = [
       ...reminders,
       ...planifier(new Date(), jourFait()).filter((r) => !pris.includes(r.at.slice(0, 10))),
@@ -87,19 +87,27 @@ const planifierIci = async () => {
   return setReadingReminders({ enabled: true, reminders });
 };
 
-/** The month went on, or its hour changed: planned again, when reminders are on. */
+/**
+ * The month went on, or its hour changed: planned again, when reminders are on. The
+ * end of a free trial is planned as soon as the phone allows it, also for a reader who
+ * wants no daily reminder.
+ */
 export const replanifierRappel = async () => {
   if (!isTauriAppPlatform()) return;
   try {
-    if ((await lireEtat()).enabled) await planifierIci();
+    const { enabled, permission } = await lireEtat();
+    if (enabled) await planifierIci();
+    else if (permission === 'granted' && (await duMois())?.rappelEssai().length) {
+      await garderEssai();
+    }
   } catch {
     // An app from before the reminder.
   }
 };
 
-export const etatRappel = async (): Promise<
-  'indisponible' | 'bloquees' | 'actives' | 'a_proposer'
-> => {
+export type EtatRappel = 'indisponible' | 'bloquees' | 'actives' | 'a_proposer';
+
+export const etatRappel = async (): Promise<EtatRappel> => {
   try {
     const { enabled, permission } = await lireEtat();
     if (permission === 'denied') return 'bloquees';
@@ -117,7 +125,9 @@ export const etatRappelQuotidien = async () => {
   const etat = await etatRappel();
   if (etat !== 'actives' || lire(CLE_DEFI)) return etat;
   const mois = (await duMois())?.rappelsDuMois();
-  return !mois || mois.quotidien ? etat : 'a_proposer';
+  if (mois) return mois.quotidien ? etat : 'a_proposer';
+  // Still on after a trial's end, which is over; with no month at all, for the challenge.
+  return localStorage.getItem('lel-mois') ? 'a_proposer' : etat;
 };
 
 /**
@@ -153,12 +163,7 @@ export const couperRappel = async () => {
  * next days are planned again from today. True when a reminder opened it.
  */
 export const rafraichirRappel = async (): Promise<boolean> => {
-  if (!isTauriAppPlatform()) return false;
-  try {
-    if ((await lireEtat()).enabled) await planifierIci();
-  } catch {
-    // An app from before the reminder.
-  }
+  await replanifierRappel();
   const ouvert = ouvertParRappel;
   ouvertParRappel = false;
   return ouvert;

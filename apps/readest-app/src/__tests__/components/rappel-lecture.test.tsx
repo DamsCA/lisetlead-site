@@ -13,7 +13,9 @@ vi.mock('@/libs/ouiread/mois/possible', () => ({ APERCU: false, MOIS_POSSIBLE: t
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
 vi.mock('@/utils/mesure', () => ({ mesurer: () => {} }));
 let touche = false;
+let etat = 'actives';
 vi.mock('@/utils/rappelAppli', () => ({
+  etatRappel: async () => etat,
   rafraichirRappel: async () => {
     const t = touche;
     touche = false;
@@ -22,12 +24,13 @@ vi.mock('@/utils/rappelAppli', () => ({
   replanifierRappel: async () => {},
 }));
 vi.mock('@/utils/moisAppli', () => ({ relireEssai: async () => false }));
-let fin: { jour: string; prix: string } | null = null;
+let fin: { jour: string; suite: string } | null = null;
+const finADire = vi.fn((_leTelephone: boolean) => fin);
 const noterFinDite = vi.fn();
 let destination = '/mois';
 vi.mock('@/utils/moisRappel', () => ({
   pageDuRappel: () => destination,
-  finADire: () => fin,
+  finADire: (t: boolean) => finADire(t),
   noterFinDite: () => noterFinDite(),
 }));
 
@@ -42,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   page = '/library';
   touche = false;
+  etat = 'actives';
   fin = null;
   destination = '/mois';
 });
@@ -84,23 +88,34 @@ describe('a tap on a reminder', () => {
 });
 
 describe('the end of a free trial, said by the app', () => {
+  const suite =
+    'Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : 59,99 € par an.';
   const titre = () =>
     screen.queryByRole('heading', { name: 'Votre essai se termine le 30 décembre.' });
   beforeEach(() => {
-    fin = { jour: '30 décembre', prix: '59,99 € par an' };
+    fin = { jour: '30 décembre', suite };
   });
 
   it('with what comes after, and leads to where it is stopped', async () => {
     render(<RappelLecture />);
     await passer(2000);
     expect(titre()).toBeTruthy();
-    expect(screen.getByText('Ensuite, 59,99 € par an.')).toBeTruthy();
+    expect(screen.getByText(suite)).toBeTruthy();
+    expect(finADire).toHaveBeenCalledWith(true);
     expect(noterFinDite).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Continuer ou arrêter' }));
     await passer(0);
     expect(push.mock.calls).toEqual([['/mois']]);
     expect(noterFinDite).toHaveBeenCalledTimes(1);
     expect(titre()).toBeNull();
+  });
+
+  it('knows when the phone will not say it', async () => {
+    etat = 'bloquees';
+    render(<RappelLecture />);
+    await passer(2000);
+    expect(finADire).toHaveBeenLastCalledWith(false);
+    expect(titre()).toBeTruthy();
   });
 
   it('closed, it is not said again', async () => {

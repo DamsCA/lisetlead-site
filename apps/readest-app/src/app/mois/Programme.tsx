@@ -11,7 +11,7 @@ import {
   prochaine,
   serie,
 } from '@/libs/ouiread/mois/progression';
-import { jourEnMots, JOURS_AVANT_FIN } from '@/libs/ouiread/mois/rappels';
+import { jourEnMots, JOURS_AVANT_FIN, suiteEssai } from '@/libs/ouiread/mois/rappels';
 import {
   AVANT_LA_FIN,
   gererAbonnement,
@@ -53,7 +53,7 @@ const FinEssai: React.FC<{ fin: Date; prix: string; arrete: boolean; tard: boole
     <p className='mt-1.5 text-[15px] leading-relaxed text-[#f3ecdd]/80'>
       {arrete
         ? `${tard ? '' : 'Vous ne paierez rien. '}Vos séances restent ouvertes jusqu’au ${jourEnMots(fin)}.`
-        : `Ensuite, ${prix}. Pour continuer, vous n’avez rien à faire. ${
+        : `${suiteEssai(prix)} ${
             tard
               ? 'Pour arrêter votre abonnement, touchez le bouton.'
               : `Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, avec ce bouton.`
@@ -297,7 +297,7 @@ export const Programme: React.FC<{
             joursAvantFin > 0 &&
             (etat.essai!.arrete
               ? `Votre essai est arrêté${tard ? '' : ' : vous ne paierez rien'}. Vos séances restent ouvertes jusqu’au ${jourEnMots(fin)}. `
-              : `Essai gratuit jusqu’au ${jourEnMots(fin)}, puis ${etat.essai!.prix}. `)}
+              : `Essai gratuit jusqu’au ${jourEnMots(fin)}, puis ${etat.essai!.prix} si vous ne l’arrêtez pas. `)}
           <button
             type='button'
             onClick={() => void gererAbonnement()}

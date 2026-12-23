@@ -9,7 +9,8 @@ vi.hoisted(() => {
 const acheter = vi.fn();
 const restaurer = vi.fn();
 const produits = vi.fn();
-let lecteur: string | null = 'u1';
+/** The session, which a poor network may keep waiting. */
+let jeton: () => Promise<string> = async () => 'jeton';
 const ouvertes: string[] = [];
 const dits: string[] = [];
 vi.mock('@/utils/open', () => ({ openExternalUrl: (u: string) => void ouvertes.push(u) }));
@@ -23,10 +24,7 @@ vi.mock('@/libs/payment/iap/client', () => ({
   purchaseIAPProduct: (id: string) => acheter(id),
   restoreIAPPurchases: () => restaurer(),
 }));
-vi.mock('@/utils/access', () => ({
-  getAccessToken: async () => 'jeton',
-  getUserID: async () => lecteur,
-}));
+vi.mock('@/utils/access', () => ({ getAccessToken: () => jeton() }));
 vi.mock('@/services/environment', () => ({
   ourApiUrl: (p: string) => `https://exemple.test${p}`,
   isTauriAppPlatform: () => true,
@@ -49,6 +47,12 @@ const achat = (jour = '2026-12-23') => ({
 });
 const repondre = vi.fn();
 const memoire = new Map<string, string>();
+const connecter = (id: string | null) => {
+  if (id) memoire.set('user', JSON.stringify({ id }));
+  else memoire.delete('user');
+};
+/** The purchase kept until our check answers. */
+const note = () => memoire.has('lel-achat-en-cours');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -56,7 +60,8 @@ beforeEach(() => {
   memoire.clear();
   ouvertes.length = 0;
   dits.length = 0;
-  lecteur = 'u1';
+  jeton = async () => 'jeton';
+  connecter('u1');
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => memoire.get(k) ?? null,
     setItem: (k: string, v: string) => void memoire.set(k, String(v)),
@@ -187,21 +192,29 @@ describe('paid, and the app is closed before our check answers', () => {
 
   it('stays with the reader who paid, and is not asked for ever', async () => {
     await sansReponse();
-    lecteur = 'u2';
+    connecter('u2');
     expect(await finirAchat()).toBeNull();
-    lecteur = 'u1';
-    vi.useFakeTimers({ now: Date.now() + 8 * 86_400_000 });
+    connecter('u1');
+    vi.useFakeTimers({ now: Date.now() + 31 * 86_400_000 });
     expect(await finirAchat()).toBeNull();
     expect(repondre).not.toHaveBeenCalled();
+  });
+
+  it('is finished also after the free days, without a word of a trial', async () => {
+    await sansReponse();
+    vi.useFakeTimers({ now: Date.now() + 8 * 86_400_000 });
+    const fin = '2027-12-30T10:00:00.000Z';
+    repondre.mockImplementation(async () => Response.json({ plan: 'plus', expiresAt: fin }));
+    expect(await finirAchat()).toEqual({ ok: true, fin });
   });
 
   it('nothing is left behind by a purchase that opened, nor by a window closed', async () => {
     acheter.mockResolvedValue(achat());
     expect((await acheterPlus('lisetlead_plus:annuel')).ok).toBe(true);
-    expect(memoire.size).toBe(0);
+    expect(note()).toBe(false);
     acheter.mockRejectedValue('Purchase failed or was cancelled');
     expect((await acheterPlus('lisetlead_plus:annuel')).ok).toBe(false);
-    expect(memoire.size).toBe(0);
+    expect(note()).toBe(false);
   });
 });
 
@@ -211,7 +224,7 @@ describe('paid while the app was closed: it never received the purchase', () => 
   const fermee = async () => {
     acheter.mockReturnValue(new Promise(() => {}));
     void acheterPlus('lisetlead_plus:annuel', '59,99 € par an');
-    await vi.waitFor(() => expect(memoire.size).toBe(1));
+    await vi.waitFor(() => expect(note()).toBe(true));
   };
   /** The app is opened again. */
   const rouvrir = async () => {
@@ -224,13 +237,38 @@ describe('paid while the app was closed: it never received the purchase', () => 
     const appli = await rouvrir();
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
     expect(await appli.finirAchat()).toEqual(ouvert);
-    expect(memoire.size).toBe(0);
+    expect(note()).toBe(false);
+  });
+
+  // Google Play counts a purchase as received as soon as the app hears of it.
+  const recu = () => restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'restored' }]);
+
+  it('also when the app heard of it, and was closed before it could note it', async () => {
+    await fermee();
+    const appli = await rouvrir();
+    recu();
+    expect(await appli.finirAchat()).toEqual(ouvert);
+    expect(note()).toBe(false);
+  });
+
+  it('taken in Google Play itself: noted before the network is waited for', async () => {
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
+    jeton = () => new Promise(() => {});
+    void (await rouvrir()).finirAchat();
+    await vi.waitFor(() => expect(note()).toBe(true));
+    expect(repondre).not.toHaveBeenCalled();
+    // The app is closed, and opened again with a network.
+    jeton = async () => 'jeton';
+    const appli = await rouvrir();
+    recu();
+    expect((await appli.finirAchat())?.ok).toBe(true);
+    expect(note()).toBe(false);
   });
 
   it('also when the reader’s name was not known at that moment', async () => {
-    lecteur = null;
+    connecter(null);
     await fermee();
-    lecteur = 'u1';
+    connecter('u1');
     const appli = await rouvrir();
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
     expect(await appli.finirAchat()).toEqual(ouvert);
@@ -270,6 +308,40 @@ describe('paid while the app was closed: it never received the purchase', () => 
     expect((await acheterPlus('lisetlead_plus:annuel')).ok).toBe(false);
     restaurer.mockResolvedValue([achat()]);
     expect(await restaurerPlus()).toEqual(ouvert);
+  });
+});
+
+describe('on an iPhone', () => {
+  const surIPhone = async () => {
+    process.env['NEXT_PUBLIC_DIST_CHANNEL'] = 'appstore';
+    vi.resetModules();
+    const appli = await import('@/libs/payment/iap/boutiqueAppli');
+    process.env['NEXT_PUBLIC_DIST_CHANNEL'] = 'playstore';
+    return appli;
+  };
+  const vendu = (formule: string) => ({
+    platform: 'ios',
+    productId: `lisetlead.plus.${formule}`,
+    transactionId: 't1',
+    purchaseDate: '2026-12-23T10:00:00Z',
+  });
+
+  it('a card accepted later, for a formula asked for before another: its trial’s end is said', async () => {
+    const appli = await surIPhone();
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    await appli.acheterPlus('lisetlead.plus.annuel', '59,99 € par an');
+    await appli.acheterPlus('lisetlead.plus.mensuel', '6,99 € par mois');
+    expect(await appli.finirAchat()).toBeNull();
+    restaurer.mockResolvedValue([vendu('annuel')]);
+    expect(await appli.finirAchat()).toMatchObject({ ok: true, essai: '59,99 € par an' });
+    expect(note()).toBe(false);
+  });
+
+  it('asks the store nothing without an attempt', async () => {
+    const appli = await surIPhone();
+    restaurer.mockResolvedValue([vendu('mensuel')]);
+    expect(await appli.finirAchat()).toBeNull();
+    expect(restaurer).not.toHaveBeenCalled();
   });
 });
 

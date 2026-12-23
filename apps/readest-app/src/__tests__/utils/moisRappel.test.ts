@@ -13,9 +13,10 @@ vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({ seraRenouvele: () => seraRe
 
 import { MOIS } from '@/libs/ouiread/mois/mois';
 import { type EtatMois, etatVide } from '@/libs/ouiread/mois/progression';
-import { lireMois, noterEssai, relireEssai } from '@/utils/moisAppli';
+import { lireMois, relireEssai } from '@/utils/moisAppli';
 import {
   finADire,
+  noterEssai,
   noterFinDite,
   oublierHeure,
   pageDuRappel,
@@ -116,21 +117,24 @@ describe('the end of a trial, said by the app itself', () => {
   const le = (jour: number, h: number) => new Date(2026, 11, jour, h);
   const essai = { fin: le(30, 15).toISOString(), prix: '59,99 € par an' };
   const quand = () => rappelEssai().map((r) => r.at);
-  const dire = { jour: '30 décembre', prix: '59,99 € par an' };
+  const dire = {
+    jour: '30 décembre',
+    suite: 'Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : 59,99 € par an.',
+  };
 
   it('from the hour of the warning on, until the reader sees it', () => {
     vi.useFakeTimers({ now: le(28, 9) });
     poser({ faits, essai });
-    expect(finADire()).toBeNull();
+    expect(finADire(true)).toBeNull();
     expect(quand()).toEqual(['2026-12-28T10:00']);
     vi.setSystemTime(le(28, 12));
-    expect(finADire()).toEqual(dire);
+    expect(finADire(true)).toEqual(dire);
     // Closed without a look: the phone says it the next day.
     expect(quand()).toEqual(['2026-12-29T10:00']);
     vi.setSystemTime(le(29, 20));
-    expect(finADire()).toEqual(dire);
+    expect(finADire(true)).toEqual(dire);
     noterFinDite();
-    expect(finADire()).toBeNull();
+    expect(finADire(true)).toBeNull();
     expect(quand()).toEqual([]);
   });
 
@@ -140,7 +144,23 @@ describe('the end of a trial, said by the app itself', () => {
     noterFinDite();
     expect(quand()).toEqual(['2026-12-28T10:00']);
     vi.setSystemTime(le(28, 11));
-    expect(finADire()).toEqual(dire);
+    expect(finADire(true)).toEqual(dire);
+  });
+
+  it('where the phone may not say it: at the first opening from the day before, once', () => {
+    vi.useFakeTimers({ now: le(26, 20) });
+    poser({ faits, essai });
+    expect(finADire(false)).toBeNull();
+    vi.setSystemTime(le(27, 8));
+    expect(finADire(true)).toBeNull();
+    expect(finADire(false)).toEqual(dire);
+    noterFinDite();
+    vi.setSystemTime(le(28, 12));
+    expect(finADire(false)).toBeNull();
+    // First opened two days before, early.
+    vi.setSystemTime(le(28, 8));
+    poser({ faits, essai });
+    expect(finADire(false)).toEqual(dire);
   });
 
   it('an iPhone does not say it when it is too late to pay nothing', () => {
@@ -152,18 +172,19 @@ describe('the end of a trial, said by the app itself', () => {
   it('nothing to say once it is stopped, or over', () => {
     vi.useFakeTimers({ now: le(28, 12) });
     poser({ faits, essai: { ...essai, arrete: true } });
-    expect(finADire()).toBeNull();
+    expect(finADire(true)).toBeNull();
     poser({ faits, essai });
     vi.setSystemTime(le(30, 16));
-    expect(finADire()).toBeNull();
+    expect(finADire(true)).toBeNull();
   });
 
   it('also for a trial taken elsewhere, by a reader who began no month', () => {
     vi.useFakeTimers({ now: le(23, 15) });
-    noterEssai(essai);
+    void noterEssai(essai);
     expect(rappelsDuMois()).toEqual({
       quotidien: false,
       rappels: [expect.objectContaining({ at: '2026-12-28T10:00', title: FIN })],
+      annonce: '2026-12-28',
     });
     expect(pageDuRappel()).toBe('/defi');
     vi.setSystemTime(le(28, 10));

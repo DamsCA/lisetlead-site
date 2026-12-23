@@ -53,6 +53,7 @@ import {
   noterArrivant,
   retrouverMois,
 } from '@/utils/moisAppli';
+import { noterEssai } from '@/utils/moisRappel';
 import { activerRappel, etatRappel, replanifierRappel } from '@/utils/rappelAppli';
 import { RAPPEL_DU_MOIS } from '@/utils/rappelNatif';
 import { Promesse, Question } from './Accueil';
@@ -163,11 +164,7 @@ export default function Mois() {
       }
       mesurer('achat_reussi');
       const { fin, essai } = achat;
-      if (essai) {
-        changerMois((e) => ({ ...e, essai: { fin, prix: essai } }));
-        // The app may be closed before the next screen, and not opened again in time.
-        void replanifierRappel();
-      }
+      if (essai) void noterEssai({ fin, prix: essai });
       // The new plan is in the next sign-in token.
       await refresh();
       setVue({ nom: 'heure', ouverture: true });

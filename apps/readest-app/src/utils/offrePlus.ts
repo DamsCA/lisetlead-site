@@ -8,6 +8,8 @@ import { isWebAppPlatform } from '@/services/environment';
 // components/OffrePlus.tsx draws it.
 
 export const OFFRE_PLUS = 'lel-offre-plus';
+/** Bought on the account page, with free days: the window says when they end. */
+export const PLUS_OUVERT = 'lel-plus-ouvert';
 
 export type RaisonOffre = 'voix' | 'traduction' | 'livre';
 

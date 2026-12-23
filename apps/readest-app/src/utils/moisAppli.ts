@@ -53,16 +53,6 @@ export const changerMois = (changer: (e: EtatMois) => EtatMois): EtatMois => {
 };
 
 /**
- * A free trial begun elsewhere than in the month: its end is said, and reminded,
- * here too, whether or not the reader has begun a month.
- */
-export const noterEssai = (essai: NonNullable<EtatMois['essai']>) => {
-  changerMois((e) => ({ ...e, essai }));
-  // The app may be closed now, and not opened again before the end.
-  void import('@/utils/rappelAppli').then((r) => r.replanifierRappel());
-};
-
-/**
  * A trial stopped in the store is no longer followed by a payment. The store is
  * asked at each opening while the trial lasts. True when that changed.
  */

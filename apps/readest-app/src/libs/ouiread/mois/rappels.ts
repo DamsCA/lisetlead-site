@@ -24,6 +24,13 @@ export const finProche = (e: EtatMois, maintenant: Date): boolean => {
   return !!fin && fin.getTime() - maintenant.getTime() < (JOURS_AVANT_FIN + 1) * 86_400_000;
 };
 
+/**
+ * What follows a free trial. « Si »: stopped in the store, it may still be unknown
+ * here, for want of a network.
+ */
+export const suiteEssai = (prix: string) =>
+  `Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : ${prix}.`;
+
 export const TEXTES = {
   jour: (n: number, titre: string, minutes: number) => ({
     title: `Séance ${n} : ${titre}`,
@@ -36,7 +43,7 @@ export const TEXTES = {
   // With the date: it may be read a day late, on a phone that was off.
   essai: (jour: string, prix: string) => ({
     title: `Votre essai se termine le ${jour}`,
-    body: `Si vous ne l’avez pas arrêté, votre abonnement commence ce jour-là : ${prix}. Pour l’arrêter à temps, touchez ici aujourd’hui.`,
+    body: `${suiteEssai(prix)} Pour l’arrêter à temps, touchez ici aujourd’hui.`,
   }),
 };
 

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // announced whatever else is off.
 
 type Prevu = { at: string; title: string; always?: boolean };
-const telephone = { enabled: false, prevus: [] as Prevu[] };
+const telephone = { enabled: false, permission: 'granted', prevus: [] as Prevu[] };
 vi.mock('@/services/environment', () => ({
   isTauriAppPlatform: () => true,
   isWebAppPlatform: () => false,
@@ -21,10 +21,13 @@ vi.mock('@/utils/supabase', () => ({ supabase: {} }));
 vi.mock('@/utils/rappelNatif', () => ({
   readingReminderState: async () => ({
     enabled: telephone.enabled,
-    permission: 'granted',
+    permission: telephone.permission,
     opened: false,
   }),
-  requestReadingReminderPermission: async () => ({ permission: 'granted' }),
+  requestReadingReminderPermission: async () => {
+    if (telephone.permission === 'prompt') telephone.permission = 'granted';
+    return { permission: telephone.permission };
+  },
   setReadingReminders: async (r: { enabled: boolean; reminders: Prevu[] }) => {
     telephone.enabled = r.enabled;
     telephone.prevus = r.reminders;
@@ -38,6 +41,7 @@ import {
   couperNotifications,
   etatNotifications,
 } from '@/utils/notifications';
+import { noterEssai } from '@/utils/moisRappel';
 import {
   activerRappel,
   rafraichirRappel,
@@ -57,7 +61,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-23T08:00:00') });
   memoire.clear();
   memoire.set('token', 'plus');
-  Object.assign(telephone, { enabled: false, prevus: [] });
+  Object.assign(telephone, { enabled: false, permission: 'granted', prevus: [] });
   vi.stubGlobal('localStorage', {
     getItem: (c: string) => memoire.get(c) ?? null,
     setItem: (c: string, v: string) => void memoire.set(c, v),
@@ -116,6 +120,17 @@ describe('the challenge’s reminder and the guided month', () => {
     expect([...telephone.prevus].map(jour)).toEqual([...telephone.prevus].map(jour).sort());
   });
 
+  it('that day stays without the challenge’s, also once the warning is past', async () => {
+    await activerNotifications();
+    poser({ essai });
+    vi.setSystemTime(new Date('2026-12-26T12:00:00'));
+    await rafraichirRappel();
+    const jours = telephone.prevus.map((r) => r.at.slice(0, 10));
+    expect(jours).not.toContain('2026-12-26');
+    expect(new Set(jours).size).toBe(jours.length);
+    expect(heures()).toContain('19:00');
+  });
+
   it('turned off, nothing is left but the end of a trial', async () => {
     poser({ heure: '21:00', essai });
     await activerRappel();
@@ -138,6 +153,15 @@ describe('the challenge’s reminder and the guided month', () => {
     expect(heures()).toEqual(new Set(['21:00']));
   });
 
+  it('after a trial, the switch for the daily reminder does not say « on » for nothing', async () => {
+    poser({ faits: {}, essai });
+    await activerRappel();
+    vi.setSystemTime(new Date('2026-12-29T08:00:00'));
+    await rafraichirRappel();
+    expect(telephone.prevus).toEqual([]);
+    expect(await etatNotifications()).toBe('a_proposer');
+  });
+
   it('signed out, the trial still goes on in the store: its end is announced', async () => {
     poser({ heure: '21:00', essai });
     await activerRappel();
@@ -146,5 +170,49 @@ describe('the challenge’s reminder and the guided month', () => {
     expect(telephone.prevus.map((r) => r.title)).toEqual([FIN]);
     await reprendreRappel();
     expect(telephone.prevus.length).toBeGreaterThan(1);
+  });
+});
+
+// Taken in the Plus window, or on the account page, by a reader without a month nor any
+// reminder.
+describe('a free trial begun elsewhere than in the month', () => {
+  const titres = () => telephone.prevus.map((r) => r.title);
+
+  it('notifications allowed: its end is planned at once, and nothing else', async () => {
+    expect(await noterEssai(essai)).toEqual({ le: '26 décembre', etat: 'actives' });
+    expect(telephone.enabled).toBe(true);
+    expect(titres()).toEqual([FIN]);
+    // The switch for the daily reminder stays off, at each opening too.
+    expect(await etatNotifications()).toBe('a_proposer');
+    await rafraichirRappel();
+    expect(titres()).toEqual([FIN]);
+  });
+
+  it('the phone was never asked: the reader is, and it is planned with a yes', async () => {
+    telephone.permission = 'prompt';
+    expect(await noterEssai(essai)).toEqual({ le: '26 décembre', etat: 'a_proposer' });
+    expect(titres()).toEqual([]);
+    expect(await activerRappel()).toBe('actives');
+    expect(titres()).toEqual([FIN]);
+  });
+
+  it('blocked, then allowed in the phone’s settings: planned at the next opening', async () => {
+    telephone.permission = 'denied';
+    expect((await noterEssai(essai)).etat).toBe('bloquees');
+    await rafraichirRappel();
+    expect(titres()).toEqual([]);
+    telephone.permission = 'granted';
+    await rafraichirRappel();
+    expect(titres()).toEqual([FIN]);
+  });
+
+  it('noted too late for the phone: no day is promised', async () => {
+    vi.setSystemTime(new Date('2026-12-28T11:00:00'));
+    expect((await noterEssai(essai)).le).toBe('');
+  });
+
+  it('no trial: allowed notifications are not turned on by an opening', async () => {
+    await rafraichirRappel();
+    expect(telephone.enabled).toBe(false);
   });
 });

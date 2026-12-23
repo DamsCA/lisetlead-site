@@ -6,7 +6,7 @@ import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
 import type { FinADire } from '@/utils/moisRappel';
-import { rafraichirRappel, replanifierRappel } from '@/utils/rappelAppli';
+import { etatRappel, rafraichirRappel, replanifierRappel } from '@/utils/rappelAppli';
 import { RAPPEL_DU_MOIS, RAPPEL_TOUCHE } from '@/utils/rappelNatif';
 
 // Phone apps only: each time the app is opened or comes back to the front, the
@@ -38,7 +38,8 @@ export default function RappelLecture() {
       if (!MOIS_POSSIBLE) return;
       const { relireEssai } = await import('@/utils/moisAppli');
       if (await relireEssai()) await replanifierRappel();
-      setFin((await import('@/utils/moisRappel')).finADire());
+      const { finADire } = await import('@/utils/moisRappel');
+      setFin(finADire((await etatRappel()) === 'actives'));
     };
     const auRetour = () => {
       if (document.visibilityState !== 'visible') return;
@@ -85,7 +86,7 @@ export default function RappelLecture() {
       <h2 className='text-balance text-lg font-bold leading-snug'>
         Votre essai se termine le {fin.jour}.
       </h2>
-      <p className='mt-1 text-[15px] leading-relaxed text-[#f3ecdd]/85'>Ensuite, {fin.prix}.</p>
+      <p className='mt-1 text-[15px] leading-relaxed text-[#f3ecdd]/85'>{fin.suite}</p>
       <div className='mt-4 flex gap-3'>
         <button
           type='button'

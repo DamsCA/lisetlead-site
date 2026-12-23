@@ -15,6 +15,7 @@ import type { PlanType } from '@/types/quota';
 import { navigateToLibrary } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
 import { mesurer } from '@/utils/mesure';
+import { PLUS_OUVERT } from '@/utils/offrePlus';
 import { formatPrix } from '@/utils/prix';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getPlanDetails } from './utils/plan';
@@ -190,19 +191,18 @@ const ProfilePage = () => {
     const achat = await faire().catch(() => null);
     if (achat?.ok) {
       mesurer('achat_reussi');
-      if (achat.essai) {
-        // Its end is announced (utils/moisRappel.ts).
-        const { noterEssai } = await import('@/utils/moisAppli');
-        noterEssai({ fin: achat.fin, prix: achat.essai });
-      }
+      // Free days: the Plus window notes their end, says it, and offers to announce it.
+      if (achat.essai) window.dispatchEvent(new CustomEvent(PLUS_OUVERT, { detail: achat }));
       // The new plan is in the next sign-in token.
       await refresh();
-      eventDispatcher.dispatch('toast', {
-        type: 'success',
-        timeout: 6000,
-        message:
-          'Lis et Lead Plus est ouvert : toute la bibliothèque, la traduction IA et les voix premium.',
-      });
+      if (!achat.essai) {
+        eventDispatcher.dispatch('toast', {
+          type: 'success',
+          timeout: 6000,
+          message:
+            'Lis et Lead Plus est ouvert : toute la bibliothèque, la traduction IA et les voix premium.',
+        });
+      }
     } else if (achat?.raison !== 'ferme') {
       eventDispatcher.dispatch('toast', {
         type: 'info',

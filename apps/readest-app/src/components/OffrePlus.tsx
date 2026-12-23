@@ -27,7 +27,8 @@ import {
 } from '@/libs/payment/iap/boutiqueAppli';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { acheterLivre, prixLivreUnite, type PrixUnite } from '@/libs/ouiread/catalogueClient';
-import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
+import type { Annonce } from '@/utils/moisRappel';
+import { OFFRE_PLUS, PLUS_OUVERT, type DetailOffre } from '@/utils/offrePlus';
 import { openExternalUrl } from '@/utils/open';
 import { formatPrix as prix } from '@/utils/prix';
 
@@ -128,18 +129,34 @@ const textes = (d: DetailOffre) => {
   };
 };
 
-/** « 30 décembre », when the purchase begins with free days. */
-const finEssai = (achat: Extract<Achat, { ok: true }>) =>
-  achat.essai
-    ? new Date(achat.fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
-    : '';
+type Reussi = Extract<Achat, { ok: true }>;
 
-/** Begun with free days: their end is announced (utils/moisRappel.ts). */
-const noterFinEssai = async (achat: Extract<Achat, { ok: true }>) => {
-  if (!achat.essai) return;
+/** Store apps: Plus is open. */
+interface Ouvert {
+  /** « 30 décembre », when it begins with free days. */
+  finEssai: string;
+  /** What the phone will say before that end. */
+  annonce?: Annonce;
+}
+
+/** Begun with free days: their end is noted, and announced (utils/moisRappel.ts). */
+const preparer = async ({ essai, fin }: Reussi): Promise<Ouvert> => {
+  if (!essai) return { finEssai: '' };
   // Loaded here only: the site never needs the month.
-  const { noterEssai } = await import('@/utils/moisAppli');
-  noterEssai({ fin: achat.fin, prix: achat.essai });
+  const { noterEssai } = await import('@/utils/moisRappel');
+  const annonce = await noterEssai({ fin, prix: essai });
+  const jour = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  return { finEssai: jour, annonce };
+};
+
+/** What the reader is told of that announcement; when it is still to be allowed, a button is. */
+const motAnnonce = ({ le, etat }: Annonce) => {
+  if (!le) return '';
+  if (etat === 'actives') return ` Un rappel viendra le ${le}.`;
+  if (etat === 'bloquees') {
+    return ' Notez la date : votre téléphone bloque les notifications de Lis et Lead.';
+  }
+  return '';
 };
 
 export default function OffrePlus() {
@@ -149,7 +166,7 @@ export default function OffrePlus() {
   const [envoi, setEnvoi] = useState(false);
   // Store apps: what the store or our check answered, and Plus once it is open.
   const [mot, setMot] = useState('');
-  const [ouvert, setOuvert] = useState<{ finEssai: string } | null>(null);
+  const [ouvert, setOuvert] = useState<Ouvert | null>(null);
 
   // Store apps: paid, and Plus is not open yet. The app was closed, or lost its
   // network, before that; or a parent, or a bank, agreed later. Finished at the
@@ -164,12 +181,15 @@ export default function OffrePlus() {
       if (document.visibilityState !== 'visible') return;
       const achat = await finirAchat().catch(() => null);
       if (!achat?.ok) return;
-      await noterFinEssai(achat);
+      const etat = await preparer(achat);
       const jeton = localStorage.getItem('token');
-      if (jeton && getSubscriptionPlan(jeton) === 'plus') return;
-      await refresh();
-      if (montree.current) {
-        setOuvert({ finEssai: finEssai(achat) });
+      const deja = !!jeton && getSubscriptionPlan(jeton) === 'plus';
+      // Free days: the reader is told when they end. The month's screens say it too.
+      const aDire = !!achat.essai && !window.location.pathname.startsWith('/mois');
+      if (deja && !aDire) return;
+      if (!deja) await refresh();
+      if (montree.current || aDire) {
+        setOuvert(etat);
         return;
       }
       eventDispatcher.dispatch('toast', {
@@ -210,8 +230,15 @@ export default function OffrePlus() {
         if (o.unite) mesurer('livre_achat_vu');
       });
     };
+    const montrer = (e: Event) => {
+      void preparer((e as CustomEvent<Reussi>).detail).then(setOuvert);
+    };
     window.addEventListener(OFFRE_PLUS, ouvrir);
-    return () => window.removeEventListener(OFFRE_PLUS, ouvrir);
+    window.addEventListener(PLUS_OUVERT, montrer);
+    return () => {
+      window.removeEventListener(OFFRE_PLUS, ouvrir);
+      window.removeEventListener(PLUS_OUVERT, montrer);
+    };
   }, []);
 
   const fermer = () => {
@@ -228,20 +255,78 @@ export default function OffrePlus() {
   const retour = useRef(fermer);
   retour.current = fermer;
   useKeyDownActions({
-    enabled: STORE_APP && !!detail && !!user,
+    enabled: STORE_APP && !!(detail || ouvert) && !!user,
     onCancel: () => retour.current(),
   });
 
   /** Plus is open: a full load, so that the voice, the translation and the library start again with it. */
   const continuer = () => {
-    if (detail?.raison === 'livre' && detail.id) {
+    if (!detail) {
+      // Opened from elsewhere: nothing was waiting for it.
+      setOuvert(null);
+    } else if (detail.raison === 'livre' && detail.id) {
       window.location.assign(`/library?livre=${encodeURIComponent(detail.id)}`);
     } else {
       window.location.reload();
     }
   };
 
-  if (!detail || !user) return null;
+  const prevenir = async () => {
+    setEnvoi(true);
+    const { activerRappel } = await import('@/utils/rappelAppli');
+    const oui = (await activerRappel()) === 'actives';
+    mesurer(oui ? 'notif_acceptee' : 'notif_refusee');
+    const etat = oui ? 'actives' : 'bloquees';
+    setOuvert((o) => (o?.annonce ? { ...o, annonce: { ...o.annonce, etat } } : o));
+    setEnvoi(false);
+  };
+
+  if (!user) return null;
+
+  if (ouvert) {
+    const { finEssai, annonce } = ouvert;
+    const proposer = !!annonce?.le && annonce.etat === 'a_proposer';
+    return createPortal(
+      <div className='lel-offre' role='dialog' aria-modal='true' aria-labelledby='lel-offre-titre'>
+        <style>{STYLES}</style>
+        <div className='lel-offre__carte'>
+          <h2 id='lel-offre-titre' className='lel-offre__titre'>
+            Lis et Lead Plus est ouvert
+          </h2>
+          <p className='lel-offre__texte'>
+            Toute la bibliothèque, la traduction IA et les voix premium vous attendent.
+            {finEssai &&
+              ` Votre essai se termine le ${finEssai}. Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, dans ${NOM_BOUTIQUE}.`}
+            {annonce && motAnnonce(annonce)}
+          </p>
+          {proposer && (
+            <button
+              type='button'
+              className='lel-offre__oui'
+              disabled={envoi}
+              onClick={() => void prevenir()}
+            >
+              Me prévenir le {annonce.le}
+            </button>
+          )}
+          <button
+            type='button'
+            className={proposer ? 'lel-offre__non' : 'lel-offre__oui'}
+            onClick={continuer}
+          >
+            {!detail
+              ? 'Continuer'
+              : detail.raison === 'livre' && detail.id
+                ? 'Ouvrir le livre'
+                : 'Reprendre ma lecture'}
+          </button>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  if (!detail) return null;
   const t = textes(detail);
   const essai = offre?.essai ?? 0;
   const muette = STORE_APP && !!offre && !offre.mois && !offre.an;
@@ -258,10 +343,10 @@ export default function OffrePlus() {
     const achat = await faire().catch(() => null);
     if (achat?.ok) {
       mesurer('achat_reussi');
-      await noterFinEssai(achat);
+      const etat = await preparer(achat);
       // The new plan is in the next sign-in token.
       await refresh();
-      setOuvert({ finEssai: finEssai(achat) });
+      setOuvert(etat);
     } else if (!achat) setMot(BOUTIQUE_MUETTE);
     else if (achat.raison !== 'ferme') setMot(REFUS[achat.raison]);
     setEnvoi(false);
@@ -310,28 +395,6 @@ export default function OffrePlus() {
   const mois = offre?.mois;
   const an = offre?.an;
   const unite = detail.raison === 'livre' && detail.id ? offre?.unite : null;
-
-  if (ouvert) {
-    return createPortal(
-      <div className='lel-offre' role='dialog' aria-modal='true' aria-labelledby='lel-offre-titre'>
-        <style>{STYLES}</style>
-        <div className='lel-offre__carte'>
-          <h2 id='lel-offre-titre' className='lel-offre__titre'>
-            Lis et Lead Plus est ouvert
-          </h2>
-          <p className='lel-offre__texte'>
-            Toute la bibliothèque, la traduction IA et les voix premium vous attendent.
-            {ouvert.finEssai &&
-              ` Votre essai se termine le ${ouvert.finEssai}. Pour ne rien payer, arrêtez-le ${AVANT_LA_FIN}, dans ${NOM_BOUTIQUE}.`}
-          </p>
-          <button type='button' className='lel-offre__oui' onClick={continuer}>
-            {detail.raison === 'livre' && detail.id ? 'Ouvrir le livre' : 'Reprendre ma lecture'}
-          </button>
-        </div>
-      </div>,
-      document.body,
-    );
-  }
 
   return createPortal(
     <div
