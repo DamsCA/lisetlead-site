@@ -20,10 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # L'appli d'avant (e01830b), et celle qui joue elle-meme un son muet (a123631).
-          - { n: avant, run: '51360621390', duree: 75 }
-          - { n: apres, run: '51392312934', duree: 150 }
-          - { n: apres-2, run: '51392312934', duree: 150 }
+          # L'appli qui joue elle-meme un son muet (a123631), et celle d'avant (e01830b).
+          - { n: boutons, run: '51392312934', duree: 60, pause: oui }
+          - { n: avant-b, run: '51360621390', duree: 75, pause: non }
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -72,7 +71,7 @@ jobs:
           xcrun simctl launch "$id" com.lisetlead.app
           xcodebuild build-for-testing -project $P -scheme Poche -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
           seance() {
-            TEST_RUNNER_POCHE_S=${{ matrix.duree }} xcodebuild test-without-building -project $P -scheme Poche -destination "id=$id" -derivedDataPath /tmp/dd -only-testing:PocheUI/Poche/$1 > $S/xcodebuild-$2.txt 2>&1 &
+            TEST_RUNNER_POCHE_S=${{ matrix.duree }} TEST_RUNNER_POCHE_PAUSE=${{ matrix.pause }} xcodebuild test-without-building -project $P -scheme Poche -destination "id=$id" -derivedDataPath /tmp/dd -only-testing:PocheUI/Poche/$1 > $S/xcodebuild-$2.txt 2>&1 &
             local x=$!
             for i in $(seq 1 300); do [ -f $S/pret-$2 ] && break; sleep 1; done
             xcrun simctl launch "$id" com.lisetlead.app; sleep 2; touch $S/va-$2

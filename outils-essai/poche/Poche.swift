@@ -9,6 +9,33 @@ final class Poche: XCTestCase {
 
   func dors(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
   func verrou() { XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")) }
+  /// Ce qu'iOS dit de lui-meme : 1 = verrouille. Sans regarder l'appli.
+  func etat(_ nom: String) -> UInt64 {
+    typealias Inscrire = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<Int32>) -> UInt32
+    typealias Lire = @convention(c) (Int32, UnsafeMutablePointer<UInt64>) -> UInt32
+    typealias Rendre = @convention(c) (Int32) -> UInt32
+    let tout = UnsafeMutableRawPointer(bitPattern: -2)
+    guard let a = dlsym(tout, "notify_register_check"), let b = dlsym(tout, "notify_get_state"), let c = dlsym(tout, "notify_cancel") else { return 9 }
+    var jeton: Int32 = 0, v: UInt64 = 8
+    guard unsafeBitCast(a, to: Inscrire.self)("com.apple.springboard.\(nom)", &jeton) == 0 else { return 7 }
+    _ = unsafeBitCast(b, to: Lire.self)(jeton, &v); _ = unsafeBitCast(c, to: Rendre.self)(jeton)
+    return v
+  }
+  /// Sur un Mac lent, un appui peut etre pris pour un appui long, et rien ne se verrouille.
+  func verrouiller() -> Bool {
+    for n in 1...4 {
+      verrou()
+      let t = Date()
+      while etat("lockstate") != 1 && Date().timeIntervalSince(t) < 12 { dors(0.5) }
+      note("appui \(n) : verrou \(etat("lockstate")), ecran eteint \(etat("hasBlankedScreen"))")
+      if etat("lockstate") == 1 || etat("hasBlankedScreen") == 1 { return true }
+      let e = app.state.rawValue
+      note("etat de l'appli \(e)")
+      if e == 2 || e == 3 { return true }
+      dors(3)
+    }
+    return false
+  }
   func note(_ t: String) {
     NSLog("POCHE === %@", t)
     let f = "\(dossier)/notes.txt", deja = (try? String(contentsOfFile: f, encoding: .utf8)) ?? ""
@@ -31,12 +58,16 @@ final class Poche: XCTestCase {
     return true
   }
   func voix() -> Int {
-    let d = app.debugDescription
-    let r = try! NSRegularExpression(pattern: "label: '(\\d+):(\\d\\d)'")
-    guard let m = r.firstMatch(in: d, range: NSRange(d.startIndex..., in: d)),
-      let x = Int(d[Range(m.range(at: 1), in: d)!]), let y = Int(d[Range(m.range(at: 2), in: d)!]) else { return -1 }
-    return x * 60 + y
+    let r = try! NSRegularExpression(pattern: "'(\\d+):(\\d\\d)'")
+    for _ in 1...3 {
+      let d = app.debugDescription
+      if let m = r.firstMatch(in: d, range: NSRange(d.startIndex..., in: d)),
+        let x = Int(d[Range(m.range(at: 1), in: d)!]), let y = Int(d[Range(m.range(at: 2), in: d)!]) { return x * 60 + y }
+      ecris("voix-introuvable", d); dors(3)
+    }
+    return -1
   }
+  func ecris(_ nom: String, _ t: String) { try? t.write(toFile: "\(dossier)/\(nom).txt", atomically: true, encoding: .utf8) }
   func photo(_ nom: String) {
     try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dossier)/\(nom).png"))
   }
@@ -65,12 +96,33 @@ final class Poche: XCTestCase {
     photo("commence"); note("voix \(voix())")
   }
 
+  /// Pause, puis lecture, sans deverrouiller : l'appli doit rester eveillee entre les deux.
+  func boutonsDeLEcranVerrouille() {
+    let ecran = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    ecris("ecran-verrouille", ecran.debugDescription)
+    func touche(_ noms: [String]) -> Bool {
+      let b = ecran.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", noms)).firstMatch
+      guard b.waitForExistence(timeout: 20) else { note("pas de bouton \(noms[0])"); return false }
+      b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); note("bouton « \(b.label) » touche")
+      return true
+    }
+    guard touche(["Pause", "Mettre en pause", "Suspendre"]) else { return }
+    dors(6); photo("en-pause"); ecris("en-pause", ecran.debugDescription); dors(40)
+    if etat("hasBlankedScreen") == 1 { verrou(); dors(6) }
+    if touche(["Lire", "Lecture", "Jouer", "Play"]) { dors(8); photo("reprise"); ecris("reprise", ecran.debugDescription); dors(45) }
+  }
+
   // 2. Le telephone en poche. L'appli n'est pas touchee avant le reveil.
   func testPoche() {
     let s = Double(ProcessInfo.processInfo.environment["POCHE_S"] ?? "") ?? 75
-    rendezVous("poche"); dors(3)
-    note("verrouille \(Int(s))"); verrou(); dors(s); note("rallume"); verrou(); dors(2.5)
-    photo("verrouille"); XCUIDevice.shared.press(.home); dors(3)
+    rendezVous("poche"); dors(10)
+    let vrai = verrouiller()
+    note("verrouille \(Int(s)) : \(vrai ? "oui" : "NON")"); dors(s)
+    note("rallume (verrou \(etat("lockstate")))"); verrou(); dors(10)
+    photo("verrouille")
+    if ProcessInfo.processInfo.environment["POCHE_PAUSE"] == "oui" { boutonsDeLEcranVerrouille() }
+    if etat("hasBlankedScreen") == 1 { verrou(); dors(3) }
+    note("deverrouille (verrou \(etat("lockstate")))"); XCUIDevice.shared.press(.home); dors(3)
     note("deverrouille, etat \(app.state.rawValue)")
     if app.state != .runningForeground { app.activate(); dors(3) }
     note("voix \(voix())"); photo("deverrouille")
