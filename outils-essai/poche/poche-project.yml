@@ -1,0 +1,20 @@
+name: Poche
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  PocheHote:
+    type: application
+    platform: iOS
+    sources: [Hote.swift]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, INFOPLIST_KEY_UILaunchScreen_Generation: YES, PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.poche.hote, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+  PocheUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Poche.swift]
+    dependencies: [{ target: PocheHote }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.poche.ui, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+schemes:
+  Poche:
+    build: { targets: { PocheHote: all, PocheUI: [test] } }
+    test: { targets: [PocheUI] }

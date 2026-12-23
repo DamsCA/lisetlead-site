@@ -1,0 +1,78 @@
+import XCTest
+
+// Telephone en poche, sans l'aide de l'outil d'essai : une appli lancee par XCUITest recoit
+// de lui une garantie (« Developer testing ») qui interdit a iOS de l'endormir. Ici l'appli
+// est lancee par « simctl launch », et l'ecran est verrouille par une autre seance d'essai.
+final class Poche: XCTestCase {
+  let app = XCUIApplication(bundleIdentifier: "com.lisetlead.app")
+  let dossier = "/tmp/poche"
+
+  func dors(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
+  func verrou() { XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")) }
+  func note(_ t: String) {
+    NSLog("POCHE === %@", t)
+    let f = "\(dossier)/notes.txt", deja = (try? String(contentsOfFile: f, encoding: .utf8)) ?? ""
+    try? (deja + "\(Int(Date().timeIntervalSince1970)) \(t)\n").write(toFile: f, atomically: true, encoding: .utf8)
+  }
+  /// Le script du Mac remet l'appli au premier plan, puis le dit.
+  func rendezVous(_ nom: String) {
+    try? "oui".write(toFile: "\(dossier)/pret-\(nom)", atomically: true, encoding: .utf8)
+    let fin = Date(timeIntervalSinceNow: 90)
+    while !FileManager.default.fileExists(atPath: "\(dossier)/va-\(nom)") && Date() < fin { dors(0.3) }
+  }
+  func bouton(_ t: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "(elementType == %d OR elementType == %d) AND label CONTAINS %@",
+      XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.link.rawValue, t)).firstMatch
+  }
+  func toucher(_ t: String, _ s: Double) -> Bool {
+    let b = bouton(t)
+    guard b.waitForExistence(timeout: s) else { return false }
+    b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); dors(1.5)
+    return true
+  }
+  func voix() -> Int {
+    let d = app.debugDescription
+    let r = try! NSRegularExpression(pattern: "label: '(\\d+):(\\d\\d)'")
+    guard let m = r.firstMatch(in: d, range: NSRange(d.startIndex..., in: d)),
+      let x = Int(d[Range(m.range(at: 1), in: d)!]), let y = Int(d[Range(m.range(at: 2), in: d)!]) else { return -1 }
+    return x * 60 + y
+  }
+  func photo(_ nom: String) {
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dossier)/\(nom).png"))
+  }
+
+  // 1. La voix de la premiere seance, au premier plan.
+  func testCommencer() {
+    rendezVous("commencer")
+    let t0 = Date()
+    var vu = ""
+    while vu.isEmpty && Date().timeIntervalSince(t0) < 260 {
+      for t in ["Je n’ai pas le temps", "Écouter la première séance", "Reprendre"] where vu.isEmpty && bouton(t).exists { vu = t }
+      if vu.isEmpty { dors(2) }
+    }
+    note("premier ecran « \(vu) »")
+    if vu == "Je n’ai pas le temps" { _ = toucher(vu, 5); vu = "Écouter la première séance" }
+    if !vu.isEmpty { _ = toucher(vu, 60) }
+    var a = voix()
+    let t1 = Date()
+    while Date().timeIntervalSince(t1) < 90 {
+      dors(4)
+      let b = voix()
+      if a >= 0 && b > a { a = b; break }
+      if a >= 0 && b == a && bouton("Écouter").exists { _ = toucher("Écouter", 2) }
+      a = b
+    }
+    photo("commence"); note("voix \(voix())")
+  }
+
+  // 2. Le telephone en poche. L'appli n'est pas touchee avant le reveil.
+  func testPoche() {
+    let s = Double(ProcessInfo.processInfo.environment["POCHE_S"] ?? "") ?? 75
+    rendezVous("poche"); dors(3)
+    note("verrouille \(Int(s))"); verrou(); dors(s); note("rallume"); verrou(); dors(2.5)
+    photo("verrouille"); XCUIDevice.shared.press(.home); dors(3)
+    note("deverrouille, etat \(app.state.rawValue)")
+    if app.state != .runningForeground { app.activate(); dors(3) }
+    note("voix \(voix())"); photo("deverrouille")
+  }
+}

@@ -1,0 +1,91 @@
+name: Essai du telephone en poche sur iPhone simule
+
+# ESSAI seulement : la vraie appli, lancee sans l'outil d'essai d'Apple (il interdirait a
+# iOS de l'endormir), la voix en route, puis l'ecran verrouille.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/poche/**'
+      - '.github/workflows/essai-poche-iphone.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-poche-iphone-${{ github.sha }}
+jobs:
+  poche:
+    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # L'appli d'avant (e01830b), et celle qui joue elle-meme un son muet (a123631).
+          - { n: avant, run: '51360621390', duree: 75 }
+          - { n: apres, run: '51392312934', duree: 150 }
+          - { n: apres-2, run: '51392312934', duree: 150 }
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: l'appli deja construite, et xcodegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ matrix.run }}
+        run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n appli-simulateur-x86_64 -D recu
+          tar xzf recu/*.tgz && ls -d *.app
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: un Xcode qui a son simulateur
+        run: |
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: telephone en poche
+        run: |
+          set +e -uo pipefail
+          S=/tmp/poche; rm -rf $S; mkdir -p $S; appli=$(ls -d *.app | head -1)
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          k=max(t[0] for t in l); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])")
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array fr-FR
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float 10
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl install "$id" "$appli" || exit 1
+          exe=$(plutil -extract CFBundleExecutable raw "$appli/Info.plist"); echo "programme : $exe"
+          xcrun simctl spawn "$id" log stream --level info --style compact --predicate 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS "cquiring assertion" OR eventMessage CONTAINS "nvalidating assertion" OR eventMessage CONTAINS "running-suspended")' > $S/garanties.txt 2>&1 &
+          xcrun simctl spawn "$id" log stream --level info --style compact --predicate 'process == "'"$exe"'" AND (NOT subsystem BEGINSWITH "com.apple." OR category == "ProcessSuspension")' > $S/appli.txt 2>&1 &
+          (cd outils-essai/poche && xcodegen generate --quiet --spec poche-project.yml)
+          P=outils-essai/poche/Poche.xcodeproj
+          xcrun simctl launch "$id" com.lisetlead.app
+          xcodebuild build-for-testing -project $P -scheme Poche -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
+          seance() {
+            TEST_RUNNER_POCHE_S=${{ matrix.duree }} xcodebuild test-without-building -project $P -scheme Poche -destination "id=$id" -derivedDataPath /tmp/dd -only-testing:PocheUI/Poche/$1 > $S/xcodebuild-$2.txt 2>&1 &
+            local x=$!
+            for i in $(seq 1 300); do [ -f $S/pret-$2 ] && break; sleep 1; done
+            xcrun simctl launch "$id" com.lisetlead.app; sleep 2; touch $S/va-$2
+            wait $x; grep -E "error:|Test Case.*(passed|failed)" $S/xcodebuild-$2.txt | cut -c1-200
+          }
+          seance testCommencer commencer
+          seance testPoche poche
+          sleep 2; kill $(jobs -p) 2>/dev/null
+          python3 outils-essai/poche/lire_poche.py $S | tee $S/recit.txt | cut -c1-190
+          gzip $S/appli.txt; exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poche-${{ matrix.n }}
+          path: /tmp/poche
+          retention-days: 5
