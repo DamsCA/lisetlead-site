@@ -129,15 +129,21 @@ final class Carte: XCTestCase {
     return true
   }
 
-  // 2. La vraie appli, en pleine lecture. Pause, quarante secondes, puis lecture.
+  // 2. La vraie appli, en pleine lecture. Pause, une minute, puis lecture ; puis en poche.
   func testAppli() {
     let n = ProcessInfo.processInfo.environment["CARTE_N"] ?? "1"
     rendezVous("appli\(n)"); dors(6)
-    note("appli \(n) : verrouille \(verrouiller() ? "oui" : "NON")"); dors(12)
-    verrou(); dors(3); photo("tout-de-suite-\(n)")
-    if chercher("Séance 1", "appli-\(n)"), touche(["Pause", "Mettre en pause", "Suspendre"]) {
-      dors(5); photo("en-pause-\(n)"); ecris("en-pause-\(n)", ecran.debugDescription); dors(35)
-      if touche(["Lire", "Lecture", "Jouer", "Play"]) { dors(6); photo("reprise-\(n)"); ecris("reprise-\(n)", ecran.debugDescription); dors(20) }
+    note("appli \(n) : voix au depart \(voix())")
+    note("appli \(n) : verrouille \(verrouiller() ? "oui" : "NON")"); dors(16)
+    if chercher("Séance 1", "appli-\(n)") {
+      let trouve = touche(["Pause"])
+      dors(4); photo("en-pause-\(n)"); ecris("en-pause-\(n)", ecran.debugDescription); dors(56)
+      if etat("hasBlankedScreen") == 1 { verrou(); dors(3) }
+      let d = ecran.debugDescription
+      photo("pause-longue-\(n)"); ecris("pause-longue-\(n)", d)
+      note("appli \(n) : une minute apres (touche \(trouve)), bouton Lecture \(d.contains("label: 'Lecture'")), bouton Pause \(d.contains("label: 'Pause'"))")
+      if touche(["Lecture"]) { dors(6); photo("reprise-\(n)"); ecris("reprise-\(n)", ecran.debugDescription) }
+      dors(60)
     }
     deverrouiller(); if app.state != .runningForeground { app.activate(); dors(3) }
     note("appli \(n) : voix \(voix())"); photo("appli-\(n)-apres")
