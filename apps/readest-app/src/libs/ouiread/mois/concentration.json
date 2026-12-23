@@ -31,7 +31,7 @@
       "action": "Pendant deux minutes, montre en main, gardez votre esprit sur une seule pensée et ramenez-le chaque fois qu’il s’échappe.",
       "de": [3, 0],
       "a": [3, 20],
-      "minutes": 7,
+      "minutes": 8,
       "sans": [[3, 10], [3, 11], [3, 12]]
     },
     {
@@ -200,7 +200,7 @@
       "action": "Dehors, arrêtez-vous une minute, comptez les odeurs que vous distinguez, puis n’en suivez plus qu’une seule.",
       "de": [15, 38],
       "a": [15, 59],
-      "minutes": 6,
+      "minutes": 7,
       "sans": [[15, 44], [15, 45], [15, 49]]
     },
     {
@@ -210,7 +210,7 @@
       "action": "Pensez à une nouvelle que vous brûlez de raconter, et retenez-vous de l’annoncer à la première personne que vous verrez.",
       "de": [15, 60],
       "a": [15, 83],
-      "minutes": 7,
+      "minutes": 8,
       "sans": [[15, 65], [15, 68], [15, 83]]
     },
     {
@@ -220,7 +220,7 @@
       "action": "Regardez une photo pendant deux minutes, fermez les yeux, revoyez chaque détail, puis regardez-la de nouveau pour corriger.",
       "de": [15, 84],
       "a": [16, 14],
-      "minutes": 8
+      "minutes": 9
     },
     {
       "jour": 24,
