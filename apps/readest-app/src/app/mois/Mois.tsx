@@ -144,7 +144,6 @@ export default function Mois() {
 
   const acheter = useCallback(
     async (choix: Choix, formule: FormulePlus) => {
-      mesurer('offre_plus_choisie');
       if (!token) {
         // The account first: the purchase is tied to it, on every device.
         noterAchat(choix);
@@ -326,7 +325,10 @@ export default function Mois() {
             jour={vue.jour}
             formules={formules}
             enCours={enCours}
-            onAcheter={(choix, f) => void acheter(choix, f)}
+            onAcheter={(choix, f) => {
+              mesurer('offre_plus_choisie');
+              void acheter(choix, f);
+            }}
             onRestaurer={() => void restaurer()}
             onReessayer={lirePrix}
             onGratuit={() => {

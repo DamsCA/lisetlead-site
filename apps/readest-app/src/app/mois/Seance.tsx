@@ -109,7 +109,7 @@ const Texte = memo(function Texte({
                 data-phrase={i}
                 onClick={() => onPhrase(i)}
                 className={clsx(
-                  'rounded-md decoration-clone transition-colors duration-300',
+                  'rounded-md decoration-clone transition-[color,background-color,box-shadow] duration-200',
                   // One solid colour: a see-through one shows a line where two rows meet.
                   i === phrase
                     ? 'bg-[#2e303b] text-[#fff6e2] shadow-[0_0_0_4px_#2e303b]'

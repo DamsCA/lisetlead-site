@@ -116,21 +116,21 @@ export const Heure: React.FC<{
         </>
       }
     >
-      <div className='flex flex-1 flex-col justify-center py-10'>
+      <div className='flex flex-1 flex-col justify-center py-10 [@media(max-height:700px)]:py-2'>
         {ouverture && (
           <p className='text-[17px] font-semibold text-[#e8c06a]'>
             Vos {NB_SEANCES} séances sont ouvertes.
           </p>
         )}
-        <h1 className='font-display mt-3 text-balance text-[2.1rem] font-extrabold leading-[1.08] tracking-[-0.025em]'>
-          À quelle heure voulez-vous votre séance ?
+        <h1 className='font-display mt-3 text-balance text-[2.1rem] font-extrabold leading-[1.08] tracking-[-0.025em] [@media(max-height:700px)]:text-[1.8rem]'>
+          À quelle heure <span className='whitespace-nowrap'>voulez-vous</span> votre séance ?
         </h1>
         <p className='mt-3 text-[17px] leading-relaxed text-[#f3ecdd]/85'>
           Un seul rappel par jour, jamais plus.
           {finEssai &&
             ` Deux jours avant le ${jourEnMots(finEssai)}, il vous dira que l’essai se termine.`}
         </p>
-        <div className='mt-8 grid grid-cols-2 gap-3'>
+        <div className='mt-8 grid grid-cols-2 gap-3 [@media(max-height:700px)]:mt-5'>
           {HEURES.map((h) => (
             <button
               key={h}
@@ -138,7 +138,7 @@ export const Heure: React.FC<{
               aria-pressed={voulue === h}
               onClick={() => setVoulue(h)}
               className={clsx(
-                'min-h-16 rounded-[1.35rem] text-xl font-bold tabular-nums transition active:scale-[0.98]',
+                'min-h-16 rounded-[1.35rem] text-xl font-bold tabular-nums transition active:scale-[0.98] [@media(max-height:700px)]:min-h-14',
                 voulue === h
                   ? 'bg-[#e8c06a]/[0.13] text-[#f3d48d] shadow-[inset_0_0_0_2px_#e8c06a]'
                   : 'bg-white/[0.07] shadow-[inset_0_0_0_1px_rgba(243,236,221,0.1)]',
@@ -149,7 +149,7 @@ export const Heure: React.FC<{
           ))}
           <label
             className={clsx(
-              'col-span-2 flex min-h-16 items-center justify-between rounded-[1.35rem] px-5 text-[17px] font-semibold',
+              'col-span-2 flex min-h-16 items-center justify-between rounded-[1.35rem] px-5 text-[17px] font-semibold [@media(max-height:700px)]:min-h-14',
               autre
                 ? 'bg-[#e8c06a]/[0.13] text-[#f3d48d] shadow-[inset_0_0_0_2px_#e8c06a]'
                 : 'bg-white/[0.07] shadow-[inset_0_0_0_1px_rgba(243,236,221,0.1)]',

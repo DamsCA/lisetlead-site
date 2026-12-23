@@ -204,7 +204,8 @@ export const Offre: React.FC<{
           : `Ouvrez les ${NB_SEANCES} séances.`}
       </h1>
       {s && (
-        <p className='mt-2.5 text-pretty text-[16px] leading-normal text-[#f3ecdd]/85'>
+        // On a short phone, what the store will do and when comes first.
+        <p className='mt-2.5 text-pretty text-[16px] leading-normal text-[#f3ecdd]/85 [@media(max-height:700px)]:hidden'>
           Séance {jour} : {s.titre}.
         </p>
       )}

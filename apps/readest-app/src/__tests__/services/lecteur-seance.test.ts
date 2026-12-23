@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Unite } from '@/libs/ouiread/mois/texte';
+import { type Instant, LecteurSeance } from '@/services/mois/lecteurSeance';
+import { type Morceau, PanneVoix } from '@/services/mois/voixSeance';
+
+vi.mock('@/utils/access', () => ({ getAccessToken: async () => 'jeton' }));
+
+// The phone's audio element, reduced to what the player uses.
+class FauxAudio extends EventTarget {
+  static tous: FauxAudio[] = [];
+  src = '';
+  currentTime = 0;
+  duration = 30;
+  readyState = 1;
+  paused = true;
+  ended = false;
+  playbackRate = 1;
+  defaultPlaybackRate = 1;
+  constructor() {
+    super();
+    FauxAudio.tous.push(this);
+  }
+  setAttribute() {}
+  removeAttribute() {
+    this.src = '';
+  }
+  load() {
+    this.currentTime = 0;
+    this.ended = false;
+  }
+  async play() {
+    this.paused = false;
+    this.dispatchEvent(new Event('playing'));
+  }
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    this.dispatchEvent(new Event('pause'));
+  }
+  finir() {
+    this.ended = true;
+    this.paused = true;
+    this.dispatchEvent(new Event('ended'));
+  }
+}
+
+const phrase = (texte: string) => ({ bloc: 0, titre: false, texte });
+const unite = (...textes: string[]): Unite => ({
+  dit: textes.join(' '),
+  phrases: textes.map(phrase),
+});
+// Three sentences, then two: the second recording starts at sentence 3.
+const UNITES = [unite('Aaaa.', 'Bbbb.', 'Cccc.'), unite('Dddd.', 'Eeee.')];
+const morceau = (): Morceau => ({ octets: new ArrayBuffer(8), mots: [], duree: 30 });
+const tour = () => new Promise((oui) => setTimeout(oui, 0));
+const quiJoue = () => FauxAudio.tous.filter((a) => !a.paused);
+
+describe('LecteurSeance', () => {
+  let dits: Instant[] = [];
+  const dernier = () => dits[dits.length - 1]!;
+
+  beforeEach(() => {
+    dits = [];
+    FauxAudio.tous = [];
+    vi.stubGlobal('Audio', FauxAudio);
+    let n = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:${++n}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('goes from a recording to the next inside « ended », with nothing to wait for', async () => {
+    const l = new LecteurSeance(
+      UNITES,
+      async () => morceau(),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    await tour();
+    expect(dernier()).toMatchObject({ phase: 'lecture', unite: 0, phrase: 0 });
+
+    quiJoue()[0]!.finir();
+    // No « await » here: with the phone locked, nothing else would run.
+    expect(quiJoue()).toHaveLength(1);
+    expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1, phrase: 3 });
+
+    quiJoue()[0]!.finir();
+    expect(dernier()).toMatchObject({ phase: 'fin', ecoule: 60, total: 60 });
+  });
+
+  it('keeps the sentence when the voice does not come, and starts again from it', async () => {
+    let panne = true;
+    const l = new LecteurSeance(
+      UNITES,
+      async () => {
+        if (panne) throw new PanneVoix('quota');
+        return morceau();
+      },
+      (i) => dits.push(i),
+    );
+    l.allerPhrase(2);
+    expect(dernier()).toMatchObject({ phase: 'charge', phrase: 2 });
+    await tour();
+    expect(dernier()).toMatchObject({ phase: 'panne', panne: 'quota', phrase: 2 });
+
+    panne = false;
+    l.jouer();
+    await tour();
+    expect(dernier()).toMatchObject({ phase: 'lecture', panne: null, phrase: 2 });
+    // The third of three equal sentences, in thirty seconds.
+    expect(quiJoue()[0]!.currentTime).toBeCloseTo(20, 1);
+  });
+
+  it('forgets what was asked before a jump', async () => {
+    const attentes: Array<() => void> = [];
+    const l = new LecteurSeance(
+      UNITES,
+      () => new Promise((oui) => attentes.push(() => oui(morceau()))),
+      (i) => dits.push(i),
+    );
+    l.allerPhrase(0);
+    l.allerPhrase(4);
+    for (const donner of attentes) donner();
+    await tour();
+    expect(quiJoue()).toHaveLength(1);
+    expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1, phrase: 4 });
+  });
+
+  it('stays silent once left', async () => {
+    const l = new LecteurSeance(
+      UNITES,
+      async () => morceau(),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    await tour();
+    l.detruire();
+    const avant = dits.length;
+    await tour();
+    expect(quiJoue()).toHaveLength(0);
+    expect(dits).toHaveLength(avant);
+  });
+});

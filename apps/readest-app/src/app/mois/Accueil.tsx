@@ -33,11 +33,11 @@ export const Question: React.FC<{
       <img src='/icon.png?v=3' alt='' width={34} height={34} className='rounded-[10px]' />
       <span className='font-display text-lg font-extrabold tracking-tight'>Lis et Lead</span>
     </div>
-    <div className='flex flex-1 flex-col justify-center py-8'>
-      <h1 className='font-display text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-[-0.025em]'>
+    <div className='flex flex-1 flex-col justify-center py-8 [@media(max-height:700px)]:py-4'>
+      <h1 className='font-display text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-[-0.025em] [@media(max-height:700px)]:text-[2.1rem]'>
         Qu’est-ce qui vous empêche de lire ?
       </h1>
-      <div className='mt-9 flex flex-col gap-3'>
+      <div className='mt-9 flex flex-col gap-3 [@media(max-height:700px)]:mt-7'>
         {REPONSES.map(({ motif, texte }) => (
           <button
             key={motif}
@@ -110,19 +110,21 @@ export const Promesse: React.FC<{
       }
     >
       <Retour onClick={onRetour} />
-      <div className='flex flex-1 flex-col justify-center pb-4 pt-1'>
-        <h1 className='font-display text-balance text-[2.1rem] font-extrabold leading-[1.08] tracking-[-0.025em]'>
+      <div className='flex flex-1 flex-col justify-center pb-4 pt-1 [@media(max-height:700px)]:pb-0'>
+        <h1 className='font-display text-balance text-[2.1rem] font-extrabold leading-[1.08] tracking-[-0.025em] [@media(max-height:700px)]:text-[1.8rem]'>
           {titre}
         </h1>
-        <p className='mt-3 text-[17px] leading-relaxed text-[#f3ecdd]/85'>{texte}</p>
-        <div className='mt-8 flex items-center gap-5'>
-          <Couverture className='w-[7.75rem] shrink-0 rounded-[5px_14px_14px_5px] shadow-[0_26px_50px_-16px_rgba(0,0,0,0.75),0_0_70px_-8px_rgba(232,192,106,0.28)]' />
+        <p className='mt-3 text-[17px] leading-relaxed text-[#f3ecdd]/85 [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-[16px]'>
+          {texte}
+        </p>
+        <div className='mt-8 flex items-center gap-5 [@media(max-height:700px)]:mt-5'>
+          <Couverture className='w-[7.75rem] shrink-0 [@media(max-height:700px)]:w-24 rounded-[5px_14px_14px_5px] shadow-[0_26px_50px_-16px_rgba(0,0,0,0.75),0_0_70px_-8px_rgba(232,192,106,0.28)]' />
           <div>
             <p className='font-display text-xl font-bold leading-tight'>{MOIS.titre}</p>
             <p className='mt-1 text-[15px] leading-snug text-[#f3ecdd]/75'>
               {MOIS.auteur}, un classique du développement personnel
             </p>
-            <ul className='mt-4 flex flex-col gap-2 text-[15px] leading-snug'>
+            <ul className='mt-4 flex flex-col gap-2 text-[15px] leading-snug [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-1.5'>
               <li>{NB_SEANCES} séances, une par jour</li>
               <li>Chaque jour, une chose simple à faire</li>
               <li>Téléphone en poche, la voix continue</li>

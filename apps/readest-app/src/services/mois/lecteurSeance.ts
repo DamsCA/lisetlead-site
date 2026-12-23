@@ -191,14 +191,15 @@ export class LecteurSeance {
     this.#preparerSuite(jeton);
   }
 
-  /** Goes to a second of a recording, and plays it if the reader was listening. */
-  async aller(unite: number, s = 0): Promise<void> {
+  /** Goes to a second of a recording, or to one of its sentences, and plays it if the reader was listening. */
+  async aller(unite: number, s = 0, phrase = 0): Promise<void> {
     const jeton = ++this.#jeton;
     this.#phase = 'charge';
     this.#panne = null;
     for (const a of this.#platines) a.pause();
     this.#unite = Math.max(0, Math.min(unite, this.#unites.length - 1));
-    this.#s = Math.max(0, s);
+    // Not fetched yet: the sentence's place is only estimated.
+    this.#s = Math.max(0, (phrase && this.#debuts[this.#unite]![phrase]) || s);
     this.#annoncer();
     const tenu = this.#pose.indexOf(this.#unite) as Cote | -1;
     const cote: Cote = tenu === -1 ? this.#cote : tenu;
@@ -211,6 +212,7 @@ export class LecteurSeance {
       return;
     }
     this.#cote = cote;
+    if (phrase) this.#s = this.#debuts[this.#unite]![phrase] ?? this.#s;
     const a = this.#platines[cote];
     if (a.readyState < 1) {
       await new Promise<void>((oui) => {
@@ -240,7 +242,11 @@ export class LecteurSeance {
     if (this.#phase === 'fin') void this.aller(0, 0);
     else if (this.#phase === 'pause' && this.#pose[this.#cote] === this.#unite) {
       void this.#lancer(this.#cote, this.#jeton);
-    } else void this.aller(this.#unite, this.#s);
+    } else {
+      // The voice had not come: again from the start of the sentence.
+      const phrase = phraseA(this.#debuts[this.#unite]!, this.#s);
+      void this.aller(this.#unite, this.#s, phrase);
+    }
   }
 
   pause() {
@@ -283,14 +289,7 @@ export class LecteurSeance {
     let i = this.#premiere.length - 1;
     while (i > 0 && this.#premiere[i]! > phrase) i--;
     this.#voulu = true;
-    const local = phrase - this.#premiere[i]!;
-    // Not fetched yet: its words are unknown, and the place is only estimated.
-    void this.aller(i, 0).then(() => {
-      if (this.#unite !== i || !local) return;
-      const s = this.#debuts[i]?.[local] ?? 0;
-      this.#s = s;
-      this.#platines[this.#cote].currentTime = s;
-    });
+    void this.aller(i, 0, phrase - this.#premiere[i]!);
   }
 
   set vitesse(v: number) {
