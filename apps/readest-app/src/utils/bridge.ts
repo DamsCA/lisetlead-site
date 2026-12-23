@@ -25,6 +25,8 @@ export interface SaveImageToGalleryResponse {
 
 export interface UseBackgroundAudioRequest {
   enabled: boolean;
+  /** Told once the sound is open: does the voice read, or is it paused? */
+  reading?: boolean;
 }
 
 export interface InstallPackageRequest {

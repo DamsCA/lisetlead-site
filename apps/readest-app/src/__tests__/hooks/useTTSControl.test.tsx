@@ -3,11 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // --- Dependency mocks (must be set up before importing the hook) ---
 
+const mockAppService = vi.hoisted(() => ({ isIOSApp: false, isMobile: false }));
+
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({
-    appService: { isIOSApp: false, isMobile: false },
-    envConfig: {},
-  }),
+  useEnv: () => ({ appService: mockAppService, envConfig: {} }),
 }));
 
 vi.mock('@/context/AuthContext', () => ({
@@ -218,6 +217,7 @@ vi.mock('@/app/reader/hooks/useTTSMediaSession', () => ({
 
 // Imports must come AFTER vi.mock calls so they pick up the mocked modules.
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
+import { invokeUseBackgroundAudio } from '@/utils/bridge';
 import { eventDispatcher } from '@/utils/event';
 import { parseSSMLLang } from '@/utils/ssml';
 import { useReaderStore } from '@/store/readerStore';
@@ -268,6 +268,51 @@ describe('useTTSControl concurrent tts-speak events', () => {
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await Promise.all([p1, p2]);
     });
+  });
+});
+
+describe('useTTSControl on the iPhone', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    vi.mocked(invokeUseBackgroundAudio).mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockAppService.isIOSApp = false;
+  });
+
+  const readPauseReadStop = async () => {
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    const controller = ttsControllerInstances[0] as unknown as { state: string };
+    for (const state of ['playing', 'paused']) {
+      controller.state = state;
+      await act(() => eventDispatcher.dispatch('tts-toggle-play', { bookKey: 'book-1' }));
+    }
+    await act(() => eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' }));
+    return vi.mocked(invokeUseBackgroundAudio).mock.calls.map(([request]) => request);
+  };
+
+  it('keeps the app awake for a voice that reads, and says when it is paused', async () => {
+    mockAppService.isIOSApp = true;
+    expect(await readPauseReadStop()).toEqual([
+      { enabled: true },
+      { enabled: true, reading: true },
+      { enabled: true, reading: false },
+      { enabled: true, reading: true },
+      { enabled: false },
+    ]);
+  });
+
+  it('says nothing of the kind on Android', async () => {
+    expect(await readPauseReadStop()).toEqual([]);
   });
 });
 

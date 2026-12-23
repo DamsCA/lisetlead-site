@@ -95,6 +95,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const emitPlaybackState = (state: 'playing' | 'paused' | 'stopped') => {
     playbackStateRef.current = state;
     eventDispatcher.dispatch('tts-playback-state', { bookKey, state });
+    // The iPhone keeps the app awake for a voice that reads, not for one paused
+    // long ago (SoundKeeper.swift). Closed by handleStop.
+    if (appService?.isIOSApp && state !== 'stopped') {
+      invokeUseBackgroundAudio({ enabled: true, reading: state === 'playing' }).catch(() => {});
+    }
   };
 
   // A follower (paragraph / RSVP mode) that engages mid-session asks the

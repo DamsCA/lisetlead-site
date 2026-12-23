@@ -23,6 +23,8 @@ type Etat = [lecture: boolean, position: number, duree: number, vitesse: number]
 const ATTENTE_MS = 800;
 /** Nor does the next step, for a phone that never answers. */
 const SANS_REPONSE_MS = 1500;
+/** Paused for longer than this, the iPhone may go to sleep. */
+const PAUSE_LONGUE_MS = 10 * 60_000;
 
 const auPlus = (faire: Promise<void>, ms: number): Promise<void> =>
   Promise.race([faire.catch(() => {}), new Promise<void>((oui) => setTimeout(oui, ms))]);
@@ -68,6 +70,10 @@ export class EcranVerrouille {
   #silence: HTMLAudioElement | null = null;
   #urlSilence: string | null = null;
   #ouvert = false;
+  /** An iPhone that keeps the app awake for the voice (native: SoundKeeper.swift). */
+  #garde = false;
+  #lit = true;
+  #repos: ReturnType<typeof setTimeout> | undefined;
   /** The phone is set: only then may it hear about the playback. */
   #pret = false;
   #dernier: Etat | null = null;
@@ -102,6 +108,7 @@ export class EcranVerrouille {
       if (iphone) {
         await invokeUseBackgroundAudio({ enabled: true }).catch(() => {});
         if (!this.#ouvert) return;
+        this.#garde = true;
       }
       const silence = document.createElement('audio');
       silence.setAttribute('x-webkit-airplay', 'deny');
@@ -123,6 +130,7 @@ export class EcranVerrouille {
       } else silence.src = SILENCE_DATA;
       this.#silence = silence;
       void silence.play().catch(() => {});
+      if (this.#dernier) this.#garder(this.#dernier[0]);
     }
     const session = getMediaSession();
     if (!session) return;
@@ -167,9 +175,20 @@ export class EcranVerrouille {
     if (this.#ouvert) await session.updateMetadata({ ...this.#titre, artwork });
   }
 
+  /** The iPhone stays awake for a voice that reads, not for one paused long ago. */
+  #garder(lit: boolean) {
+    if (!this.#garde || lit === this.#lit) return;
+    this.#lit = lit;
+    void invokeUseBackgroundAudio({ enabled: true, reading: lit }).catch(() => {});
+    clearTimeout(this.#repos);
+    if (lit) void this.#silence?.play().catch(() => {});
+    else this.#repos = setTimeout(() => this.#silence?.pause(), PAUSE_LONGUE_MS);
+  }
+
   dire(...etat: Etat) {
     if (!this.#ouvert) return;
     this.#dernier = etat;
+    this.#garder(etat[0]);
     const session = this.#session;
     if (!session || !this.#pret) return;
     const [lecture, position, duree, vitesse] = etat;
@@ -200,6 +219,8 @@ export class EcranVerrouille {
   async fermer(): Promise<void> {
     if (!this.#ouvert) return;
     this.#ouvert = false;
+    this.#garde = false;
+    clearTimeout(this.#repos);
     if (this.#silence) {
       this.#silence.pause();
       const silence = this.#silence;
