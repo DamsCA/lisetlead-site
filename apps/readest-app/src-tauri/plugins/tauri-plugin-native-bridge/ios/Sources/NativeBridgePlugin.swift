@@ -479,7 +479,8 @@ class NativeBridgePlugin: Plugin {
     logger.log("NativeBridgePlugin loaded")
 
     // Hears about a tap on the reading reminder, also the one that opens the app.
-    ReadingReminders.shared.start()
+    ReadingReminders.shared.start { [weak self] in self?.tellPage("lel-rappel-touche") }
+    StoreKitManager.shared.onLatePurchase = { [weak self] in self?.tellPage("lel-achat-recu") }
 
     // Suppress the iOS system text-selection edit menu so it never
     // covers Readest's annotation toolbar. See ContextMenuSuppressor.
@@ -539,6 +540,14 @@ class NativeBridgePlugin: Plugin {
     // soon as the JS layer comes up. See `FolderBookmarkStore`
     // for the why and how.
     FolderBookmarkStore.restoreAllPersisted()
+  }
+
+  /// Something happened while the app is on screen: the page sees no return to the front.
+  private func tellPage(_ event: String) {
+    DispatchQueue.main.async { [weak self] in
+      self?.webView?.evaluateJavaScript(
+        "window.dispatchEvent(new Event('\(event)'));", completionHandler: nil)
+    }
   }
 
   @objc func appWillEnterForeground() {

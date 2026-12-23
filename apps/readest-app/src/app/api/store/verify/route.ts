@@ -71,8 +71,9 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   // An iPhone may send an earlier period of a subscription that went on since:
-  // what the App Store told us of the latest one stays (23 Dec 2026).
-  if (platform === 'ios' && !v.active) {
+  // what the App Store told us of the latest one stays (23 Dec 2026). Also while the
+  // earlier one lasts: the next is paid up to a day before.
+  if (platform === 'ios') {
     const { data: suite } = await admin
       .from('store_subscriptions')
       .select('expires_at')

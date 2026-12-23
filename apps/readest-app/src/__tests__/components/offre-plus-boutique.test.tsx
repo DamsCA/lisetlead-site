@@ -170,6 +170,28 @@ describe('a purchase from that window', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  const plusTard = { ok: true, fin: '2026-12-30T10:00:00.000Z', essai: '6,99 € par mois' };
+
+  it('paid after all (a parent, a new card), the app comes back: opened at once', async () => {
+    render(<OffrePlus />);
+    await waitFor(() => expect(finirAchat).toHaveBeenCalledTimes(1));
+    finirAchat.mockResolvedValueOnce(plusTard);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(noterEssai).toHaveBeenCalledWith({ fin: plusTard.fin, prix: plusTard.essai });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the phone says so with that window on screen: it says that Plus is open', async () => {
+    await ouvrir();
+    finirAchat.mockResolvedValueOnce(plusTard);
+    act(() => void window.dispatchEvent(new Event('lel-achat-recu')));
+    expect(
+      await screen.findByText('Lis et Lead Plus est ouvert', {}, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(document.body.textContent).toContain('Votre essai se termine le 30 décembre.');
+  });
+
   it('paid but not checked yet: never says that the payment failed', async () => {
     acheterPlus.mockResolvedValue({ ok: false, raison: 'verification' });
     await ouvrir();

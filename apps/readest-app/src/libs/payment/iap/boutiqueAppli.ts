@@ -139,6 +139,8 @@ const garderEnCours = (p: EnCours | null) => {
     // « Restaurer mes achats » finds it.
   }
 };
+/** Said by the phone: a purchase came that no window waits for (utils/rappelNatif). */
+export const ACHAT_RECU = 'lel-achat-recu';
 const memeAchat = (a: AVerifier, b: AVerifier) =>
   (a.purchaseToken || a.transactionId) === (b.purchaseToken || b.transactionId);
 const lecteur = () => getUserID().catch(() => null);
@@ -203,8 +205,19 @@ const dejaPaye = async (): Promise<Achat | null> => {
   return deja && (deja.ok || deja.raison !== 'aucun') ? deja : null;
 };
 
+/** The store is selling: whatever it sells, acheterPlus sees to it. */
+let enVente = 0;
 /** `apres`: see verifierAchat. */
 export const acheterPlus = async (id: string, apres?: string): Promise<Achat> => {
+  enVente++;
+  try {
+    return await vendre(id, apres);
+  } finally {
+    enVente--;
+  }
+};
+
+const vendre = async (id: string, apres?: string): Promise<Achat> => {
   if (APERCU) {
     localStorage.setItem('lel-apercu-plus', '1');
     const fin = new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -219,7 +232,7 @@ export const acheterPlus = async (id: string, apres?: string): Promise<Achat> =>
   // One that never got an answer: once it is paid, the store has no trial to offer
   // any more, but this one still has its end to be said.
   const avant = lireEnCours();
-  const essai = apres ?? (avant?.achat ? undefined : avant?.essai);
+  const essai = apres ?? (avant && !avant.achat && avant.id === id ? avant.essai : undefined);
   garderEnCours({ id, achat: null, essai, de: await lecteur(), le: Date.now() });
   let dit = '';
   const achat: IAPPurchase | null = await purchaseIAPProduct(id).catch((e) => {
@@ -238,7 +251,10 @@ export const acheterPlus = async (id: string, apres?: string): Promise<Achat> =>
     const deja = await dejaPaye();
     if (deja) return deja;
   }
-  garderEnCours(avant);
+  // An iPhone may say « failed », then sell all the same: once the reader has given
+  // another card, or agreed to new terms (developer.apple.com, « Testing an
+  // interrupted purchase »). The attempt is kept, and finirAchat looks.
+  if (!SUR_IPHONE || avant?.achat) garderEnCours(avant);
   return { ok: false, raison: /Product not found/.test(dit) ? 'muette' : 'ferme' };
 };
 
@@ -265,18 +281,33 @@ export const restaurerPlus = async (silent = false): Promise<Achat> => {
 };
 
 /**
- * A purchase paid the last time, and not open yet; null when there is none. The
+ * A purchase that was paid, and is not open yet; null when there is none. The
  * stores say it without any window: Google Play tells which one the app never
- * received, and recommends asking at each opening; an iPhone is asked only after an
- * attempt that never got its answer (app closed, or a parent who had to agree).
+ * received, and recommends asking at each opening and each return; an iPhone is
+ * asked only after an attempt that never got its answer (app closed, a new card, or
+ * a parent who had to agree). One at a time.
  */
+let enRecherche = false;
 export const finirAchat = async (): Promise<Achat | null> => {
-  if (APERCU) return null;
+  if (APERCU || !STORE_APP || enVente || enRecherche) return null;
+  enRecherche = true;
+  try {
+    return await chercherAchat();
+  } finally {
+    enRecherche = false;
+  }
+};
+
+const chercherAchat = async (): Promise<Achat | null> => {
   const p = lireEnCours();
-  if (p && p.de !== (await lecteur())) return null;
+  if (p?.de && p.de !== (await lecteur())) return null;
   if (p?.achat) return verifierAchat(p.achat, p.essai);
-  if (SUR_IPHONE) return p ? dejaPaye() : null;
-  if (!STORE_APP) return null;
+  if (SUR_IPHONE) {
+    if (!p) return null;
+    // Listens to the store: what is paid later is said at once (ACHAT_RECU).
+    await initializeIAP();
+    return dejaPaye();
+  }
   await initializeIAP();
   const jamaisRecu = (await restoreIAPPurchases()).find(
     (a) => a.purchaseState === 'purchased' && a.productId.startsWith('lisetlead'),

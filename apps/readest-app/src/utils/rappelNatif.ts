@@ -4,6 +4,11 @@ import { invoke } from '@tauri-apps/api/core';
 // .swift in the native-bridge plugin). Apart from utils/bridge.ts only because
 // every page loads this one, the site's too (components/RappelLecture).
 
+/** Said by the phone at a tap on a reminder: the app may already be on screen. */
+export const RAPPEL_TOUCHE = 'lel-rappel-touche';
+/** Said to the month's page (app/mois) when that reminder was about it. */
+export const RAPPEL_DU_MOIS = 'lel-rappel-du-mois';
+
 export interface ReadingReminderState {
   enabled: boolean;
   permission: 'granted' | 'denied' | 'prompt';

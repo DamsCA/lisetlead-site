@@ -105,17 +105,20 @@ export const getAccessToken = async (): Promise<string | null> => {
   if (isWebAppPlatform()) {
     return localStorage.getItem('token') ?? null;
   }
+  // No network and a session an hour old: Supabase tries for half a minute, then
+  // says « no session ». The reader is still signed in, and AuthContext removes this
+  // copy when they are not.
+  const garde = () => localStorage.getItem('token');
+  if (navigator.onLine === false) return garde();
   const { data } = await supabase.auth.getSession();
-  return data?.session?.access_token ?? null;
+  return data?.session?.access_token ?? garde();
 };
 
 export const getUserID = async (): Promise<string | null> => {
-  if (isWebAppPlatform()) {
-    const user = localStorage.getItem('user') ?? '{}';
-    return JSON.parse(user).id ?? null;
-  }
+  const garde = () => (JSON.parse(localStorage.getItem('user') ?? '{}').id as string) ?? null;
+  if (isWebAppPlatform() || navigator.onLine === false) return garde();
   const { data } = await supabase.auth.getSession();
-  return data?.session?.user?.id ?? null;
+  return data?.session?.user?.id ?? garde();
 };
 
 export const validateUserAndToken = async (authHeader: string | null | undefined) => {

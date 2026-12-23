@@ -32,10 +32,13 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
 
   private let lock = NSLock()
   private var opened = false
+  private var onTap: (() -> Void)?
 
   /// Called once the web view exists, while the app is still launching: early
-  /// enough to hear about the reminder that opened the app.
-  func start() {
+  /// enough to hear about the reminder that opened the app. `onTap` tells the page:
+  /// with the app already on screen, it sees no return to the front.
+  func start(onTap: @escaping () -> Void) {
+    self.onTap = onTap
     UNUserNotificationCenter.current().delegate = self
   }
 
@@ -120,6 +123,7 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
       lock.lock()
       opened = true
       lock.unlock()
+      onTap?()
     }
     completionHandler()
   }

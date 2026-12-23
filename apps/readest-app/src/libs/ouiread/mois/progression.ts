@@ -27,9 +27,10 @@ export interface EtatMois {
   heure: string | null;
   /**
    * The free trial under way: its end (ISO), and what comes after, in words.
-   * `arrete`: stopped in the store, so that nothing comes after.
+   * `arrete`: stopped in the store, so that nothing comes after. `dit`: the last day
+   * the app itself showed the reader when it ends.
    */
-  essai: { fin: string; prix: string; arrete?: boolean } | null;
+  essai: { fin: string; prix: string; arrete?: boolean; dit?: string } | null;
 }
 
 export const etatVide = (id: string): EtatMois => ({

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The month's screen just after the reader made an account, or found theirs: what
@@ -77,6 +77,7 @@ import Mois from '@/app/mois/Mois';
 import { etatVide } from '@/libs/ouiread/mois/progression';
 import { MOIS } from '@/libs/ouiread/mois/mois';
 import { achatEnAttente, garderMois, lireMois, noterAchat, noterArrivant } from '@/utils/moisAppli';
+import { RAPPEL_DU_MOIS } from '@/utils/rappelNatif';
 
 const dansJours = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
@@ -190,6 +191,46 @@ describe('the end of a trial, promised to be announced', () => {
     expect(touche('Back')).toBe(true);
     await waitFor(() => expect(activerRappel).toHaveBeenCalledTimes(1));
     expect(lireMois()!.heure).toBeNull();
+  });
+});
+
+describe('a tap on the announcement of a trial’s end', () => {
+  const PLUS = `x.${btoa(JSON.stringify({ plan: 'plus', sub: 'u1' }))}.x`;
+  const fin = /^Votre essai se termine le /;
+  const toucher = () => act(() => void window.dispatchEvent(new Event(RAPPEL_DU_MOIS)));
+
+  it('shows that end, with the button that stops it, on a page left open for days', async () => {
+    token = PLUS;
+    garderMois({ ...lireMois()!, essai: { fin: dansJours(6), prix: '59,99 € par an' } });
+    render(<Mois />);
+    expect(await screen.findByText(/séance sur 30/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: fin })).toBeNull();
+    vi.useFakeTimers({ now: Date.now() + 4 * 86_400_000, toFake: ['Date'] });
+    toucher();
+    expect(screen.getByRole('heading', { name: fin })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Arrêter dans l’App Store' })).toBeTruthy();
+    // Seen: the app does not say it again.
+    expect(lireMois()!.essai!.dit).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('leads there also a reader who began no session', async () => {
+    token = PLUS;
+    garderMois({ ...etatVide(MOIS.id), essai: { fin: dansJours(2), prix: '6,99 € par mois' } });
+    render(<Mois />);
+    expect(await screen.findByRole('heading', { name: fin })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Écouter, \d+ minutes$/ })).toBeTruthy();
+  });
+});
+
+describe('Plus opens while its offer is on screen (a parent, or a bank, agreed)', () => {
+  it('goes on as after any purchase', async () => {
+    const { rerender } = render(<Mois />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ouvrir la suite' }));
+    expect(await screen.findByRole('button', { name: /^Essayer 7 jours, puis/ })).toBeTruthy();
+    token = `x.${btoa(JSON.stringify({ plan: 'plus', sub: 'u1' }))}.x`;
+    rerender(<Mois />);
+    expect(await screen.findByRole('button', { name: /^Me prévenir chaque jour/ })).toBeTruthy();
   });
 });
 

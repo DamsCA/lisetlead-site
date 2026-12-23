@@ -9,7 +9,7 @@ vi.hoisted(() => {
 const acheter = vi.fn();
 const restaurer = vi.fn();
 const produits = vi.fn();
-let lecteur = 'u1';
+let lecteur: string | null = 'u1';
 const ouvertes: string[] = [];
 const dits: string[] = [];
 vi.mock('@/utils/open', () => ({ openExternalUrl: (u: string) => void ouvertes.push(u) }));
@@ -213,12 +213,41 @@ describe('paid while the app was closed: it never received the purchase', () => 
     void acheterPlus('lisetlead_plus:annuel', '59,99 € par an');
     await vi.waitFor(() => expect(memoire.size).toBe(1));
   };
+  /** The app is opened again. */
+  const rouvrir = async () => {
+    vi.resetModules();
+    return import('@/libs/payment/iap/boutiqueAppli');
+  };
 
   it('Google Play says so at the next opening, without a word from the reader', async () => {
     await fermee();
+    const appli = await rouvrir();
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
-    expect(await finirAchat()).toEqual(ouvert);
+    expect(await appli.finirAchat()).toEqual(ouvert);
     expect(memoire.size).toBe(0);
+  });
+
+  it('also when the reader’s name was not known at that moment', async () => {
+    lecteur = null;
+    await fermee();
+    lecteur = 'u1';
+    const appli = await rouvrir();
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
+    expect(await appli.finirAchat()).toEqual(ouvert);
+  });
+
+  it('is never looked for while the store’s window is open, nor twice at once', async () => {
+    const appli = await rouvrir();
+    let vendre: (a: unknown) => void = () => {};
+    acheter.mockReturnValue(new Promise((r) => (vendre = r)));
+    const attente = appli.acheterPlus('lisetlead_plus:annuel');
+    await vi.waitFor(() => expect(acheter).toHaveBeenCalled());
+    expect(await appli.finirAchat()).toBeNull();
+    expect(restaurer).not.toHaveBeenCalled();
+    vendre(achat());
+    expect((await attente).ok).toBe(true);
+    await Promise.all([appli.finirAchat(), appli.finirAchat()]);
+    expect(restaurer).toHaveBeenCalledTimes(1);
   });
 
   it('one already received is left alone: it may be another account’s', async () => {

@@ -22,6 +22,7 @@ import {
   repondre,
   terminer,
 } from '@/libs/ouiread/mois/progression';
+import { finProche } from '@/libs/ouiread/mois/rappels';
 import { jourIci } from '@/libs/ouiread/rappel';
 import {
   type Achat,
@@ -53,6 +54,7 @@ import {
   retrouverMois,
 } from '@/utils/moisAppli';
 import { activerRappel, etatRappel, replanifierRappel } from '@/utils/rappelAppli';
+import { RAPPEL_DU_MOIS } from '@/utils/rappelNatif';
 import { Promesse, Question } from './Accueil';
 import { type Choix, Offre, prixEnMots } from './Offre';
 import { LivreFini, Programme } from './Programme';
@@ -87,6 +89,8 @@ export default function Mois() {
   const [vue, setVue] = useState<Vue>({ nom: 'attente' });
   const [formules, setFormules] = useState<FormulesPlus | 'panne' | null>(null);
   const [enCours, setEnCours] = useState(false);
+  /** Taps on a reminder: the month is shown afresh, from the top, at each one. */
+  const [appels, setAppels] = useState(0);
   const plus = estPlus(token);
   /** The end of a free trial that nobody stopped. */
   const paiement = premierPaiement(etat, new Date());
@@ -105,6 +109,20 @@ export default function Mois() {
     const relire = () => setEtat(lireMois() ?? etatVide(MOIS.id));
     window.addEventListener(MOIS_CHANGE, relire);
     return () => window.removeEventListener(MOIS_CHANGE, relire);
+  }, []);
+
+  // A reminder tapped while the month is open. A session goes on, unless a free
+  // trial is about to end: that reminder says where to stop it.
+  useEffect(() => {
+    const montrer = () => {
+      const e = lireMois();
+      const fin = !!e && finProche(e, new Date());
+      if (!e || !(commence(e) || fin)) return;
+      setAppels((n) => n + 1);
+      setVue((v) => (v.nom === 'seance' && !fin ? v : { nom: 'programme' }));
+    };
+    window.addEventListener(RAPPEL_DU_MOIS, montrer);
+    return () => window.removeEventListener(RAPPEL_DU_MOIS, montrer);
   }, []);
 
   // Light characters in the phone's status bar: every screen here is dark.
@@ -145,7 +163,11 @@ export default function Mois() {
       }
       mesurer('achat_reussi');
       const { fin, essai } = achat;
-      if (essai) changerMois((e) => ({ ...e, essai: { fin, prix: essai } }));
+      if (essai) {
+        changerMois((e) => ({ ...e, essai: { fin, prix: essai } }));
+        // The app may be closed before the next screen, and not opened again in time.
+        void replanifierRappel();
+      }
       // The new plan is in the next sign-in token.
       await refresh();
       setVue({ nom: 'heure', ouverture: true });
@@ -190,6 +212,16 @@ export default function Mois() {
     }
   };
 
+  // Plus opened while its offer was on screen: a parent, or a bank, agreed.
+  const avaitPlus = useRef(plus);
+  useEffect(() => {
+    if (enCours) return;
+    if (plus && !avaitPlus.current) {
+      setVue((v) => (v.nom === 'offre' ? { nom: 'heure', ouverture: true } : v));
+    }
+    avaitPlus.current = plus;
+  }, [plus, enCours]);
+
   // ---------- Where to begin ----------
   const parti = useRef(false);
   // Once, at the opening.
@@ -202,13 +234,15 @@ export default function Mois() {
     }
     const debut = async () => {
       const e = lireMois();
-      if (!e || !commence(e)) {
+      // Its last days are shown there, also to a reader who began no session.
+      const fin = !!e && finProche(e, new Date());
+      if (!e || !(commence(e) || fin)) {
         setVue({ nom: e?.motif ? 'promesse' : 'question' });
         return;
       }
       // Closed before the hour was chosen: the end of the trial has to be announced,
       // as the offer promised.
-      const oubli = premierPaiement(e, new Date()) && (await etatRappel()) === 'a_proposer';
+      const oubli = !fin && premierPaiement(e, new Date()) && (await etatRappel()) === 'a_proposer';
       setVue(oubli ? { nom: 'heure', ouverture: true } : { nom: 'programme' });
     };
     const choix = token ? achatEnAttente() : null;
@@ -383,6 +417,7 @@ export default function Mois() {
       case 'programme':
         return (
           <Programme
+            key={appels}
             etat={etat}
             plus={plus}
             onSeance={ecouter}

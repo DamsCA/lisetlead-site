@@ -70,8 +70,8 @@ const garderEssai = async () => {
 const planifierIci = async () => {
   if (lire(CLE_SUSPENDU)) return garderEssai();
   const mois = (await duMois())?.rappelsDuMois() ?? null;
-  // No month here: reminders that are on can only be the challenge's.
-  if (!mois) noterDefi(true);
+  // Never a month here: reminders that are on can only be the challenge's.
+  if (!mois && !localStorage.getItem('lel-mois')) noterDefi(true);
   // A reader in the guided month (app/mois) is told about it, at the hour chosen
   // there, instead of the challenge: one reminder a day in all.
   let reminders: Rappel[] = mois?.rappels ?? [];

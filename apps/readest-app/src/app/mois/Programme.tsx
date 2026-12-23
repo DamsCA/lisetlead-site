@@ -18,6 +18,7 @@ import {
   NOM_BOUTIQUE,
   tropTardPourArreter,
 } from '@/libs/payment/iap/boutiqueAppli';
+import { noterFinDite } from '@/utils/moisRappel';
 import { etatRappel } from '@/utils/rappelAppli';
 import { Couverture } from './Accueil';
 import { BoutonOr, Cadre, useRetour } from './pieces';
@@ -107,6 +108,11 @@ export const Programme: React.FC<{
   const fin = etat.essai ? new Date(etat.essai.fin) : null;
   const joursAvantFin = fin ? (fin.getTime() - maintenant.getTime()) / 86_400_000 : Infinity;
   const tard = !!fin && tropTardPourArreter(fin, maintenant);
+  const finMontree = !!fin && joursAvantFin > 0 && joursAvantFin <= JOURS_AVANT_FIN + 1;
+  // Noted for the day.
+  useEffect(() => {
+    if (finMontree) noterFinDite();
+  }, [finMontree, ici]);
   const heure = muet ? null : etat.heure;
   const reprise = !!s && etat.reprise?.jour === s.jour;
 
@@ -140,7 +146,7 @@ export const Programme: React.FC<{
         </div>
       </div>
 
-      {fin && joursAvantFin > 0 && joursAvantFin <= JOURS_AVANT_FIN + 1 && (
+      {fin && finMontree && (
         <FinEssai fin={fin} prix={etat.essai!.prix} arrete={!!etat.essai!.arrete} tard={tard} />
       )}
 

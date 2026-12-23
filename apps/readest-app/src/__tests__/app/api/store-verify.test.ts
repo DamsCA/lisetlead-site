@@ -128,6 +128,14 @@ describe('an earlier period of a subscription that went on since', () => {
     expect(enregistre).not.toHaveBeenCalled();
   });
 
+  it('never shortens Plus either, while that earlier period still lasts', async () => {
+    finPeriode = 3_600_000;
+    suite = { expires_at: '2027-12-23T10:00:00+00:00' };
+    const res = await demande();
+    expect(await res.json()).toEqual({ plan: 'plus', expiresAt: suite.expires_at });
+    expect(enregistre).not.toHaveBeenCalled();
+  });
+
   it('is recorded as over when there is nothing after it', async () => {
     const res = await demande();
     expect(await res.json()).toMatchObject({ plan: 'free' });

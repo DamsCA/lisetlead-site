@@ -30,12 +30,10 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  * the reader is signed out, and when theirs is an hour old and there is no network
  * to renew it: only the first one signs them out here.
  */
-const sessionGardee = () => {
-  for (let i = 0; i < localStorage.length; i++) {
-    if (/^sb-.+-auth-token$/.test(localStorage.key(i) ?? '')) return true;
-  }
-  return false;
-};
+const sessionsGardees = () =>
+  Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '').filter((cle) =>
+    /^sb-.+-auth-token$/.test(cle),
+  );
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState<string | null>(() => {
@@ -65,7 +63,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         posthog.identify(user.id);
         setToken(access_token);
         setUser(user);
-      } else if (!sessionGardee()) {
+      } else if (sessionsGardees().length === 0) {
         localStorage.removeItem('token');
         localStorage.removeItem('refresh_token');
         localStorage.removeItem('user');
@@ -115,17 +113,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(async () => {
     console.log('Logging out');
-    try {
-      await supabase.auth.refreshSession();
-    } catch {
-    } finally {
-      // Here too: without a network Supabase does not say SIGNED_OUT.
-      void suspendreRappel();
-      await supabase.auth.signOut();
+    const oublier = () => {
       localStorage.removeItem('token');
+      localStorage.removeItem('refresh_token');
       localStorage.removeItem('user');
       setToken(null);
       setUser(null);
+    };
+    // At once: without a network Supabase may take half a minute to answer.
+    oublier();
+    // Here too: without a network Supabase does not say SIGNED_OUT.
+    void suspendreRappel();
+    try {
+      // Renews a session that is over by itself.
+      await supabase.auth.signOut();
+    } catch {
+    } finally {
+      // Without a network Supabase keeps the session: the reader would be signed in
+      // again at the next opening.
+      sessionsGardees().forEach((cle) => localStorage.removeItem(cle));
+      oublier();
     }
   }, []);
 

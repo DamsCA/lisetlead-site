@@ -95,6 +95,15 @@ describe('an iPhone', () => {
     expect(await finirAchat()).toBeNull();
   });
 
+  it('says « failed », then sells all the same, once the reader has given another card', async () => {
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    expect(await acheterPlus(ANNUEL, '59,99 € par an')).toEqual({ ok: false, raison: 'ferme' });
+    expect(await finirAchat()).toBeNull();
+    restaurer.mockResolvedValue([achat()]);
+    expect(await finirAchat()).toEqual({ ok: true, fin, essai: '59,99 € par an' });
+    expect(memoire.size).toBe(0);
+  });
+
   it('is asked nothing at an opening when no purchase was under way', async () => {
     expect(await finirAchat()).toBeNull();
     expect(restaurer).not.toHaveBeenCalled();

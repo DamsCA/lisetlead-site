@@ -46,6 +46,8 @@ internal object ReadingReminders {
 
     /** A phone switched on again late in the evening still reminds, but never at night. */
     private const val LATE_MS = 4 * 3_600_000L
+    /** The end of a free trial is said whenever the phone is switched on again. */
+    private const val LATE_ALWAYS_MS = 14 * 3_600_000L
 
     private class Reminder(
         val time: Long,
@@ -53,7 +55,9 @@ internal object ReadingReminders {
         val body: String,
         /** Shown even while the app is in use: the end of a free trial. */
         val always: Boolean
-    )
+    ) {
+        val latest get() = time + if (always) LATE_ALWAYS_MS else LATE_MS
+    }
 
     @Volatile
     private var opened = false
@@ -114,7 +118,7 @@ internal object ReadingReminders {
         val now = System.currentTimeMillis()
         val handled = prefs(context).getString(PREF_HANDLED_DAY, null)
         stored(context)
-            .filter { it.time > now - LATE_MS && dayOf(it.time) != handled }
+            .filter { it.latest > now && dayOf(it.time) != handled }
             .forEachIndexed { i, reminder ->
                 val onTime = alarmIntent(context, i * 2, 0)!!
                 val throughDoze = alarmIntent(context, i * 2 + 1, 0)!!
@@ -131,8 +135,7 @@ internal object ReadingReminders {
         val now = System.currentTimeMillis()
         val today = dayOf(now)
         if (prefs(context).getString(PREF_HANDLED_DAY, null) == today) return
-        val reminder = stored(context).lastOrNull { it.time <= now && it.time > now - LATE_MS }
-            ?: return
+        val reminder = stored(context).lastOrNull { it.time <= now && it.latest > now } ?: return
         prefs(context).edit().putString(PREF_HANDLED_DAY, today).apply()
         if (!reminder.always && isAppInUse()) {
             Log.d(TAG, "The app is in use: no reminder today")
@@ -147,7 +150,7 @@ internal object ReadingReminders {
             NotificationChannelCompat
                 .Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                 .setName("Rappels de lecture")
-                .setDescription("Une fois par jour au plus, pour le défi lecture.")
+                .setDescription("Une fois par jour au plus.")
                 .build()
         )
         if (!isAllowed(context)) return

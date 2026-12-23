@@ -179,9 +179,12 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     // a dead Activity.
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    private var page: WebView? = null
+
     override fun onDestroy() {
         pluginScope.cancel()
         instance = null
+        page = null
     }
 
     companion object {
@@ -195,12 +198,19 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
 
     override fun load(webView: WebView) {
         instance = this
+        page = webView
         super.load(webView)
         handleIntent(activity.intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         handleIntent(intent)
+    }
+
+    /** Something happened while the app is on screen: the page sees no return to the front. */
+    fun tellPage(event: String) {
+        val view = page ?: return
+        view.post { view.evaluateJavascript("window.dispatchEvent(new Event('$event'))", null) }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -213,6 +223,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         if (intent.getBooleanExtra(ReadingReminders.EXTRA_OPENED, false)) {
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
                 ReadingReminders.markOpened()
+                tellPage("lel-rappel-touche")
             }
             intent.removeExtra(ReadingReminders.EXTRA_OPENED)
             return

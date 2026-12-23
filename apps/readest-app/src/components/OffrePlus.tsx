@@ -13,6 +13,7 @@ import {
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
 import {
+  ACHAT_RECU,
   type Achat,
   acheterPlus,
   AVANT_LA_FIN,
@@ -127,7 +128,13 @@ const textes = (d: DetailOffre) => {
   };
 };
 
-/** Begun with free days: the month, if there is one here, warns before they end. */
+/** « 30 décembre », when the purchase begins with free days. */
+const finEssai = (achat: Extract<Achat, { ok: true }>) =>
+  achat.essai
+    ? new Date(achat.fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+    : '';
+
+/** Begun with free days: their end is announced (utils/moisRappel.ts). */
 const noterFinEssai = async (achat: Extract<Achat, { ok: true }>) => {
   if (!achat.essai) return;
   // Loaded here only: the site never needs the month.
@@ -144,25 +151,48 @@ export default function OffrePlus() {
   const [mot, setMot] = useState('');
   const [ouvert, setOuvert] = useState<{ finEssai: string } | null>(null);
 
-  // Store apps: paid the last time, and the app was closed, or lost its network,
-  // before Plus was open. Finished now, without the reader asking.
+  // Store apps: paid, and Plus is not open yet. The app was closed, or lost its
+  // network, before that; or a parent, or a bank, agreed later. Finished at the
+  // opening, at each return and when the phone says so, without the reader asking.
   const lecteur = user?.id;
+  const montree = useRef(false);
+  montree.current = !!detail;
   useEffect(() => {
     if (!STORE_APP || !lecteur) return;
-    void (async () => {
+    let minuterie = 0;
+    const finir = async () => {
+      if (document.visibilityState !== 'visible') return;
       const achat = await finirAchat().catch(() => null);
       if (!achat?.ok) return;
       await noterFinEssai(achat);
       const jeton = localStorage.getItem('token');
       if (jeton && getSubscriptionPlan(jeton) === 'plus') return;
       await refresh();
+      if (montree.current) {
+        setOuvert({ finEssai: finEssai(achat) });
+        return;
+      }
       eventDispatcher.dispatch('toast', {
         type: 'success',
         timeout: 6000,
         message:
           'Lis et Lead Plus est ouvert : toute la bibliothèque, la traduction IA et les voix premium.',
       });
-    })();
+    };
+    const auRetour = () => void finir();
+    const recu = () => {
+      window.clearTimeout(minuterie);
+      // By then the store tells it to whoever asks.
+      minuterie = window.setTimeout(auRetour, 1500);
+    };
+    auRetour();
+    document.addEventListener('visibilitychange', auRetour);
+    window.addEventListener(ACHAT_RECU, recu);
+    return () => {
+      window.clearTimeout(minuterie);
+      document.removeEventListener('visibilitychange', auRetour);
+      window.removeEventListener(ACHAT_RECU, recu);
+    };
   }, [lecteur, refresh]);
 
   useEffect(() => {
@@ -231,10 +261,7 @@ export default function OffrePlus() {
       await noterFinEssai(achat);
       // The new plan is in the next sign-in token.
       await refresh();
-      const jour = { day: 'numeric', month: 'long' } as const;
-      setOuvert({
-        finEssai: achat.essai ? new Date(achat.fin).toLocaleDateString('fr-FR', jour) : '',
-      });
+      setOuvert({ finEssai: finEssai(achat) });
     } else if (!achat) setMot(BOUTIQUE_MUETTE);
     else if (achat.raison !== 'ferme') setMot(REFUS[achat.raison]);
     setEnvoi(false);

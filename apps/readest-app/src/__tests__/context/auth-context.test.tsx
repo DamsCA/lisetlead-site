@@ -135,6 +135,26 @@ describe('« no session »', () => {
     expect(window.localStorage.getItem('token')).toBe('jeton');
   });
 
+  test('signing out without a network signs out for good', async () => {
+    window.localStorage.setItem(CLE, '{}');
+    await act(async () => {
+      await vu!.logout();
+    });
+    expect(vu!.token).toBeNull();
+    expect(window.localStorage.getItem(CLE)).toBeNull();
+    expect(window.localStorage.getItem('token')).toBeNull();
+  });
+
+  test('signs out at once, whatever time Supabase takes', async () => {
+    vi.mocked(supabase.auth.signOut).mockReturnValueOnce(new Promise(() => {}) as never);
+    await act(async () => {
+      void vu!.logout();
+    });
+    expect(vu!.token).toBeNull();
+    expect(vu!.user).toBeNull();
+    expect(window.localStorage.getItem('token')).toBeNull();
+  });
+
   test('signed out, Supabase has forgotten it: so do we', () => {
     window.localStorage.setItem(`${CLE}-code-verifier`, 'x');
     act(() => dire('SIGNED_OUT', null));

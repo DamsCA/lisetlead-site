@@ -51,7 +51,7 @@ const poser = (x: Partial<EtatMois>) =>
 const faits = { 1: '2026-12-22' };
 const essai = { fin: '2026-12-28T12:00:00Z', prix: '6,99 € par mois' };
 const heures = () => new Set(telephone.prevus.map((r) => r.at.slice(11)));
-const FIN = 'Votre essai se termine dans 2 jours';
+const FIN = 'Votre essai se termine le 28 décembre';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-23T08:00:00') });
@@ -126,6 +126,16 @@ describe('the challenge’s reminder and the guided month', () => {
     // And it stays so at each opening.
     await rafraichirRappel();
     expect(telephone.prevus.map((r) => r.title)).toEqual([FIN]);
+  });
+
+  it('the next month does not bring back a challenge’s reminder nobody asked for', async () => {
+    poser({ heure: '21:00' });
+    await activerRappel();
+    expect(memoire.has('lel-rappel-defi')).toBe(false);
+    poser({ id: 'un-mois-passe', heure: '21:00' });
+    await rafraichirRappel();
+    expect(memoire.has('lel-rappel-defi')).toBe(false);
+    expect(heures()).toEqual(new Set(['21:00']));
   });
 
   it('signed out, the trial still goes on in the store: its end is announced', async () => {

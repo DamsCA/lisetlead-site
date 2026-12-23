@@ -5,9 +5,16 @@ import {
   premierPaiement,
   prochaine,
 } from '@/libs/ouiread/mois/progression';
-import { JOURS_AVANT_FIN, planifierMois } from '@/libs/ouiread/mois/rappels';
-import type { Rappel } from '@/libs/ouiread/rappel';
+import {
+  avertissement,
+  finDite,
+  finProche,
+  jourEnMots,
+  planifierMois,
+} from '@/libs/ouiread/mois/rappels';
+import { jourIci, type Rappel } from '@/libs/ouiread/rappel';
 import { changerMois, estPlus, garderMois, lireMois } from '@/utils/moisAppli';
+import { replanifierRappel } from '@/utils/rappelAppli';
 
 /** The reader chose an hour for their sessions, and there is one left that is open. */
 const chaqueJour = (e: EtatMois) =>
@@ -39,6 +46,36 @@ export const rappelsDuMois = (): { quotidien: boolean; rappels: Rappel[] } | nul
   return { quotidien, rappels: quotidien ? planifierMois(maintenant, e) : rappelEssai() };
 };
 
+export interface FinADire {
+  /** « 30 décembre ». */
+  jour: string;
+  /** « 59,99 € par an ». */
+  prix: string;
+}
+
+/**
+ * The end of a free trial, when the app has to say it itself (components/
+ * RappelLecture): its hour is past, and the reader saw it nowhere in the app. An
+ * opening wipes the phone's notification, and one just after that hour keeps it from
+ * coming at all.
+ */
+export const finADire = (): FinADire | null => {
+  const maintenant = new Date();
+  const e = lireMois();
+  const quand = e && avertissement(e, maintenant);
+  if (!e?.essai || !quand || quand > maintenant || finDite(e, quand)) return null;
+  return { jour: jourEnMots(new Date(e.essai.fin)), prix: e.essai.prix };
+};
+
+/** The reader sees it now: no need to say it again. */
+export const noterFinDite = () => {
+  const e = lireMois();
+  const ici = jourIci(new Date());
+  if (!e?.essai || e.essai.dit === ici) return;
+  garderMois({ ...e, essai: { ...e.essai, dit: ici } });
+  void replanifierRappel();
+};
+
 /** The daily reminder was turned off: the hour chosen in the month goes with it. */
 export const oublierHeure = () => {
   const e = lireMois();
@@ -47,10 +84,6 @@ export const oublierHeure = () => {
 
 /** Where a tap on the reminder leads. */
 export const pageDuRappel = (): '/mois' | '/defi' => {
-  const maintenant = new Date();
   const e = lireMois();
-  const fin = e && premierPaiement(e, maintenant);
-  const bientot =
-    !!fin && fin.getTime() - maintenant.getTime() < (JOURS_AVANT_FIN + 1) * 86_400_000;
-  return bientot || rappelsDuMois()?.quotidien ? '/mois' : '/defi';
+  return (e && finProche(e, new Date())) || rappelsDuMois()?.quotidien ? '/mois' : '/defi';
 };

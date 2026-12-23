@@ -191,7 +191,7 @@ const ProfilePage = () => {
     if (achat?.ok) {
       mesurer('achat_reussi');
       if (achat.essai) {
-        // The guided month, if there is one on this phone, announces its end.
+        // Its end is announced (utils/moisRappel.ts).
         const { noterEssai } = await import('@/utils/moisAppli');
         noterEssai({ fin: achat.fin, prix: achat.essai });
       }

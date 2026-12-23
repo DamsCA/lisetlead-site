@@ -359,16 +359,22 @@ class BillingManager(private val activity: Activity) : PurchasesUpdatedListener 
         }
 
     private fun handlePurchase(purchase: Purchase) {
-        if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
+        val paid = purchase.purchaseState == Purchase.PurchaseState.PURCHASED
+        val waiting = purchaseCallback
+        purchaseCallback = null
+        if (waiting == null) {
+            // Taken in Google Play itself, or paid later (cash, bank): no window waits
+            // for it. Not acknowledged here, so that the page, told at once, finds it
+            // « purchased » (restorePurchases), now or at the next opening.
+            if (paid) NativeBridgePlugin.getInstance()?.tellPage("lel-achat-recu")
+            return
+        }
+        if (paid) {
             acknowledge(purchase)
-
-            val purchaseData = convertToPurchaseData(purchase, "purchased")
-            purchaseCallback?.invoke(purchaseData)
-            purchaseCallback = null
+            waiting(convertToPurchaseData(purchase, "purchased"))
         } else {
-            // Paid later (cash, bank): nothing is bought yet, the page must not wait.
-            purchaseCallback?.invoke(convertToPurchaseData(purchase, "pending"))
-            purchaseCallback = null
+            // Nothing is bought yet: the page must not wait.
+            waiting(convertToPurchaseData(purchase, "pending"))
         }
     }
 

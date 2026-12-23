@@ -25,8 +25,12 @@ export const lireMois = (): EtatMois | null => {
   if (!MOIS_POSSIBLE || typeof window === 'undefined') return null;
   try {
     const e = JSON.parse(localStorage.getItem(CLE) || 'null') as EtatMois | null;
-    // Another month than ours: the past one, over.
-    return e?.v === 1 && e.id === MOIS.id ? { ...etatVide(MOIS.id), ...e } : null;
+    if (e?.v !== 1) return null;
+    if (e.id === MOIS.id) return { ...etatVide(MOIS.id), ...e };
+    // Another month than ours: the past one, over. This one begins with the reader's
+    // choices, and a free trial under way still has its end to be announced.
+    const { accueil, motif, voix, vitesse, heure, essai } = e;
+    return { ...etatVide(MOIS.id), accueil, motif, voix, vitesse, heure, essai };
   } catch {
     return null;
   }
@@ -48,10 +52,14 @@ export const changerMois = (changer: (e: EtatMois) => EtatMois): EtatMois => {
   return e;
 };
 
-/** A free trial begun elsewhere than in the month: its end is said, and reminded, there. */
+/**
+ * A free trial begun elsewhere than in the month: its end is said, and reminded,
+ * here too, whether or not the reader has begun a month.
+ */
 export const noterEssai = (essai: NonNullable<EtatMois['essai']>) => {
-  const e = lireMois();
-  if (e && commence(e)) garderMois({ ...e, essai });
+  changerMois((e) => ({ ...e, essai }));
+  // The app may be closed now, and not opened again before the end.
+  void import('@/utils/rappelAppli').then((r) => r.replanifierRappel());
 };
 
 /**

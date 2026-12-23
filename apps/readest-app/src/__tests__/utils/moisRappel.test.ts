@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // What the guided month has to say on a phone (utils/moisRappel.ts), and whether it
 // takes the place of the challenge's reminder.
 
+vi.hoisted(() => {
+  process.env['NEXT_PUBLIC_DIST_CHANNEL'] = 'appstore';
+});
 vi.mock('@/libs/ouiread/mois/possible', () => ({ APERCU: false, MOIS_POSSIBLE: true }));
 vi.mock('@/utils/supabase', () => ({ supabase: {} }));
 const seraRenouvele = vi.fn();
@@ -10,8 +13,15 @@ vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({ seraRenouvele: () => seraRe
 
 import { MOIS } from '@/libs/ouiread/mois/mois';
 import { type EtatMois, etatVide } from '@/libs/ouiread/mois/progression';
-import { lireMois, relireEssai } from '@/utils/moisAppli';
-import { oublierHeure, pageDuRappel, rappelEssai, rappelsDuMois } from '@/utils/moisRappel';
+import { lireMois, noterEssai, relireEssai } from '@/utils/moisAppli';
+import {
+  finADire,
+  noterFinDite,
+  oublierHeure,
+  pageDuRappel,
+  rappelEssai,
+  rappelsDuMois,
+} from '@/utils/moisRappel';
 
 const memoire = new Map<string, string>();
 const jeton = (plan: string) => `x.${btoa(JSON.stringify({ plan, sub: 'u1' }))}.x`;
@@ -21,7 +31,9 @@ const poser = (x: Partial<EtatMois>, plan = 'plus') => {
 };
 const dansJours = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 const faits = { 1: '2026-01-01' };
+const FIN = expect.stringMatching(/^Votre essai se termine le \d+(er)? \S+$/);
 
+afterEach(() => void vi.useRealTimers());
 beforeEach(() => {
   memoire.clear();
   vi.stubGlobal('localStorage', {
@@ -72,10 +84,7 @@ describe('the reminders of a phone', () => {
     const r = rappelsDuMois()!;
     expect(r.quotidien).toBe(false);
     expect(r.rappels).toHaveLength(1);
-    expect(r.rappels[0]).toMatchObject({
-      title: 'Votre essai se termine dans 2 jours',
-      always: true,
-    });
+    expect(r.rappels[0]).toMatchObject({ title: FIN, always: true });
     expect(rappelEssai()).toEqual(r.rappels);
   });
 
@@ -84,7 +93,7 @@ describe('the reminders of a phone', () => {
     expect(titres()!.length).toBeGreaterThan(1);
     oublierHeure();
     expect(lireMois()!.heure).toBeNull();
-    expect(titres()).toEqual(['Votre essai se termine dans 2 jours']);
+    expect(titres()).toEqual([FIN]);
   });
 
   it('leads to the month in the last days of a trial, whatever was tapped', () => {
@@ -101,12 +110,80 @@ describe('the reminders of a phone', () => {
   });
 });
 
+// Once its hour is past, the phone's notification may never have been seen: wiped by
+// an opening of the app, or never shown (the app opened just then, the phone off).
+describe('the end of a trial, said by the app itself', () => {
+  const le = (jour: number, h: number) => new Date(2026, 11, jour, h);
+  const essai = { fin: le(30, 15).toISOString(), prix: '59,99 € par an' };
+  const quand = () => rappelEssai().map((r) => r.at);
+  const dire = { jour: '30 décembre', prix: '59,99 € par an' };
+
+  it('from the hour of the warning on, until the reader sees it', () => {
+    vi.useFakeTimers({ now: le(28, 9) });
+    poser({ faits, essai });
+    expect(finADire()).toBeNull();
+    expect(quand()).toEqual(['2026-12-28T10:00']);
+    vi.setSystemTime(le(28, 12));
+    expect(finADire()).toEqual(dire);
+    // Closed without a look: the phone says it the next day.
+    expect(quand()).toEqual(['2026-12-29T10:00']);
+    vi.setSystemTime(le(29, 20));
+    expect(finADire()).toEqual(dire);
+    noterFinDite();
+    expect(finADire()).toBeNull();
+    expect(quand()).toEqual([]);
+  });
+
+  it('seen the day before, the warning still comes on its day', () => {
+    vi.useFakeTimers({ now: le(27, 18) });
+    poser({ faits, essai });
+    noterFinDite();
+    expect(quand()).toEqual(['2026-12-28T10:00']);
+    vi.setSystemTime(le(28, 11));
+    expect(finADire()).toEqual(dire);
+  });
+
+  it('an iPhone does not say it when it is too late to pay nothing', () => {
+    vi.useFakeTimers({ now: le(28, 12) });
+    poser({ faits, essai: { ...essai, fin: le(30, 9).toISOString() } });
+    expect(quand()).toEqual([]);
+  });
+
+  it('nothing to say once it is stopped, or over', () => {
+    vi.useFakeTimers({ now: le(28, 12) });
+    poser({ faits, essai: { ...essai, arrete: true } });
+    expect(finADire()).toBeNull();
+    poser({ faits, essai });
+    vi.setSystemTime(le(30, 16));
+    expect(finADire()).toBeNull();
+  });
+
+  it('also for a trial taken elsewhere, by a reader who began no month', () => {
+    vi.useFakeTimers({ now: le(23, 15) });
+    noterEssai(essai);
+    expect(rappelsDuMois()).toEqual({
+      quotidien: false,
+      rappels: [expect.objectContaining({ at: '2026-12-28T10:00', title: FIN })],
+    });
+    expect(pageDuRappel()).toBe('/defi');
+    vi.setSystemTime(le(28, 10));
+    expect(pageDuRappel()).toBe('/mois');
+  });
+
+  it('outlives the month: the next one begins with the hour, and that end', () => {
+    vi.useFakeTimers({ now: le(27, 9) });
+    poser({ id: 'un-mois-passe', faits, reprise: { jour: 2, unite: 0, s: 3 }, essai });
+    expect(lireMois()).toMatchObject({ id: MOIS.id, faits: {}, reprise: null, essai });
+    expect(quand()).toEqual(['2026-12-28T10:00']);
+  });
+});
+
 describe('a trial stopped in the store', () => {
   const essai = { fin: dansJours(4), prix: '6,99 € par mois' };
 
   it('is no longer said to end with a payment; the sessions go on until its end', async () => {
     poser({ faits, heure: '21:00', essai });
-    expect(titres()).toContain('Votre essai se termine dans 2 jours');
+    expect(titres()).toEqual(expect.arrayContaining([FIN]));
     seraRenouvele.mockResolvedValue(false);
     expect(await relireEssai()).toBe(true);
     expect(lireMois()!.essai).toEqual({ ...essai, arrete: true });
@@ -126,7 +203,7 @@ describe('a trial stopped in the store', () => {
     poser({ faits, essai: { ...essai, arrete: true } });
     seraRenouvele.mockResolvedValue(true);
     expect(await relireEssai()).toBe(true);
-    expect(titres()).toEqual(['Votre essai se termine dans 2 jours']);
+    expect(titres()).toEqual([FIN]);
   });
 
   it('changes nothing when the store does not say, and asks nothing without a trial', async () => {
@@ -135,7 +212,7 @@ describe('a trial stopped in the store', () => {
     expect(await relireEssai()).toBe(false);
     seraRenouvele.mockRejectedValue(new Error('no store'));
     expect(await relireEssai()).toBe(false);
-    expect(titres()).toEqual(['Votre essai se termine dans 2 jours']);
+    expect(titres()).toEqual([FIN]);
     seraRenouvele.mockClear();
     poser({ faits, heure: '21:00' });
     expect(await relireEssai()).toBe(false);

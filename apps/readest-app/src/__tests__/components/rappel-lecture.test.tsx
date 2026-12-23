@@ -1,0 +1,136 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// A tap on a reminder, and the end of a free trial that the phone may not have said
+// (components/RappelLecture.tsx).
+
+const push = vi.fn();
+let page = '/library';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => page }));
+vi.mock('@/libs/ouiread/mois/possible', () => ({ APERCU: false, MOIS_POSSIBLE: true }));
+vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
+vi.mock('@/utils/mesure', () => ({ mesurer: () => {} }));
+let touche = false;
+vi.mock('@/utils/rappelAppli', () => ({
+  rafraichirRappel: async () => {
+    const t = touche;
+    touche = false;
+    return t;
+  },
+  replanifierRappel: async () => {},
+}));
+vi.mock('@/utils/moisAppli', () => ({ relireEssai: async () => false }));
+let fin: { jour: string; prix: string } | null = null;
+const noterFinDite = vi.fn();
+let destination = '/mois';
+vi.mock('@/utils/moisRappel', () => ({
+  pageDuRappel: () => destination,
+  finADire: () => fin,
+  noterFinDite: () => noterFinDite(),
+}));
+
+import RappelLecture from '@/components/RappelLecture';
+import { ACHAT_RECU } from '@/libs/payment/iap/boutiqueAppli';
+import { RAPPEL_DU_MOIS, RAPPEL_TOUCHE } from '@/utils/rappelNatif';
+
+const passer = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  page = '/library';
+  touche = false;
+  fin = null;
+  destination = '/mois';
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('a tap on a reminder', () => {
+  const versLeMois = vi.fn();
+  beforeEach(() => window.addEventListener(RAPPEL_DU_MOIS, versLeMois));
+  afterEach(() => window.removeEventListener(RAPPEL_DU_MOIS, versLeMois));
+
+  it('with the app closed or behind: seen as it comes to the front', async () => {
+    touche = true;
+    render(<RappelLecture />);
+    await passer(0);
+    expect(push.mock.calls).toEqual([['/mois']]);
+  });
+
+  it('with the app on screen: the phone says so, and the month shows it afresh', async () => {
+    render(<RappelLecture />);
+    await passer(2000);
+    expect(push).not.toHaveBeenCalled();
+    touche = true;
+    act(() => void window.dispatchEvent(new Event(RAPPEL_TOUCHE)));
+    await passer(0);
+    expect(push.mock.calls).toEqual([['/mois']]);
+    expect(versLeMois).toHaveBeenCalledTimes(1);
+  });
+
+  it('the challenge’s leads to the challenge', async () => {
+    destination = '/defi';
+    touche = true;
+    render(<RappelLecture />);
+    await passer(0);
+    expect(push.mock.calls).toEqual([['/defi']]);
+    expect(versLeMois).not.toHaveBeenCalled();
+  });
+});
+
+describe('the end of a free trial, said by the app', () => {
+  const titre = () =>
+    screen.queryByRole('heading', { name: 'Votre essai se termine le 30 décembre.' });
+  beforeEach(() => {
+    fin = { jour: '30 décembre', prix: '59,99 € par an' };
+  });
+
+  it('with what comes after, and leads to where it is stopped', async () => {
+    render(<RappelLecture />);
+    await passer(2000);
+    expect(titre()).toBeTruthy();
+    expect(screen.getByText('Ensuite, 59,99 € par an.')).toBeTruthy();
+    expect(noterFinDite).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer ou arrêter' }));
+    await passer(0);
+    expect(push.mock.calls).toEqual([['/mois']]);
+    expect(noterFinDite).toHaveBeenCalledTimes(1);
+    expect(titre()).toBeNull();
+  });
+
+  it('closed, it is not said again', async () => {
+    render(<RappelLecture />);
+    await passer(2000);
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+    await passer(0);
+    expect(noterFinDite).toHaveBeenCalledTimes(1);
+    expect(titre()).toBeNull();
+  });
+
+  it('never over the month’s page, which shows it by itself', async () => {
+    page = '/mois';
+    render(<RappelLecture />);
+    await passer(2000);
+    expect(titre()).toBeNull();
+  });
+});
+
+describe('what the phones say to the page', () => {
+  const natif = (chemin: string) =>
+    readFileSync(join('src-tauri/plugins/tauri-plugin-native-bridge', chemin), 'utf8');
+
+  it('has the same names on both sides', () => {
+    const android = natif('android/src/main/java/NativeBridgePlugin.kt');
+    const achats = natif('android/src/googleplay/java/com/readest/native_bridge/BillingManager.kt');
+    const iphone = natif('ios/Sources/NativeBridgePlugin.swift');
+    expect(android).toContain(`tellPage("${RAPPEL_TOUCHE}")`);
+    expect(achats).toContain(`tellPage("${ACHAT_RECU}")`);
+    expect(iphone).toContain(`tellPage("${RAPPEL_TOUCHE}")`);
+    expect(iphone).toContain(`tellPage("${ACHAT_RECU}")`);
+  });
+});

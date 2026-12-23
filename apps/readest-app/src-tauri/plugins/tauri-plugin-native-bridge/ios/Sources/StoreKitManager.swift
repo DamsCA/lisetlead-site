@@ -9,6 +9,8 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
   // Several may run at once: the prices for the offer, and the look at the trial.
   private var productRequests: [SKProductsRequest: ([SKProduct]) -> Void] = [:]
   private var purchaseHandler: ((Result<SKPaymentTransaction, Error>) -> Void)?
+  /// A purchase came that no window waits for.
+  var onLatePurchase: (() -> Void)?
 
   private override init() {
     super.init()
@@ -185,11 +187,15 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
       switch transaction.transactionState {
       case .purchased:
         SKPaymentQueue.default().finishTransaction(transaction)
-        // Nobody waiting: a renewal, or a purchase paid while the app was closed,
-        // which `ownedPurchases` finds.
+        // Nobody waiting: a renewal, or a purchase paid after all (a new card, new
+        // terms, a parent). The page is told, and `ownedPurchases` finds it.
         DispatchQueue.main.async { [weak self] in
-          self?.purchaseHandler?(.success(transaction))
+          guard let handler = self?.purchaseHandler else {
+            self?.onLatePurchase?()
+            return
+          }
           self?.purchaseHandler = nil
+          handler(.success(transaction))
         }
       case .failed:
         SKPaymentQueue.default().finishTransaction(transaction)

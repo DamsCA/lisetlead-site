@@ -222,6 +222,20 @@ describe('the month’s reminders', () => {
     expect(r.at(-1)!.at).toBe('2026-12-29T21:00');
   });
 
+  it('planned again after its hour, comes the next day, once, unless the app said it', () => {
+    const soir = new Date(2026, 11, 28, 22);
+    const faits = { 1: '2026-12-22' };
+    const r = planifierMois(soir, avec(faits, { heure: '21:00', essai }));
+    expect(r).toEqual([
+      { at: '2026-12-29T21:00', always: true, ...TEXTES.essai('30 décembre', '59,99 € par an') },
+    ]);
+    const dit = planifierMois(
+      soir,
+      avec(faits, { heure: '21:00', essai: { ...essai, dit: '2026-12-28' } }),
+    );
+    expect(dit.map((x) => x.title)).toEqual([expect.stringMatching(/^Séance 2/)]);
+  });
+
   it('stays true for who stopped the trial in the store, and is not planned once we know', () => {
     expect(TEXTES.essai('30 décembre', '59,99 € par an').body).toMatch(/^Si vous ne l’avez pas/);
     const arrete = { ...essai, arrete: true };
