@@ -56,6 +56,7 @@ vi.mock('@/libs/payment/iap/boutiqueAppli', async (original) => ({
 
 import { Offre } from '@/app/mois/Offre';
 import OffrePlus from '@/components/OffrePlus';
+import { eventDispatcher } from '@/utils/event';
 import { offrirPlus, peutOffrirPlus, PLUS_OUVERT } from '@/utils/offrePlus';
 
 beforeEach(() => {
@@ -193,6 +194,24 @@ describe('a purchase from that window', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(noterEssai).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('asked for, paid, and open on another account: says where, and how to bring it here', async () => {
+    const dits: string[] = [];
+    const entendre = (e: CustomEvent) => void dits.push(e.detail.message);
+    eventDispatcher.on('toast', entendre);
+    render(<OffrePlus />);
+    await waitFor(() => expect(finirAchat).toHaveBeenCalledTimes(1));
+    for (const raison of ['muette', 'partage', 'autre_compte']) {
+      finirAchat.mockResolvedValueOnce({ ok: false, raison });
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    }
+    eventDispatcher.off('toast', entendre);
+    expect(dits).toEqual([
+      expect.stringMatching(/ouvert sur un autre compte .* « Restaurer mes achats » /),
+      expect.stringMatching(/^Cet abonnement est lié à un autre compte/),
+    ]);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   const plusTard = { ok: true, fin: '2026-12-30T10:00:00.000Z', essai: '6,99 € par mois' };

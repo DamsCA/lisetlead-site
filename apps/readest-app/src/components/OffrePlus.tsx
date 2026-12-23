@@ -184,7 +184,17 @@ export default function OffrePlus() {
     const finir = async () => {
       if (document.visibilityState !== 'visible') return;
       const achat = await finirAchat().catch(() => null);
-      if (!achat?.ok) return;
+      if (!achat?.ok) {
+        // Asked for here, paid, and open on another account: the reader is told where.
+        if (achat?.raison === 'partage' || achat?.raison === 'autre_compte') {
+          eventDispatcher.dispatch('toast', {
+            type: 'info',
+            timeout: 8000,
+            message: REFUS[achat.raison],
+          });
+        }
+        return;
+      }
       const etat = await preparer(achat);
       const jeton = localStorage.getItem('token');
       const deja = !!jeton && getSubscriptionPlan(jeton) === 'plus';

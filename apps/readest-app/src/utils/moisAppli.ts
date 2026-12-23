@@ -67,15 +67,16 @@ export const moisMontre = (): EtatMois | null => {
 
 /**
  * A trial stopped in the store is no longer followed by a payment. The store is
- * asked at each opening while the trial lasts: this phone's, which has nothing to say of
- * one taken elsewhere. True when that changed.
+ * asked at each opening while the trial lasts: this phone's, or by our server the one it
+ * was taken in, which answers for the reader signed in. True when that changed.
  */
 export const relireEssai = async (): Promise<boolean> => {
   const e = lireMois();
   const essai = e && essaiEnCours(e, new Date());
-  if (!essai || essai.chez) return false;
-  const { seraRenouvele } = await import('@/libs/payment/iap/boutiqueAppli');
-  const suite = await seraRenouvele().catch(() => null);
+  if (!essai || (essai.chez && essai.de && essai.de !== lecteurIci())) return false;
+  const boutique = await import('@/libs/payment/iap/boutiqueAppli');
+  const demander = essai.chez ? boutique.seraRenouveleAilleurs : boutique.seraRenouvele;
+  const suite = await demander().catch(() => null);
   if (suite === null || suite === !essai.arrete) return false;
   changerMois((x) => (x.essai ? { ...x, essai: { ...x.essai, arrete: !suite } } : x));
   return true;

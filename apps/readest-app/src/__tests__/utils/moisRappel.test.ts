@@ -8,8 +8,13 @@ vi.hoisted(() => {
 });
 vi.mock('@/libs/ouiread/mois/possible', () => ({ APERCU: false, MOIS_POSSIBLE: true }));
 vi.mock('@/utils/supabase', () => ({ supabase: {} }));
+/** This phone's store, and our server about another one. */
 const seraRenouvele = vi.fn();
-vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({ seraRenouvele: () => seraRenouvele() }));
+const ailleursAussi = vi.fn();
+vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({
+  seraRenouvele: () => seraRenouvele(),
+  seraRenouveleAilleurs: () => ailleursAussi(),
+}));
 
 import { MOIS } from '@/libs/ouiread/mois/mois';
 import { type EtatMois, etatVide } from '@/libs/ouiread/mois/progression';
@@ -38,6 +43,7 @@ afterEach(() => void vi.useRealTimers());
 beforeEach(() => {
   memoire.clear();
   seraRenouvele.mockResolvedValue(null);
+  ailleursAussi.mockReset().mockResolvedValue(null);
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => memoire.get(k) ?? null,
     setItem: (k: string, v: string) => void memoire.set(k, String(v)),
@@ -352,6 +358,29 @@ describe('a trial taken with another phone', () => {
     expect((await noterEssai(ailleurs)).arrete).toBeUndefined();
     expect(await relireEssai()).toBe(false);
     expect(seraRenouvele).not.toHaveBeenCalled();
+    expect(rappelEssai()).toHaveLength(1);
+  });
+
+  it('stopped there since: our server says so, and nothing is announced any more', async () => {
+    await noterEssai(ailleurs);
+    // Our server has just said it, with the trial.
+    expect(ailleursAussi).not.toHaveBeenCalled();
+    expect(await relireEssai()).toBe(false);
+    ailleursAussi.mockResolvedValue(false);
+    expect(await relireEssai()).toBe(true);
+    expect(lireMois()!.essai).toMatchObject({ arrete: true, chez: 'android' });
+    expect(rappelEssai()).toEqual([]);
+    ailleursAussi.mockResolvedValue(true);
+    expect(await relireEssai()).toBe(true);
+    expect(rappelEssai()).toHaveLength(1);
+  });
+
+  it('is not asked about in another reader’s name', async () => {
+    await noterEssai(ailleurs);
+    connecter('u2');
+    ailleursAussi.mockResolvedValue(false);
+    expect(await relireEssai()).toBe(false);
+    expect(ailleursAussi).not.toHaveBeenCalled();
     expect(rappelEssai()).toHaveLength(1);
   });
 

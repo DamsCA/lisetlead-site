@@ -301,10 +301,9 @@ describe('the free trial an account is in', () => {
       }),
     );
   const dans = (jours: number) => new Date(Date.now() + jours * 86_400_000).toISOString();
-  const recu = (platform: string, original_id: string, jours: number, depuis = 0) => ({
+  const recu = (platform: string, original_id: string, jours: number) => ({
     platform,
     original_id,
-    created_at: dans(-depuis),
     expires_at: dans(jours),
   });
   const fin = dans(5);
@@ -344,7 +343,7 @@ describe('the free trial an account is in', () => {
     );
 
   it('is said by the App Store: its end, and whether it was stopped', async () => {
-    lignes = { data: [recu('ios', '2000001', 5, 2)], error: null };
+    lignes = { data: [recu('ios', '2000001', 5)], error: null };
     for (const [renouvele, arrete] of [
       [1, false],
       [0, true],
@@ -362,9 +361,19 @@ describe('the free trial an account is in', () => {
     expect(enregistre).not.toHaveBeenCalled();
   });
 
+  it('also of who subscribed long ago, and has their first one now', async () => {
+    // The App Store goes on with the number of the first purchase: the same line.
+    const created_at = dans(-400);
+    lignes = { data: [{ ...recu('ios', '2000001', 5), created_at }], error: null };
+    vi.stubGlobal('fetch', statut('FREE_TRIAL', 1));
+    expect(await (await demander()).json()).toEqual({
+      essai: { boutique: 'ios', fin, arrete: false },
+    });
+  });
+
   it('is said by Google Play too', async () => {
     await cleGoogle();
-    lignes = { data: [recu('android', 'jeton', 5, 2)], error: null };
+    lignes = { data: [recu('android', 'jeton', 5)], error: null };
     vi.stubGlobal('fetch', google({ freeTrial: {} }, 'SUBSCRIPTION_STATE_ACTIVE'));
     expect(await (await demander()).json()).toEqual({
       essai: { boutique: 'android', fin, arrete: false },
@@ -378,8 +387,7 @@ describe('the free trial an account is in', () => {
     delete process.env['GOOGLE_PLAY_SERVICE_ACCOUNT'];
   });
 
-  it('is none for who paid at once, though our own check came late', async () => {
-    // Paid for a month, and first heard of by us with five days to go.
+  it('is none for who has paid, and has a few days to go', async () => {
     lignes = { data: [recu('ios', '2000001', 5)], error: null };
     vi.stubGlobal('fetch', statut(undefined, 1));
     expect(await (await demander()).json()).toEqual({ essai: null });
@@ -388,7 +396,7 @@ describe('the free trial an account is in', () => {
   it('is not even looked for in what goes on for a month or a year', async () => {
     const appels = statut('FREE_TRIAL', 1);
     vi.stubGlobal('fetch', appels);
-    lignes = { data: [recu('ios', '2000001', 300, 60)], error: null };
+    lignes = { data: [recu('ios', '2000001', 300)], error: null };
     expect(await (await demander()).json()).toEqual({ essai: null });
     expect(appels).not.toHaveBeenCalled();
   });

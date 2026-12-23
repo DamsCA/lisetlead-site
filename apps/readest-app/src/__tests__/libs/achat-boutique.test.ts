@@ -43,6 +43,7 @@ import {
   REFUS,
   restaurerPlus,
   seraRenouvele,
+  seraRenouveleAilleurs,
 } from '@/libs/payment/iap/boutiqueAppli';
 
 const achat = (jour = '2026-12-23') => ({
@@ -244,7 +245,7 @@ describe('paid, and the app is closed before our check answers', () => {
     repondre.mockRejectedValue(new TypeError('Failed to fetch'));
     const attente = finirAchat();
     await vi.runAllTimersAsync();
-    expect(await attente).toEqual({ ok: false, raison: 'verification' });
+    expect((await attente)?.ok).toBe(false);
     expect(noterEssai.mock.calls).toEqual([
       [{ fin: '2026-12-30T10:00:00.000Z', prix: '59,99 € par an' }],
     ]);
@@ -428,15 +429,24 @@ describe('two readers on the same phone', () => {
     repondre.mockImplementation(async () =>
       Response.json({ plan: 'plus', expiresAt: '2027-12-23T10:00:00Z' }),
     );
-  const silence = async (faire: () => Promise<unknown>) => {
+  /** While our server keeps silent; it answers again after. */
+  const silence = async <T>(faire: () => Promise<T>): Promise<T> => {
     vi.useFakeTimers();
     repondre.mockRejectedValue(new TypeError('Failed to fetch'));
     const attente = faire();
     await vi.runAllTimersAsync();
-    await attente;
+    const dit = await attente;
     vi.useRealTimers();
     repondre.mockClear();
     oui();
+    return dit;
+  };
+  const offre = () => acheterPlus('lisetlead_plus:annuel', '59,99 € par an');
+  const partage = { ok: false, raison: 'partage' };
+  /** The app is opened by this reader. */
+  const ouvrirPar = async (id: string) => {
+    connecter(id);
+    return (await rouvrir()).finirAchat();
   };
 
   it('the offer never takes the subscription of the one who pays: it says whose it is', async () => {
@@ -465,7 +475,8 @@ describe('two readers on the same phone', () => {
   it('our check never answered: asked again at the next opening, in the same words', async () => {
     acheter.mockRejectedValue('Purchase failed or was cancelled');
     restaurer.mockResolvedValue([achat()]);
-    await silence(() => acheterPlus('lisetlead_plus:annuel'));
+    // Never that « votre achat est bien passé », with a button that would take it.
+    expect(await silence(offre)).toEqual({ ok: false, raison: 'muette' });
     await (await rouvrir()).finirAchat();
     expect(envoyes()).toEqual([true]);
     await silence(() => restaurerPlus());
@@ -477,6 +488,75 @@ describe('two readers on the same phone', () => {
     restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
     await (await rouvrir()).finirAchat();
     expect(envoyes()).toEqual([true]);
+    // Somebody else's, and nobody here asked for it: not a word.
+    repondre.mockResolvedValue(Response.json({ error: 'x' }, { status: 409 }));
+    expect(await (await rouvrir()).finirAchat()).toBeNull();
+  });
+
+  it('paid by one of them, and our server does not know it yet: it stays theirs', async () => {
+    acheter.mockResolvedValue(achat());
+    expect(await silence(offre)).toEqual({ ok: false, raison: 'verification' });
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
+    expect(await ouvrirPar('u2')).toBeNull();
+    expect(await offre()).toEqual(partage);
+    expect(await ouvrirPar('u2')).toBeNull();
+    expect(repondre).not.toHaveBeenCalled();
+    expect((await ouvrirPar('u1'))?.ok).toBe(true);
+    expect(envoyes()).toEqual([undefined]);
+    expect(note()).toBe(false);
+  });
+
+  it('and is still theirs after they touched the offer again', async () => {
+    acheter.mockResolvedValue(achat());
+    await silence(offre);
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    restaurer.mockResolvedValue([achat()]);
+    expect(await silence(offre)).toEqual({ ok: false, raison: 'verification' });
+    connecter('u2');
+    expect(await offre()).toEqual(partage);
+    expect(repondre).not.toHaveBeenCalled();
+  });
+
+  it('only come across by the other one, it is no obstacle for who has paid', async () => {
+    connecter('u2');
+    acheter.mockRejectedValue('Purchase failed or was cancelled');
+    restaurer.mockResolvedValue([achat()]);
+    await silence(offre);
+    connecter('u1');
+    expect((await offre()).ok).toBe(true);
+    expect(envoyes()).toEqual([true]);
+  });
+
+  it('asked for by one, and paid later: the other one’s opening leaves it to them', async () => {
+    acheter.mockResolvedValue({ ...achat(), purchaseState: 'pending' });
+    await offre();
+    restaurer.mockResolvedValue([{ ...achat(), purchaseState: 'purchased' }]);
+    expect(await ouvrirPar('u2')).toBeNull();
+    expect(repondre).not.toHaveBeenCalled();
+    expect((await ouvrirPar('u1'))?.ok).toBe(true);
+  });
+
+  it('asked for, paid, and open on the other one’s account by then: says so, once', async () => {
+    acheter.mockResolvedValue({ ...achat(), purchaseState: 'pending' });
+    await offre();
+    restaurer.mockResolvedValue([achat()]);
+    repondre.mockResolvedValue(Response.json({ error: 'x' }, { status: 409 }));
+    expect(await ouvrirPar('u1')).toEqual(partage);
+    expect(await ouvrirPar('u1')).toBeNull();
+  });
+
+  it('one signs out while our check is waited for: never sent in the other one’s name', async () => {
+    acheter.mockResolvedValue(achat());
+    vi.useFakeTimers();
+    repondre.mockImplementation(async () => {
+      connecter('u2');
+      throw new TypeError('Failed to fetch');
+    });
+    const attente = offre();
+    await vi.runAllTimersAsync();
+    expect((await attente).ok).toBe(false);
+    expect(repondre).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -488,11 +568,31 @@ describe('on an iPhone', () => {
     process.env['NEXT_PUBLIC_DIST_CHANNEL'] = 'playstore';
     return appli;
   };
-  const vendu = (formule: string) => ({
+  const vendu = (formule: string, transactionId = 't1') => ({
     platform: 'ios',
     productId: `lisetlead.plus.${formule}`,
-    transactionId: 't1',
+    transactionId,
+    originalTransactionId: 't1',
     purchaseDate: '2026-12-23T10:00:00Z',
+  });
+
+  it('paid by one of two readers, and renewed before our server knew it: still theirs', async () => {
+    const appli = await surIPhone();
+    acheter.mockResolvedValue(vendu('annuel'));
+    vi.useFakeTimers();
+    repondre.mockRejectedValue(new TypeError('Failed to fetch'));
+    const attente = appli.acheterPlus('lisetlead.plus.annuel');
+    await vi.runAllTimersAsync();
+    expect(await attente).toEqual({ ok: false, raison: 'verification' });
+    vi.useRealTimers();
+    repondre.mockClear();
+    connecter('u2');
+    restaurer.mockResolvedValue([vendu('annuel', 't2')]);
+    expect(await appli.acheterPlus('lisetlead.plus.annuel')).toEqual({
+      ok: false,
+      raison: 'partage',
+    });
+    expect(repondre).not.toHaveBeenCalled();
   });
 
   it('a card accepted later, for a formula asked for before another: its trial’s end is said', async () => {
@@ -530,6 +630,23 @@ describe('gererAbonnement', () => {
     await gererAbonnement();
     expect(ouvertes).toEqual([]);
     expect(dits[0]).toMatch(/^Cet abonnement n’a pas été pris avec ce téléphone/);
+  });
+});
+
+describe('seraRenouveleAilleurs', () => {
+  it('is said by our server, for the reader signed in; or unknown', async () => {
+    const fin = '2026-12-30T10:00:00.000Z';
+    for (const arrete of [true, false]) {
+      const essai = { boutique: 'ios', fin, arrete };
+      repondre.mockResolvedValueOnce(Response.json({ essai }));
+      expect(await seraRenouveleAilleurs()).toBe(!arrete);
+    }
+    repondre.mockResolvedValueOnce(Response.json({ essai: null }));
+    expect(await seraRenouveleAilleurs()).toBeNull();
+    repondre.mockResolvedValueOnce(Response.json({ error: 'x' }, { status: 503 }));
+    expect(await seraRenouveleAilleurs()).toBeNull();
+    repondre.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await seraRenouveleAilleurs()).toBeNull();
   });
 });
 

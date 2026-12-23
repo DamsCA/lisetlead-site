@@ -117,7 +117,12 @@ export const REFUS: Record<Exclude<Extract<Achat, { ok: false }>['raison'], 'fer
 
 export type AVerifier = Pick<
   IAPPurchase,
-  'platform' | 'productId' | 'purchaseToken' | 'transactionId' | 'purchaseDate'
+  | 'platform'
+  | 'productId'
+  | 'purchaseToken'
+  | 'transactionId'
+  | 'originalTransactionId'
+  | 'purchaseDate'
 >;
 
 const JOUR_MS = 86_400_000;
@@ -125,7 +130,8 @@ const JOUR_MS = 86_400_000;
 // A purchase under way, kept until our check answers. The app may be closed, or
 // lose its network, while the reader pays or just after: finished by itself at the
 // next opening (components/OffrePlus), for the same reader. For a month: someone who
-// paid and comes back late must still find Plus open.
+// paid and comes back late must still find Plus open. By reader, '' when their name was
+// not known: two may share a phone, and one never undoes what the other has paid.
 const CLE_ACHAT = 'lel-achat-en-cours';
 const DUREE_ACHAT_MS = 30 * JOUR_MS;
 /** The free days a purchase begins with. */
@@ -145,30 +151,44 @@ interface EnCours {
   essais?: Record<string, Offert>;
   /** Come across in the store, not sold here, nor asked for (see api/store/verify, keepOwner). */
   trouve?: boolean;
-  de: string | null;
   le: number;
 }
 
-const lireEnCours = (): EnCours | null => {
+const lireNotes = (): Record<string, EnCours> => {
   try {
-    const p = JSON.parse(localStorage.getItem(CLE_ACHAT) || 'null') as EnCours | null;
-    return p?.id && Date.now() - p.le < DUREE_ACHAT_MS ? p : null;
+    const notes = JSON.parse(localStorage.getItem(CLE_ACHAT) || '{}') as Record<string, EnCours>;
+    return Object.fromEntries(
+      Object.entries(notes).filter(([, p]) => p?.id && Date.now() - p.le < DUREE_ACHAT_MS),
+    );
   } catch {
-    return null;
+    return {};
   }
 };
+const lireEnCours = (): EnCours | null => {
+  const notes = lireNotes();
+  return notes[lecteurIci() ?? ''] ?? notes[''] ?? null;
+};
 const garderEnCours = (p: EnCours | null) => {
+  const moi = lecteurIci() ?? '';
+  const { [moi]: _mien, '': _inconnu, ...notes } = lireNotes();
+  if (p) notes[moi] = p;
   try {
-    if (p) localStorage.setItem(CLE_ACHAT, JSON.stringify(p));
+    if (Object.keys(notes).length) localStorage.setItem(CLE_ACHAT, JSON.stringify(notes));
     else localStorage.removeItem(CLE_ACHAT);
   } catch {
     // « Restaurer mes achats » finds it.
   }
 };
+/** What the other readers of this phone have paid for, or are asking for. */
+const desAutres = () =>
+  Object.entries(lireNotes()).flatMap(([de, p]) =>
+    de && de !== lecteurIci() && !p.trouve ? [p] : [],
+  );
 /** Said by the phone: a purchase came that no window waits for (utils/rappelNatif). */
 export const ACHAT_RECU = 'lel-achat-recu';
-const memeAchat = (a: AVerifier, b: AVerifier) =>
-  (a.purchaseToken || a.transactionId) === (b.purchaseToken || b.transactionId);
+/** An iPhone gives each period a number of its own; the first one's stays. */
+const numero = (a: AVerifier) => a.purchaseToken || a.originalTransactionId || a.transactionId;
+const memeAchat = (a: AVerifier, b: AVerifier) => numero(a) === numero(b);
 /** This phone has already looked at what this reader has in the store. */
 const CLE_CONNU = 'lel-achat-connu';
 const noterConnu = () => {
@@ -251,8 +271,11 @@ const demander = async (corps?: object): Promise<Reponse | null> => {
 };
 
 const controler = async (achat: AVerifier, trouve: boolean, prix?: string): Promise<Achat> => {
+  const lecteur = lecteurIci();
   for (let essai = 0; essai < 3; essai++) {
     if (essai) await new Promise((r) => setTimeout(r, 2000 * essai));
+    // Somebody else has signed in since: it is not theirs.
+    if (lecteur && lecteurIci() !== lecteur) break;
     const r = await demander({
       platform: achat.platform,
       productId: sansFormule(achat.productId),
@@ -269,7 +292,8 @@ const controler = async (achat: AVerifier, trouve: boolean, prix?: string): Prom
     const suite = suiteDe(achat, fin, prix);
     return { ok: true, fin, ...(suite !== undefined && { essai: suite }) };
   }
-  return { ok: false, raison: 'verification' };
+  // Come across, it may be somebody else's: this reader has paid for nothing yet.
+  return { ok: false, raison: trouve ? 'muette' : 'verification' };
 };
 
 /** The end of free days, noted and announced (utils/moisRappel.ts); null: none after all. */
@@ -290,17 +314,32 @@ export const verifierAchat = async (
   achat: AVerifier,
   { offert = offertAvec(achat), trouve = false }: { offert?: Offert; trouve?: boolean } = {},
 ): Promise<Achat> => {
-  const { platform, productId, purchaseToken, transactionId, purchaseDate } = achat;
   const avant = lireEnCours();
+  const encore = !!avant?.achat && memeAchat(avant.achat, achat);
+  // Paid for, or asked for, by this reader before it was come across again.
+  if (encore && !avant.trouve) trouve = false;
+  // By another one of this phone, and our server may not know it yet.
+  if (trouve && desAutres().some((p) => p.achat && memeAchat(p.achat, achat))) {
+    garderEnCours(null);
+    return { ok: false, raison: 'partage' };
+  }
+  const { platform, productId, purchaseToken, transactionId, purchaseDate } = achat;
+  const { originalTransactionId } = achat;
   // Noted before anything is waited for: Google Play counts it as received by now,
   // and gives no money back any more.
   garderEnCours({
     id: productId,
-    achat: { platform, productId, purchaseToken, transactionId, purchaseDate } as AVerifier,
+    achat: {
+      platform,
+      productId,
+      purchaseToken,
+      transactionId,
+      originalTransactionId,
+      purchaseDate,
+    } as AVerifier,
     essais: offert ? { [productId]: offert } : undefined,
     trouve: trouve || undefined,
-    de: lecteurIci(),
-    le: avant?.achat && memeAchat(avant.achat, achat) ? avant.le : Date.now(),
+    le: encore ? avant.le : Date.now(),
   });
   const controle = controler(achat, trouve, offert?.prix);
   // Our check may not answer, and the app not be opened again before the first
@@ -330,6 +369,12 @@ const duCompte = async (): Promise<Achat | null> => {
   return { ok: true, fin: essai.fin, essai: '', chez: essai.boutique };
 };
 
+/** Whether the store it was taken in will renew it (see seraRenouvele): our server asks it. */
+export const seraRenouveleAilleurs = async (): Promise<boolean | null> => {
+  const essai = (await demander())?.corps.essai;
+  return essai ? !essai.arrete : null;
+};
+
 /** Already paid, says the store without any window; null when it knows of nothing. */
 const dejaPaye = async (trouve = true): Promise<Achat | null> => {
   const deja = await restaurerPlus(true, trouve).catch(() => null);
@@ -355,8 +400,8 @@ const vendre = async (id: string, apres?: string, jours = 0): Promise<Achat> => 
     return { ok: true, fin, ...(apres ? { essai: apres } : {}) };
   }
   // Paid the last time, and the app was closed before it knew: the App Store would
-  // sell nothing more, and only say so.
-  if (SUR_IPHONE) {
+  // sell nothing more, and only say so. Or it knows, and our check never answered.
+  if (SUR_IPHONE || lireEnCours()?.achat) {
     const deja = await dejaPaye();
     if (deja) return deja;
   }
@@ -364,7 +409,7 @@ const vendre = async (id: string, apres?: string, jours = 0): Promise<Achat> => 
   // any more, but this one still has its end to be said.
   const avant = lireEnCours();
   const essais = { ...avant?.essais, ...(apres && { [id]: { jours, prix: apres } }) };
-  garderEnCours({ id, achat: null, essais, de: lecteurIci(), le: Date.now() });
+  garderEnCours({ id, achat: null, essais, le: Date.now() });
   let dit = '';
   const achat: IAPPurchase | null = await purchaseIAPProduct(id).catch((e) => {
     dit = String(e?.message ?? e);
@@ -428,7 +473,6 @@ export const finirAchat = async (): Promise<Achat | null> => {
 
 const chercherAchat = async (): Promise<Achat | null> => {
   const p = lireEnCours();
-  if (p?.de && p.de !== lecteurIci()) return null;
   // The one noted may be over: after its free days, an iPhone has another one, paid.
   if (p?.achat) {
     const { achat, trouve = false } = p;
@@ -436,6 +480,8 @@ const chercherAchat = async (): Promise<Achat | null> => {
   }
   const ailleurs = !p && prisAilleurs() ? await duCompte() : null;
   if (ailleurs) return ailleurs;
+  // Whatever is paid now may be what another reader asked for: it waits for them.
+  if (!p && desAutres().length) return null;
   // Listens to the store: what is paid later is said at once (ACHAT_RECU). An iPhone
   // has nothing to listen to without an attempt.
   if (!SUR_IPHONE || p) await initializeIAP();
@@ -444,7 +490,9 @@ const chercherAchat = async (): Promise<Achat | null> => {
   const jamaisRecu = (await restoreIAPPurchases()).find(
     (a) => a.purchaseState === 'purchased' && a.productId.startsWith('lisetlead'),
   );
-  return jamaisRecu ? verifierAchat(jamaisRecu, { trouve: true }) : null;
+  const dit = jamaisRecu ? await verifierAchat(jamaisRecu, { trouve: true }) : null;
+  // Nobody here asked for it: nothing to say.
+  return dit?.ok ? dit : null;
 };
 
 /** Where the subscription is stopped: the store's own page. */

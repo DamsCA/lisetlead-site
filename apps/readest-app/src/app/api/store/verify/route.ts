@@ -20,7 +20,7 @@ const json = (status: number, body: unknown) => Response.json(body, { status });
 // ---------- Routes ----------
 
 const JOUR_MS = 86_400_000;
-/** Shorter than any paid period. */
+/** Longer than any free trial, and shorter than any paid period. */
 const ESSAI_AU_PLUS_MS = 28 * JOUR_MS;
 
 /**
@@ -33,7 +33,7 @@ export async function GET(req: Request): Promise<Response> {
   if (!user) return json(401, { error: 'NOT_AUTHENTICATED' });
   const { data, error } = await createSupabaseAdminClient()
     .from('store_subscriptions')
-    .select('platform, original_id, created_at, expires_at')
+    .select('platform, original_id, expires_at')
     .eq('user_id', user.id)
     .eq('status', 'active')
     .gt('expires_at', new Date().toISOString());
@@ -42,8 +42,9 @@ export async function GET(req: Request): Promise<Response> {
     return json(503, { error: 'read failed' });
   }
   for (const l of data ?? []) {
-    // Recorded once bought: what goes on for longer than that is paid already.
-    if (Date.parse(l.expires_at) - Date.parse(l.created_at) > ESSAI_AU_PLUS_MS) continue;
+    // What goes on for longer than that is paid. Not by the day it was recorded: an
+    // iPhone keeps the first purchase's number, and a trial may come years after it.
+    if (Date.parse(l.expires_at) - Date.now() > ESSAI_AU_PLUS_MS) continue;
     try {
       const essai = await essaiEnBoutique(l.platform, l.original_id);
       if (!essai) continue;

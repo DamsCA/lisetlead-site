@@ -232,6 +232,7 @@ const SuccessPageWithSearchParams = () => {
         productId: productId ?? '',
         purchaseToken: purchaseToken || undefined,
         transactionId: transactionId || undefined,
+        originalTransactionId: originalTransactionId || undefined,
       } as AVerifier);
       setRefus(
         achat.ok || achat.raison === 'ferme'

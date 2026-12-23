@@ -75,8 +75,10 @@ export const noterEssai = async (essai: EtatMois['essai']): Promise<Annonce> => 
   });
   // At once: the app may be closed before the store has answered.
   await replanifierRappel();
-  // Our check may come long after the purchase: it may have been stopped since.
-  if (essai) await Promise.race([relireEssai(), new Promise((r) => setTimeout(r, 2000))]);
+  // Our check may come long after the purchase: it may have been stopped since. Our
+  // server has just said that one taken elsewhere is not.
+  if (essai && !lireMois()?.essai?.chez)
+    await Promise.race([relireEssai(), new Promise((r) => setTimeout(r, 2000))]);
   const arrete = !!lireMois()?.essai?.arrete;
   if (arrete) await replanifierRappel();
   const at = rappelEssai()[0]?.at;
