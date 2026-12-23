@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: 'a1236315f214c064c34a387980ddbd9f5580ed46'
+  CODE: '2bd8f419bc6279640c7ff9b5b97080bd92229b89'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
   # L'appli d'avant le son muet d'une minute, pour comparer sur le meme Mac.
