@@ -19,9 +19,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: 'e01830b6d1b8ee40223a492c1dd7ce742d761d7b'
+  CODE: '401fff5c3a74c2439cf7b17cf419c7250752454b'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
+  # L'appli d'avant le son muet d'une minute, pour comparer sur le meme Mac.
+  AVANT: '51360621390'
 
 jobs:
   iphone:
@@ -31,7 +33,7 @@ jobs:
       matrix:
         include:
           - { mac: macos-26-intel, rust: x86_64-apple-ios, cible: x86_64 }
-    timeout-minutes: 110
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -184,10 +186,17 @@ jobs:
           name: appli-simulateur-${{ matrix.cible }}
           path: paquet
           retention-days: 5
+      - name: l'appli d'avant, pour comparer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$AVANT" --repo "${{ github.repository }}" -n "appli-simulateur-${{ matrix.cible }}" -D paquet-avant
+          mkdir -p avant && tar -xzf paquet-avant/appli.tgz -C avant
+          for a in avant appli; do plutil -extract CFBundleExecutable raw $a/Readest.app/Info.plist; done
       - name: les gestes
         run: |
           set -euo pipefail
-          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S/arrets; touch /tmp/debut
+          export S=/tmp/essai-iphone; rm -rf $S; mkdir -p $S/arrets $S/ancien $S/neuf; touch /tmp/debut
           U=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
@@ -199,20 +208,35 @@ jobs:
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
           xcrun simctl spawn "$U" defaults write -g AppleLanguages -array fr-FR
           xcrun simctl spawn "$U" defaults write -g AppleLocale -string fr_FR
+          xcrun simctl spawn "$U" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           xcrun simctl shutdown "$U"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
           xcrun simctl install "$U" appli/Readest.app
-          xcrun simctl listapps "$U" | grep -A3 'com.lisetlead.app' | head -8
-          (xcrun simctl spawn "$U" log stream --style compact --predicate 'process == "Readest" OR process CONTAINS "WebKit"' > $S/journal.txt 2>&1 &)
+          # Peu de journal : l'ecrire tout entier fatiguait le Mac plus que l'appli.
+          (xcrun simctl spawn "$U" log stream --style compact --predicate '(process CONTAINS "WebKit" AND eventMessage CONTAINS "didEnd(") OR ((process == "Readest" OR process == "Lis et Lead") AND NOT subsystem BEGINSWITH "com.apple.")' > $S/journal.txt 2>&1 &)
           # Pourquoi iOS ferme une appli : dit par le telephone lui-meme.
-          (xcrun simctl spawn "$U" log stream --level info --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS[c] "exited" OR eventMessage CONTAINS[c] "terminat")' > $S/arrets/systeme.txt 2>&1 &)
-          cd essai/outils-essai/iphone && xcodegen generate --quiet
+          (xcrun simctl spawn "$U" log stream --level info --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd") AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS "exited with context" OR eventMessage CONTAINS "exhausted" OR eventMessage CONTAINS "Received termination request" OR eventMessage CONTAINS "suspended")' > $S/arrets/systeme.txt 2>&1 &)
+          (cd essai/outils-essai/iphone && xcodegen generate --quiet)
+          P=essai/outils-essai/iphone/Essai.xcodeproj
+          xcodebuild build-for-testing -project $P -scheme Essai -destination "platform=iOS Simulator,id=$U" -derivedDataPath /tmp/dd > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt; tail -20 /tmp/prepare.txt; exit 1; }
+          passe() {
+            TEST_RUNNER_ESSAI_SORTIE=$2 xcodebuild test-without-building -project $P -scheme Essai -destination "platform=iOS Simulator,id=$U" \
+              -derivedDataPath /tmp/dd -only-testing:EssaiUI/EssaiMois/$1 2>&1 | tee $2/xcodebuild.txt | grep -E 'ESSAI|error|failed|passed' | cut -c1-900
+            return ${PIPESTATUS[0]}
+          }
           set +e
-          TEST_RUNNER_ESSAI_SORTIE=$S xcodebuild test -project Essai.xcodeproj -scheme Essai \
-            -destination "platform=iOS Simulator,id=$U" -derivedDataPath /tmp/dd -resultBundlePath /tmp/essai.xcresult 2>&1 | tee $S/xcodebuild.txt | grep -E 'ESSAI|error|failed|passed' | cut -c1-900
-          c=${PIPESTATUS[0]}
+          passe testMois $S; c=$?
+          for v in ancien neuf; do
+            echo "=== $v"
+            xcrun simctl terminate "$U" com.lisetlead.app; xcrun simctl uninstall "$U" com.lisetlead.app
+            if [ $v = ancien ]; then a=avant; else a=appli; fi
+            xcrun simctl install "$U" $a/Readest.app
+            (while :; do date +%s; ps -Ao pid,time,comm; sleep 4; done > $S/$v/charge.txt) & m=$!
+            passe testCharge $S/$v
+            kill $m; gzip $S/$v/charge.txt
+          done
           tail -c 30000000 $S/journal.txt > $S/j && mv $S/j $S/journal.txt
-          find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*eadest*.ips' -exec cp {} $S/arrets/ \; 2>/dev/null
-          grep -aE 'Process exited|watchdog' $S/arrets/systeme.txt | cut -c1-260 | tail -12
+          find ~/Library/Logs/DiagnosticReports -newer /tmp/debut \( -name '*eadest*.ips' -o -name '*Lead*.ips' \) -exec cp {} $S/arrets/ \; 2>/dev/null
+          grep -aE 'exhausted|exited with context' $S/arrets/systeme.txt | cut -c1-260 | tail -12
           cat $S/resultat.txt; exit $c
       - name: les photos et les notes
         if: always()

@@ -54,7 +54,7 @@ final class EssaiMois: XCTestCase {
   }
 
   @discardableResult
-  func toucher(_ t: String, _ s: Double = 12) -> Bool {
+  func toucher(_ t: String, _ s: Double = 60) -> Bool {
     let b = bouton(t)
     guard b.waitForExistence(timeout: s) else { note("bouton « \(t) »", ecran(), false); photo("sans-bouton"); return false }
     b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -80,40 +80,91 @@ final class EssaiMois: XCTestCase {
 
   func verrouiller() { XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton")) }
 
+  // La position de la voix, avec les instants entre lesquels elle a ete lue : sur un
+  // Mac lent, lire l'ecran prend parfois vingt secondes.
+  struct Position { let s: Int; let debut: Date; let fin: Date }
+
+  func position() -> Position {
+    let d = Date()
+    let s = temps().0 ?? -1
+    return Position(s: s, debut: d, fin: Date())
+  }
+
+  // La voix a-t-elle avance comme l'horloge, d'une lecture a l'autre ?
+  func suit(_ nom: String, _ a: Position, _ b: Position) {
+    let mini = b.debut.timeIntervalSince(a.fin), maxi = b.fin.timeIntervalSince(a.debut)
+    let voix = Double(b.s - a.s)
+    note(nom, "\(a.s) s puis \(b.s) s, de \(Int(mini)) a \(Int(maxi)) s plus tard", a.s >= 0 && voix >= mini - 4 && voix <= maxi + 4)
+  }
+
+  func verrou(_ nom: String, _ s: Double) {
+    let a = position()
+    verrouiller(); dors(s); verrouiller(); dors(2.5); photo("ecran-verrouille")
+    XCUIDevice.shared.press(.home); dors(2.5)
+    if app.state != .runningForeground { app.activate(); dors(2) }
+    suit(nom, a, position()); photo("apres-deverrouillage")
+  }
+
+  // Jusqu'a la voix de la premiere seance.
+  func ecouter() -> Position {
+    app.launch()
+    let question = voir("Qu’est-ce qui vous empêche de lire", 260)
+    note("la question", question ? "affichee" : ecran(), question); dors(1); photo("question")
+    toucher("Je n’ai pas le temps")
+    let promesse = voir("Moins de dix minutes par jour suffisent", 60)
+    note("la promesse", promesse ? "affichee" : ecran(), promesse); photo("promesse")
+    toucher("Écouter la première séance")
+    var p = position()
+    for _ in 0..<12 where p.s < 2 { dors(3); p = position() }
+    photo("seance")
+    return p
+  }
+
+  func marquer(_ nom: String) {
+    let f = "\(sortie)/reperes.txt"
+    let deja = (try? String(contentsOfFile: f, encoding: .utf8)) ?? ""
+    try? (deja + "\(Int(Date().timeIntervalSince1970)) \(nom)\n").write(toFile: f, atomically: true, encoding: .utf8)
+  }
+
+  // Le travail du telephone pendant l'ecoute : rien n'est lu a l'ecran pendant la mesure.
+  func testCharge() {
+    continueAfterFailure = true
+    let a = ecouter()
+    marquer("ecoute"); dors(80); marquer("fin-ecoute")
+    let b = position(); suit("la voix avance pendant la mesure", a, b)
+    verrouiller(); dors(6); marquer("verrou"); dors(60); marquer("fin-verrou")
+    verrouiller(); dors(2.5); XCUIDevice.shared.press(.home); dors(2.5)
+    if app.state != .runningForeground { app.activate(); dors(2) }
+    suit("la voix a continue ecran verrouille", b, position())
+  }
+
   func clavier() -> Bool { app.keyboards.count > 0 }
 
   func testMois() {
     continueAfterFailure = true
-    app.launch()
-    note("la question", voir("Qu’est-ce qui vous empêche de lire", 60) ? "affichee" : ecran(), voir("Qu’est-ce qui vous empêche de lire", 1))
-    dors(1); photo("question")
-    toucher("Je n’ai pas le temps")
-    note("la promesse", "\(voir("Moins de dix minutes par jour suffisent"))", voir("Moins de dix minutes par jour suffisent", 1)); photo("promesse")
-    toucher("Écouter la première séance"); dors(9); photo("seance")
-    let a = temps().0 ?? -1, t1 = Date(); dors(5); let b = temps().0 ?? -1, d1 = Int(Date().timeIntervalSince(t1).rounded())
-    note("la voix avance", "\(a) s puis \(b) s, \(d1) s plus tard", a >= 0 && abs(b - a - d1) <= 3)
-    if b - a < 2 { toucher("Écouter"); dors(6); let c = temps().0 ?? -1; dors(5); let d = temps().0 ?? -1; photo("second-appui"); note("apres un second appui", "\(c) s puis \(d) s", d - c >= 3) }
+    let p = ecouter()
+    dors(8); let q = position(); suit("la voix avance", p, q)
+    if q.s - p.s < 2 {
+      toucher("Écouter"); dors(6); let c = position(); dors(6); photo("second-appui"); suit("apres un second appui", c, position())
+    }
 
     // Ecran verrouille, comme telephone en poche.
-    let avant = temps().0 ?? -1, t0 = Date()
-    verrouiller(); dors(60); verrouiller(); dors(2.5); photo("ecran-verrouille")
-    XCUIDevice.shared.press(.home); dors(2.5); photo("apres-deverrouillage")
-    if app.state != .runningForeground { app.activate(); dors(2) }
-    let apres = temps().0 ?? -1, mur = Int(Date().timeIntervalSince(t0).rounded())
-    note("la voix a continue ecran verrouille", "\(avant) s, puis \(apres) s apres \(mur) s", avant >= 0 && abs(apres - avant - mur) <= 10)
+    verrou("la voix a continue ecran verrouille", 60)
 
     // L'appli derriere une autre, puis de retour.
-    let av2 = temps().0 ?? -1, t2 = Date()
-    XCUIDevice.shared.press(.home); dors(15); photo("ecran-d-accueil"); app.activate(); dors(2.5)
-    let ap2 = temps().0 ?? -1, mur2 = Int(Date().timeIntervalSince(t2).rounded())
-    note("la voix a continue derriere une autre appli", "\(av2) s, puis \(ap2) s apres \(mur2) s", av2 >= 0 && abs(ap2 - av2 - mur2) <= 6)
+    let c = position()
+    XCUIDevice.shared.press(.home); dors(20); photo("ecran-d-accueil"); app.activate(); dors(2.5)
+    suit("la voix a continue derriere une autre appli", c, position())
 
-    toucher("Quitter la séance"); dors(3.5); photo("offre")
+    // Et verrouille apres ce passage derriere une autre appli.
+    verrou("la voix a continue ecran verrouille, au retour d’une autre appli", 60)
+
+    toucher("Quitter la séance"); _ = voir("Continuer gratuitement", 30); photo("offre")
     let o = textes().joined(separator: " · ")
     note("retour apres plus d’une minute : l’offre", String(o.prefix(700)), o.contains("30 séances") && o.contains("Continuer gratuitement"))
     toucher("Continuer gratuitement"); dors(2); photo("programme"); note("puis le programme", ecran())
     toucher("Ma bibliothèque"); dors(6); photo("bibliotheque")
-    note("la bibliotheque", ecran(), voir("Importer des livres", 3)); note("clavier a l’arrivee", clavier() ? "ouvert" : "ferme", !clavier())
+    note("la bibliotheque", ecran(), voir("Importer des livres", 30)); note("clavier a l’arrivee", clavier() ? "ouvert" : "ferme", !clavier())
 
     // Une page faite aussi pour le site : l'heure et la batterie ne la couvrent plus.
     // (Le lien « Essai du defi » n'existe que dans cette construction d'essai.)
@@ -125,17 +176,18 @@ final class EssaiMois: XCTestCase {
       app.swipeUp(); dors(1.5); photo("page-du-defi-defilee")
       app.swipeDown(); app.swipeDown(); dors(1.5)
       toucher("Ouvrir la liseuse"); dors(4); photo("retour-du-defi")
-      note("retour du defi a la bibliotheque", ecran(200), voir("Importer des livres", 5))
+      note("retour du defi a la bibliotheque", ecran(200), voir("Importer des livres", 30))
     }
 
-    app.terminate(); dors(2); app.launch(); dors(8); photo("rouverte"); note("rouverte plus tard", ecran(260), voir("Reprendre", 4))
+    app.terminate(); dors(2); app.launch()
+    let reprise = voir("Reprendre", 260); photo("rouverte"); note("rouverte plus tard", ecran(260), reprise)
     if toucher("Reprendre") {
       dors(4)
       if bouton("Écouter").exists { toucher("Écouter") }
       let av = bouton("Avancer de 15 secondes")
       for _ in 0..<45 where (temps().1 ?? 0) > 25 { av.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); dors(0.3) }
       note("reste a ecouter", "\(temps().1 ?? -1) s"); dors(35); photo("action")
-      note("la fin de la seance", ecran(), voir("terminée", 5))
+      note("la fin de la seance", ecran(), voir("terminée", 60))
       toucher("Continuer"); dors(3); photo("apres-l-action"); note("apres l’action", ecran(600))
     }
     note("fin", "\(rates) NON")
