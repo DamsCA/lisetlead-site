@@ -25,9 +25,11 @@ import { jourIci } from '@/libs/ouiread/rappel';
 import {
   type Achat,
   acheterPlus,
+  BOUTIQUE_MUETTE,
   chargerFormules,
   type FormulePlus,
   type FormulesPlus,
+  REFUS,
   restaurerPlus,
 } from '@/libs/payment/iap/boutiqueAppli';
 import { oublierVoix } from '@/services/mois/depot';
@@ -73,13 +75,6 @@ const ASSEZ_ECOUTE_S = 60;
 
 const dire = (type: 'info' | 'success' | 'error', message: string) =>
   eventDispatcher.dispatch('toast', { type, message, timeout: 6000 });
-
-const REFUS: Record<Exclude<Extract<Achat, { ok: false }>['raison'], 'ferme'>, string> = {
-  verification:
-    'Votre achat est bien passé, mais nous n’avons pas pu ouvrir vos séances. Touchez « Restaurer mes achats » dans un instant.',
-  autre_compte: 'Cet abonnement est déjà lié à un autre compte Lis et Lead.',
-  aucun: 'Aucun abonnement en cours n’a été trouvé.',
-};
 
 export default function Mois() {
   const routeur = useAppRouter();
@@ -185,7 +180,7 @@ export default function Mois() {
     try {
       await ouvert(await restaurerPlus());
     } catch {
-      dire('error', 'La boutique ne répond pas pour l’instant. Réessayez dans un instant.');
+      dire('error', BOUTIQUE_MUETTE);
     } finally {
       setEnCours(false);
     }

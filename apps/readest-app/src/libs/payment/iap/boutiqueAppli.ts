@@ -63,7 +63,23 @@ export type Achat =
   | { ok: false; raison: 'autre_compte' }
   | { ok: false; raison: 'aucun' };
 
-const verifier = async (achat: IAPPurchase): Promise<Achat> => {
+/** What the reader is told when the purchase did not open Plus. */
+export const REFUS: Record<Exclude<Extract<Achat, { ok: false }>['raison'], 'ferme'>, string> = {
+  verification:
+    'Votre achat est bien passé, mais nous n’avons pas pu ouvrir Lis et Lead Plus. Touchez « Restaurer mes achats » dans un instant.',
+  autre_compte: 'Cet abonnement est déjà lié à un autre compte Lis et Lead.',
+  aucun: 'Aucun abonnement en cours n’a été trouvé.',
+};
+export const BOUTIQUE_MUETTE =
+  'La boutique ne répond pas pour l’instant. Réessayez dans un instant.';
+
+export type AVerifier = Pick<
+  IAPPurchase,
+  'platform' | 'productId' | 'purchaseToken' | 'transactionId'
+>;
+
+/** Our own check of what the store sold: it opens Plus on the reader's account. */
+export const verifierAchat = async (achat: AVerifier): Promise<Achat> => {
   for (let essai = 0; essai < 3; essai++) {
     if (essai) await new Promise((r) => setTimeout(r, 2000 * essai));
     try {
@@ -97,13 +113,17 @@ export const acheterPlus = async (id: string): Promise<Achat> => {
     localStorage.setItem('lel-apercu-plus', '1');
     return { ok: true, fin: new Date(Date.now() + 7 * 86_400_000).toISOString() };
   }
-  let achat: IAPPurchase | null;
-  try {
-    achat = await purchaseIAPProduct(id);
-  } catch {
-    return { ok: false, raison: 'ferme' };
+  const achat: IAPPurchase | null = await purchaseIAPProduct(id).catch(() => null);
+  if (achat) return verifierAchat(achat);
+  // Google Play refuses to sell a subscription this reader already has (our check
+  // had not answered, or the app was installed again), in the same words as a
+  // window closed: looked up here, without a word when there is none. The App
+  // Store may ask for a password for that: there, the reader taps « Restaurer ».
+  if (process.env['NEXT_PUBLIC_DIST_CHANNEL'] === 'playstore') {
+    const deja = await restaurerPlus().catch(() => null);
+    if (deja && (deja.ok || deja.raison !== 'aucun')) return deja;
   }
-  return achat ? verifier(achat) : { ok: false, raison: 'ferme' };
+  return { ok: false, raison: 'ferme' };
 };
 
 export const restaurerPlus = async (): Promise<Achat> => {
@@ -111,7 +131,7 @@ export const restaurerPlus = async (): Promise<Achat> => {
   const dernier = achats
     .filter((a) => a.productId.startsWith('lisetlead'))
     .sort((a, b) => Date.parse(b.purchaseDate) - Date.parse(a.purchaseDate))[0];
-  return dernier ? verifier(dernier) : { ok: false, raison: 'aucun' };
+  return dernier ? verifierAchat(dernier) : { ok: false, raison: 'aucun' };
 };
 
 /** Where the subscription is stopped, in one tap: the store's own page. */

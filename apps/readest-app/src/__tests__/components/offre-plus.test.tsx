@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The Plus window at the moment of value (owner's plan, 29 Nov 2026).
 
 const useAuthMock = vi.fn();
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => useAuthMock() }));
 vi.mock('@/services/environment', () => ({
   isWebAppPlatform: () => true,

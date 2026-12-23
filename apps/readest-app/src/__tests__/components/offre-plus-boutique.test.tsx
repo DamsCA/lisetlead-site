@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The Plus window and the month's offer in the store apps. Apple refuses a free
@@ -18,24 +18,38 @@ const memoire = vi.hoisted(() => {
   return m;
 });
 
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+const refresh = vi.fn(async () => {});
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' }, refresh }) }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
 vi.mock('@/services/environment', () => ({
   isWebAppPlatform: () => false,
   getAPIBaseUrl: () => '/api',
 }));
-vi.mock('@/utils/mesure', () => ({ mesurer: () => {} }));
+const mesures: string[] = [];
+vi.mock('@/utils/mesure', () => ({ mesurer: (e: string) => void mesures.push(e) }));
+const noterEssai = vi.fn();
+vi.mock('@/utils/moisAppli', () => ({ noterEssai }));
 vi.mock('@/utils/open', () => ({ openExternalUrl: () => {} }));
 let jours = 7;
 const formules = () => ({
   mois: { id: 'mensuel', prix: 699, devise: 'EUR', essaiJours: jours },
   an: { id: 'annuel', prix: 5999, devise: 'EUR', essaiJours: jours },
 });
-vi.mock('@/libs/payment/iap/boutiqueAppli', () => ({
-  STORE_APP: true,
-  NOM_BOUTIQUE: 'l’App Store',
-  chargerFormules: async () => formules(),
-}));
+let muette = false;
+const acheterPlus = vi.fn();
+const restaurerPlus = vi.fn();
+vi.mock('@/libs/payment/iap/boutiqueAppli', async (original) => {
+  const vrai = await original<typeof import('@/libs/payment/iap/boutiqueAppli')>();
+  return {
+    STORE_APP: true,
+    NOM_BOUTIQUE: 'l’App Store',
+    REFUS: vrai.REFUS,
+    BOUTIQUE_MUETTE: vrai.BOUTIQUE_MUETTE,
+    chargerFormules: async () => (muette ? { mois: null, an: null } : formules()),
+    acheterPlus: (id: string) => acheterPlus(id),
+    restaurerPlus: () => restaurerPlus(),
+  };
+});
 
 import { Offre } from '@/app/mois/Offre';
 import OffrePlus from '@/components/OffrePlus';
@@ -44,6 +58,9 @@ import { offrirPlus, peutOffrirPlus } from '@/utils/offrePlus';
 beforeEach(() => {
   memoire.clear();
   jours = 7;
+  muette = false;
+  mesures.length = 0;
+  vi.clearAllMocks();
 });
 afterEach(cleanup);
 
@@ -87,6 +104,87 @@ describe('OffrePlus in a store app', () => {
     expect(screen.getByRole('button', { name: 'Passer à Plus' })).toBeTruthy();
     expect(screen.getByText(/^6,99\s€ par mois, jusqu’à ce que vous l’arrêtiez dans/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/gratuit|essa(i|yer)/i);
+  });
+});
+
+describe('a purchase from that window', () => {
+  const ouvrir = async (detail = { raison: 'livre', livre: 'La mémoire', id: 'memoire' }) => {
+    render(<OffrePlus />);
+    act(() => {
+      offrirPlus(detail as Parameters<typeof offrirPlus>[0]);
+    });
+    await screen.findByText(/^Gratuit pendant 7 jours/);
+  };
+  const toucher = (nom: RegExp | string) =>
+    fireEvent.click(screen.getByRole('button', { name: nom }));
+
+  it('opens Plus on the spot, says when the trial ends, and leads back', async () => {
+    acheterPlus.mockResolvedValue({ ok: true, fin: '2026-12-30T10:00:00.000Z' });
+    await ouvrir();
+    toucher(/^Essayer 7 jours/);
+    expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
+    expect(acheterPlus).toHaveBeenCalledWith('mensuel');
+    expect(screen.getByText(/Votre essai se termine le 30 décembre/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ouvrir le livre' })).toBeTruthy();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(noterEssai).toHaveBeenCalledWith({
+      fin: '2026-12-30T10:00:00.000Z',
+      prix: expect.stringMatching(/^6,99\s€ par mois$/),
+    });
+    expect(mesures).toContain('achat_reussi');
+  });
+
+  it('by the year, says the year’s price at the end of the trial', async () => {
+    acheterPlus.mockResolvedValue({ ok: true, fin: '2026-12-30T10:00:00.000Z' });
+    await ouvrir({ raison: 'voix' } as never);
+    toucher(/^Ou à l’année/);
+    expect(await screen.findByRole('button', { name: 'Reprendre ma lecture' })).toBeTruthy();
+    expect(acheterPlus).toHaveBeenCalledWith('annuel');
+    expect(noterEssai.mock.calls[0]![0].prix).toMatch(/^59,99\s€ par an$/);
+  });
+
+  it('paid but not checked yet: never says that the payment failed', async () => {
+    acheterPlus.mockResolvedValue({ ok: false, raison: 'verification' });
+    await ouvrir();
+    toucher(/^Essayer 7 jours/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Votre achat est bien passé/);
+    expect(document.body.textContent).not.toMatch(/échec|échoué/i);
+    restaurerPlus.mockResolvedValue({ ok: true, fin: '2027-01-23T10:00:00.000Z' });
+    toucher('Restaurer mes achats');
+    expect(await screen.findByText('Lis et Lead Plus est ouvert')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Votre essai se termine/);
+    expect(noterEssai).not.toHaveBeenCalled();
+  });
+
+  it('the store’s window closed: nothing to say, the offer stays', async () => {
+    acheterPlus.mockResolvedValue({ ok: false, raison: 'ferme' });
+    await ouvrir();
+    toucher(/^Essayer 7 jours/);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Essayer 7 jours/ })).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    toucher('Plus tard');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mesures).toContain('offre_plus_refusee');
+  });
+
+  it('a store that does not answer: says so, and asks again', async () => {
+    muette = true;
+    render(<OffrePlus />);
+    act(() => {
+      offrirPlus({ raison: 'livre', livre: 'La mémoire', id: 'memoire' });
+    });
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /^L’App Store ne répond pas pour l’instant/,
+    );
+    muette = false;
+    toucher('Réessayer');
+    expect(await screen.findByRole('button', { name: /^Essayer 7 jours/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

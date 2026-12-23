@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
 import { getAccessToken } from '@/utils/access';
@@ -12,8 +12,17 @@ import {
   fetchStripePlans,
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
-import { chargerFormules, NOM_BOUTIQUE, STORE_APP } from '@/libs/payment/iap/boutiqueAppli';
-import { getSubscriptionSuccessUrl, purchaseIAPProduct } from '@/libs/payment/iap/client';
+import {
+  type Achat,
+  acheterPlus,
+  BOUTIQUE_MUETTE,
+  chargerFormules,
+  NOM_BOUTIQUE,
+  REFUS,
+  restaurerPlus,
+  STORE_APP,
+} from '@/libs/payment/iap/boutiqueAppli';
+import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { acheterLivre, prixLivreUnite, type PrixUnite } from '@/libs/ouiread/catalogueClient';
 import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
 import { openExternalUrl } from '@/utils/open';
@@ -29,6 +38,8 @@ import { formatPrix as prix } from '@/utils/prix';
 // both require (21 Dec 2026): no Stripe there, no book bought on its own, and the
 // free days are those the store gives this reader (23 Dec 2026). The price stands
 // first there: Apple refuses a trial shown more clearly than the amount billed.
+// The reader stays in the window until Plus is open: someone who has just paid
+// must never read that the payment failed because our own check was slow.
 
 type Formule = { id: string; prix: number; devise: string };
 type Offre = {
@@ -106,7 +117,7 @@ const textes = (d: DetailOffre) => {
     };
   }
   return {
-    titre: d.livre ? `Lire « ${d.livre} »` : 'Lire ce livre',
+    titre: d.livre ? `Lire «\u00a0${d.livre}\u00a0»` : 'Lire ce livre',
     texte:
       'Ce livre fait partie de la bibliothèque Lis et Lead, incluse dans Plus. Avec Plus, ajoutez tous ses livres, lisez-les en traduction IA et écoutez-les avec une voix premium.',
     non: 'Plus tard',
@@ -114,10 +125,13 @@ const textes = (d: DetailOffre) => {
 };
 
 export default function OffrePlus() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const [detail, setDetail] = useState<DetailOffre | null>(null);
   const [offre, setOffre] = useState<Offre | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  // Store apps: what the store or our check answered, and Plus once it is open.
+  const [mot, setMot] = useState('');
+  const [ouvert, setOuvert] = useState<{ finEssai: string } | null>(null);
 
   useEffect(() => {
     const ouvrir = (e: Event) => {
@@ -126,6 +140,8 @@ export default function OffrePlus() {
       setDetail(d);
       setOffre(null);
       setEnvoi(false);
+      setMot('');
+      setOuvert(null);
       mesurer('offre_plus_vue');
       void chargerOffre(d).then((o) => {
         setOffre(o);
@@ -136,13 +152,66 @@ export default function OffrePlus() {
     return () => window.removeEventListener(OFFRE_PLUS, ouvrir);
   }, []);
 
+  const fermer = () => {
+    if (ouvert) {
+      continuer();
+      return;
+    }
+    // The store's own window is open, or our check is running.
+    if (STORE_APP && envoi) return;
+    mesurer('offre_plus_refusee');
+    setDetail(null);
+  };
+  // The phone's Back key closes the window, not the book under it.
+  const retour = useRef(fermer);
+  retour.current = fermer;
+  useKeyDownActions({
+    enabled: STORE_APP && !!detail && !!user,
+    onCancel: () => retour.current(),
+  });
+
+  /** Plus is open: a full load, so that the voice, the translation and the library start again with it. */
+  const continuer = () => {
+    if (detail?.raison === 'livre' && detail.id) {
+      window.location.assign(`/library?livre=${encodeURIComponent(detail.id)}`);
+    } else {
+      window.location.reload();
+    }
+  };
+
   if (!detail || !user) return null;
   const t = textes(detail);
   const essai = offre?.essai ?? 0;
+  const muette = STORE_APP && !!offre && !offre.mois && !offre.an;
 
-  const fermer = () => {
-    mesurer('offre_plus_refusee');
-    setDetail(null);
+  const reessayer = () => {
+    setOffre(null);
+    void chargerOffre(detail).then(setOffre);
+  };
+
+  const enBoutique = async (faire: () => Promise<Achat>, f?: Formule) => {
+    if (envoi) return;
+    setEnvoi(true);
+    setMot('');
+    const achat = await faire().catch(() => null);
+    if (achat?.ok) {
+      mesurer('achat_reussi');
+      const enEssai = !!f && essai > 0 && !!achat.fin;
+      if (enEssai) {
+        // Loaded here only: the site never needs the month.
+        const { noterEssai } = await import('@/utils/moisAppli');
+        const par = f === offre?.an ? 'an' : 'mois';
+        noterEssai({ fin: achat.fin, prix: `${prix(f.prix, f.devise)} par ${par}` });
+      }
+      // The new plan is in the next sign-in token.
+      await refresh();
+      const jour = { day: 'numeric', month: 'long' } as const;
+      setOuvert({
+        finEssai: enEssai ? new Date(achat.fin).toLocaleDateString('fr-FR', jour) : '',
+      });
+    } else if (!achat) setMot(BOUTIQUE_MUETTE);
+    else if (achat.raison !== 'ferme') setMot(REFUS[achat.raison]);
+    setEnvoi(false);
   };
 
   const choisir = async (f: Formule | null | undefined) => {
@@ -152,13 +221,12 @@ export default function OffrePlus() {
       window.location.assign('/user');
       return;
     }
-    setEnvoi(true);
     if (STORE_APP) {
-      const achat = await purchaseIAPProduct(f.id).catch(() => null);
-      if (achat) window.location.assign(getSubscriptionSuccessUrl(achat));
-      else setEnvoi(false);
+      mesurer('achat_commence');
+      await enBoutique(() => acheterPlus(f.id), f);
       return;
     }
+    setEnvoi(true);
     try {
       const { url } = await createStripeCheckoutSession(f.id);
       await redirectToStripeCheckout(url);
@@ -188,6 +256,28 @@ export default function OffrePlus() {
   const an = offre?.an;
   const unite = detail.raison === 'livre' && detail.id ? offre?.unite : null;
 
+  if (ouvert) {
+    return createPortal(
+      <div className='lel-offre' role='dialog' aria-modal='true' aria-labelledby='lel-offre-titre'>
+        <style>{STYLES}</style>
+        <div className='lel-offre__carte'>
+          <h2 id='lel-offre-titre' className='lel-offre__titre'>
+            Lis et Lead Plus est ouvert
+          </h2>
+          <p className='lel-offre__texte'>
+            Toute la bibliothèque, la traduction IA et les voix premium vous attendent.
+            {ouvert.finEssai &&
+              ` Votre essai se termine le ${ouvert.finEssai} : vous pouvez l’arrêter avant, dans ${NOM_BOUTIQUE}.`}
+          </p>
+          <button type='button' className='lel-offre__oui' onClick={continuer}>
+            {detail.raison === 'livre' && detail.id ? 'Ouvrir le livre' : 'Reprendre ma lecture'}
+          </button>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
   return createPortal(
     <div
       className='lel-offre'
@@ -210,19 +300,27 @@ export default function OffrePlus() {
             {prix(mois.prix, mois.devise)} <span>par mois</span>
           </p>
         )}
+        {(mot || muette) && (
+          <p role='alert' className='lel-offre__mot'>
+            {mot ||
+              `${NOM_BOUTIQUE.replace(/^l/, 'L')} ne répond pas pour l’instant. Vérifiez votre connexion, puis réessayez.`}
+          </p>
+        )}
         <button
           type='button'
           className='lel-offre__oui'
           disabled={envoi || !offre}
-          onClick={() => void choisir(mois)}
+          onClick={() => (muette ? reessayer() : void choisir(mois))}
         >
           {envoi
             ? 'Un instant…'
-            : !essai
-              ? 'Passer à Plus'
-              : STORE_APP && mois
-                ? `Essayer ${essai} jours, puis ${prix(mois.prix, mois.devise)}`
-                : `Essayer Plus gratuitement ${essai} jours`}
+            : muette
+              ? 'Réessayer'
+              : !essai
+                ? 'Passer à Plus'
+                : STORE_APP && mois
+                  ? `Essayer ${essai} jours, puis ${prix(mois.prix, mois.devise)}`
+                  : `Essayer Plus gratuitement ${essai} jours`}
         </button>
         {mois && (
           <p className='lel-offre__prix'>
@@ -265,6 +363,13 @@ export default function OffrePlus() {
         </button>
         {STORE_APP && (
           <p className='lel-offre__liens'>
+            <button
+              type='button'
+              disabled={envoi}
+              onClick={() => void enBoutique(() => restaurerPlus())}
+            >
+              Restaurer mes achats
+            </button>
             <button type='button' onClick={() => openExternalUrl('https://lisetlead.com/cgv')}>
               Conditions
             </button>
@@ -341,7 +446,14 @@ const STYLES = `
 .lel-offre__non {
   margin-top: 0.9rem; min-height: 2.75rem; padding: 0 1rem; font-size: 0.9rem; opacity: 0.75;
 }
-.lel-offre__liens { display: flex; gap: 1.25rem; font-size: 0.8rem; opacity: 0.7; }
+.lel-offre__liens {
+  display: flex; flex-wrap: wrap; justify-content: center; column-gap: 0.75rem;
+  margin: 0 -0.5rem; font-size: 0.75rem; opacity: 0.75;
+}
+.lel-offre__mot {
+  margin-top: 1rem; width: 100%; padding: 0.8rem 1rem; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08); font-size: 0.92rem; line-height: 1.45;
+}
 .lel-offre__liens button { min-height: 2.75rem; }
 @keyframes lel-offre-fondu { from { opacity: 0; } to { opacity: 1; } }
 `;

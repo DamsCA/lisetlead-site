@@ -46,6 +46,12 @@ export const changerMois = (changer: (e: EtatMois) => EtatMois): EtatMois => {
   return e;
 };
 
+/** A free trial begun elsewhere than in the month: its end is said, and reminded, there. */
+export const noterEssai = (essai: NonNullable<EtatMois['essai']>) => {
+  const e = lireMois();
+  if (e && commence(e)) garderMois({ ...e, essai });
+};
+
 /** Started and not over. */
 export const moisEnCours = (e: EtatMois | null): e is EtatMois =>
   !!e && commence(e) && nbFaits(e) < NB_SEANCES;

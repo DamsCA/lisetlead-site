@@ -10,6 +10,8 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
   private var productResponseHandler: (([SKProduct]) -> Void)?
   private var purchaseHandler: ((Result<SKPaymentTransaction, Error>) -> Void)?
   private var restoreHandler: (([SKPaymentTransaction]) -> Void)?
+  // Kept as they come: finished at once, they may have left the queue by its end.
+  private var restored: [SKPaymentTransaction] = []
 
   private override init() {
     super.init()
@@ -79,6 +81,7 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
 
   func restorePurchases(completion: @escaping ([SKPaymentTransaction]) -> Void) {
     restoreHandler = completion
+    restored = []
     SKPaymentQueue.default().restoreCompletedTransactions()
   }
 
@@ -123,8 +126,21 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
         }
       case .restored:
         SKPaymentQueue.default().finishTransaction(transaction)
-      case .deferred, .purchasing:
-        // Handle these states if needed
+        DispatchQueue.main.async { [weak self] in
+          self?.restored.append(transaction)
+        }
+      case .deferred:
+        // « Ask to Buy »: a parent answers later. Nothing is bought yet, the page
+        // must not wait; once agreed, « Restaurer mes achats » opens Plus.
+        DispatchQueue.main.async { [weak self] in
+          self?.purchaseHandler?(
+            .failure(
+              NSError(
+                domain: "iap", code: -2,
+                userInfo: [NSLocalizedDescriptionKey: "Waiting for approval"])))
+          self?.purchaseHandler = nil
+        }
+      case .purchasing:
         break
       @unknown default:
         break
@@ -133,10 +149,11 @@ class StoreKitManager: NSObject, SKProductsRequestDelegate, SKPaymentTransaction
   }
 
   func paymentQueueRestoreCompletedTransactionsFinished(_ queue: SKPaymentQueue) {
-    let restored = queue.transactions.filter { $0.transactionState == .restored }
     DispatchQueue.main.async { [weak self] in
-      self?.restoreHandler?(restored)
-      self?.restoreHandler = nil
+      guard let self = self else { return }
+      self.restoreHandler?(self.restored)
+      self.restoreHandler = nil
+      self.restored = []
     }
   }
 

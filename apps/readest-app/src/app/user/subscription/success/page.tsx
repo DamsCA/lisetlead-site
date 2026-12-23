@@ -8,6 +8,7 @@ import { getAPIBaseUrl, getNodeAPIBaseUrl } from '@/services/environment';
 import { getAccessToken } from '@/utils/access';
 import { PlanType } from '@/types/quota';
 import { VerifiedIAP } from '@/libs/payment/iap/types';
+import { type AVerifier, REFUS, verifierAchat } from '@/libs/payment/iap/boutiqueAppli';
 import Spinner from '@/components/Spinner';
 import { mesurer } from '@/utils/mesure';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
@@ -34,6 +35,9 @@ const SuccessPageWithSearchParams = () => {
     customerEmail: '',
   });
   const [retryCount, setRetryCount] = useState(0);
+  // Bought in a store app and not open yet: why. Never « payment failed » to
+  // someone who has just paid (23 Dec 2026).
+  const [refus, setRefus] = useState('');
   const searchParams = useSearchParams();
   const router = useRouter();
   const { refresh } = useAuth();
@@ -223,21 +227,22 @@ const SuccessPageWithSearchParams = () => {
   // /api/store/verify, the same check as the Expo app's (iap/boutique.ts).
   const updateLisetleadStoreStatus = async () => {
     try {
-      const token = await getAccessToken();
-      const response = await fetch(`${getAPIBaseUrl()}/store/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          platform,
-          productId: (productId ?? '').split(':')[0],
-          purchaseToken: purchaseToken || undefined,
-          transactionId: transactionId || undefined,
-        }),
-      });
-      const r = (await response.json().catch(() => ({}))) as { plan?: string };
+      const achat = await verifierAchat({
+        platform: platform === 'ios' ? 'ios' : 'android',
+        productId: productId ?? '',
+        purchaseToken: purchaseToken || undefined,
+        transactionId: transactionId || undefined,
+      } as AVerifier);
+      setRefus(
+        achat.ok || achat.raison === 'ferme'
+          ? ''
+          : achat.raison === 'verification'
+            ? 'Votre achat est bien passé, mais nous n’avons pas encore pu ouvrir Lis et Lead Plus. Réessayez dans un instant.'
+            : REFUS[achat.raison],
+      );
       setSessionStatus((prev) => ({
         ...prev,
-        status: response.ok && r.plan === 'plus' ? 'completed' : 'failed',
+        status: achat.ok ? 'completed' : 'failed',
         planName: 'Lis et Lead Plus',
         planType: 'subscription',
       }));
@@ -376,11 +381,14 @@ const SuccessPageWithSearchParams = () => {
               />
             </svg>
           </div>
-          <h2 className='mb-2 text-xl font-semibold text-gray-800'>{_('Payment Failed')}</h2>
+          <h2 className='mb-2 text-xl font-semibold text-gray-800'>
+            {refus ? 'Lis et Lead Plus n’est pas encore ouvert' : _('Payment Failed')}
+          </h2>
           <p className='mb-6 text-gray-600'>
-            {_(
-              "We couldn't process your subscription. Please try again or contact support if the issue persists.",
-            )}
+            {refus ||
+              _(
+                "We couldn't process your subscription. Please try again or contact support if the issue persists.",
+              )}
           </p>
           <div className='space-y-3'>
             <button
