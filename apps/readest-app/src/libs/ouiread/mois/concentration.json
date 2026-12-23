@@ -13,7 +13,7 @@
       "action": "Notez en trois lignes, avec vos mots, ce que vous retenez de cette séance.",
       "de": [1, 0],
       "a": [2, 6],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 2,
@@ -31,7 +31,7 @@
       "action": "Pendant deux minutes, montre en main, gardez votre esprit sur une seule pensée et ramenez-le chaque fois qu’il s’échappe.",
       "de": [3, 0],
       "a": [3, 20],
-      "minutes": 8,
+      "minutes": 7,
       "sans": [[3, 10], [3, 11], [3, 12]]
     },
     {
@@ -59,7 +59,7 @@
       "action": "Résumez votre but en une seule lettre, écrivez-la sur un papier et gardez-le dans votre poche, sans dire à personne ce qu’elle signifie.",
       "de": [4, 0],
       "a": [5, 7],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 7,
@@ -68,7 +68,7 @@
       "action": "Avant votre prochaine conversation, taisez-vous une minute et ne pensez qu’au sujet dont vous allez parler.",
       "de": [5, 8],
       "a": [6, 11],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 8,
@@ -77,7 +77,7 @@
       "action": "Choisissez une toute petite tâche, comme laver une tasse ou plier un vêtement, et faites-la avec un soin infini.",
       "de": [6, 12],
       "a": [7, 7],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 9,
@@ -104,7 +104,7 @@
       "action": "Notez une plainte qui vous revient souvent, puis écrivez juste en dessous une pensée de force pour la remplacer.",
       "de": [8, 15],
       "a": [9, 13],
-      "minutes": 9,
+      "minutes": 8,
       "sans": [[8, 24], [8, 25]]
     },
     {
@@ -124,7 +124,7 @@
       "action": "Faites aujourd’hui une petite chose pour la seule raison qu’elle est difficile : prendre l’escalier, par exemple, ou laisser le dernier carré de chocolat.",
       "de": [10, 13],
       "a": [10, 30],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 14,
@@ -151,7 +151,7 @@
       "action": "Pensez à une chose qui vous intimide, puis écrivez : « J’ai du courage parce que j’en ai besoin et parce que je m’en sers. »",
       "de": [12, 6],
       "a": [13, 6],
-      "minutes": 8,
+      "minutes": 7,
       "sans": [[12, 15], [12, 16], [12, 17]]
     },
     {
@@ -161,7 +161,7 @@
       "action": "Remerciez, de vive voix ou par message, une personne qui vous a rendu service et à qui vous n’avez encore rien donné en retour.",
       "de": [13, 7],
       "a": [13, 22],
-      "minutes": 7,
+      "minutes": 6,
       "sans": [[13, 17]]
     },
     {
@@ -181,7 +181,7 @@
       "action": "Choisissez une seule pensée, regardez l’heure, et voyez combien de temps vous la gardez avant qu’une autre ne la remplace.",
       "de": [15, 0],
       "a": [15, 16],
-      "minutes": 8,
+      "minutes": 7,
       "sans": [[15, 2], [15, 6]]
     },
     {
@@ -191,7 +191,7 @@
       "action": "Asseyez-vous sur une chaise, détendez-vous, et voyez combien de temps vous restez sans bouger un seul muscle.",
       "de": [15, 17],
       "a": [15, 37],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 21,
@@ -200,7 +200,7 @@
       "action": "Dehors, arrêtez-vous une minute, comptez les odeurs que vous distinguez, puis n’en suivez plus qu’une seule.",
       "de": [15, 38],
       "a": [15, 59],
-      "minutes": 7,
+      "minutes": 6,
       "sans": [[15, 44], [15, 45], [15, 49]]
     },
     {
@@ -210,7 +210,7 @@
       "action": "Pensez à une nouvelle que vous brûlez de raconter, et retenez-vous de l’annoncer à la première personne que vous verrez.",
       "de": [15, 60],
       "a": [15, 83],
-      "minutes": 8,
+      "minutes": 7,
       "sans": [[15, 65], [15, 68], [15, 83]]
     },
     {
@@ -220,7 +220,7 @@
       "action": "Regardez une photo pendant deux minutes, fermez les yeux, revoyez chaque détail, puis regardez-la de nouveau pour corriger.",
       "de": [15, 84],
       "a": [16, 14],
-      "minutes": 9
+      "minutes": 8
     },
     {
       "jour": 24,
@@ -248,7 +248,7 @@
       "action": "Commencez votre prochaine conversation par une bonne nouvelle, même toute petite, avant de parler de ce qui va mal.",
       "de": [19, 7],
       "a": [19, 23],
-      "minutes": 8,
+      "minutes": 7,
       "sans": [[19, 13]]
     },
     {
@@ -267,7 +267,7 @@
       "action": "Faites une tâche de tous les jours un peu plus vite que d’habitude, d’un geste régulier et sans vous énerver.",
       "de": [20, 28],
       "a": [20, 42],
-      "minutes": 8
+      "minutes": 7
     },
     {
       "jour": 29,
@@ -286,7 +286,7 @@
       "action": "Écrivez un point fort que ces trente jours vous ont montré, puis un point faible que vous travaillerez le mois prochain.",
       "de": [21, 15],
       "a": [21, 27],
-      "minutes": 8
+      "minutes": 7
     }
   ]
 }

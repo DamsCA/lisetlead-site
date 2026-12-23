@@ -18,6 +18,8 @@ on:
       - appli-r8
       # The same, with the daily reading reminder (23 Dec 2026).
       - appli-rappel
+      # The guided month (23 Dec 2026).
+      - appli-mois
 
 permissions:
   contents: read
