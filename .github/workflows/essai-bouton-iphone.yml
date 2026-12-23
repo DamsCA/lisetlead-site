@@ -58,6 +58,7 @@ jobs:
           j() { xcrun simctl spawn "$id" log stream --level info --style compact --predicate "$2" > "$S/$1.txt" 2>&1 & }
           j mediaremoted 'process == "mediaremoted" AND (eventMessage CONTAINS "playback state" OR eventMessage CONTAINS "lectedPlayer" OR eventMessage CONTAINS "NowPlayingClient" OR eventMessage CONTAINS "emoteCommand" OR eventMessage CONTAINS "Received state update")'
           j garanties 'process == "runningboardd" AND eventMessage CONTAINS "lisetlead.temoin" AND (eventMessage CONTAINS "cquiring assertion" OR eventMessage CONTAINS "nvalidating assertion" OR eventMessage CONTAINS "running-suspended")'
+          j appli '(process == "Temoin" AND (NOT subsystem BEGINSWITH "com.apple." OR category == "ProcessSuspension")) OR (process CONTAINS "WebKit.WebContent" AND category == "ProcessSuspension")'
           (while sleep 10; do echo "== $(date -u +%H:%M:%S) $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | head -7; done > $S/charge.txt) &
           (cd outils-essai/bouton && xcodegen generate --quiet --spec bouton-project.yml)
           P=outils-essai/bouton/Bouton.xcodeproj
@@ -72,7 +73,7 @@ jobs:
           import time
           for l in open('$S/notes.txt'):
               t, n = l.rstrip().split(' ', 1); print(time.strftime('%H:%M:%S', time.gmtime(int(t))), n)" > $S/recit.txt
-          gzip $S/mediaremoted.txt $S/garanties.txt; exit 0
+          gzip $S/mediaremoted.txt $S/garanties.txt $S/appli.txt; exit 0
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

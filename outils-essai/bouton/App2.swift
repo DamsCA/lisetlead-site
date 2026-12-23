@@ -45,13 +45,14 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
       <p id="etat">attente</p><script>window.MODE='\(mode)';</script><script>\(js.replacingOccurrences(of: "</script", with: "<\\/script"))</script></body></html>
       """, baseURL: URL(string: "https://essai.invalid/"))
     dire("lance, \(quoi)")
-    Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [self] _ in
-      let r = UIApplication.shared.backgroundTimeRemaining
-      dire("appli : temps restant \(r > 100_000 ? "sans limite" : String(Int(r)))")
-    }
+    Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [self] _ in dire("appli : \(reste())") }
     return true
   }
-  func applicationDidEnterBackground(_ a: UIApplication) { dire("appli : arriere-plan") }
+  func reste() -> String {
+    let r = UIApplication.shared.backgroundTimeRemaining
+    return r > 100_000 ? "sans limite" : "\(Int(r)) s restantes"
+  }
+  func applicationDidEnterBackground(_ a: UIApplication) { dire("appli : arriere-plan, \(reste())") }
   func applicationWillEnterForeground(_ a: UIApplication) { dire("appli : premier plan") }
 
   func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
