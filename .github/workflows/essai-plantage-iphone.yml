@@ -69,7 +69,7 @@ jobs:
           plutil -extract CFBundleExecutable raw "$appli/Info.plist"
           touch /tmp/debut
           xcrun simctl spawn "$id" log stream --style compact --predicate 'eventMessage CONTAINS "ESSAI-RAPPEL"' > "$S/journal.txt" 2>&1 &
-          xcrun simctl spawn "$id" log stream --level info --style compact --predicate 'process == "Lis et Lead" AND NOT subsystem BEGINSWITH "com.apple."' > /tmp/appli.txt 2>&1 &
+          xcrun simctl spawn "$id" log stream --level info --style compact --predicate 'process == "Lis et Lead" AND (NOT subsystem BEGINSWITH "com.apple." OR category == "ProcessSuspension")' > /tmp/appli.txt 2>&1 &
           xcrun simctl spawn "$id" log stream --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd" OR process == "ReportCrash") AND eventMessage CONTAINS "lisetlead.app" AND (eventMessage CONTAINS "exited with context" OR eventMessage CONTAINS "exhausted" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS "Application process state changed" OR eventMessage CONTAINS "suspended")' > "$S/systeme.txt" 2>&1 &
           (cd outils-essai/plantage && xcodegen generate --quiet --spec plantage-project.yml)
           echo $(( $(date +%s) + 2400 )) > /tmp/fin
