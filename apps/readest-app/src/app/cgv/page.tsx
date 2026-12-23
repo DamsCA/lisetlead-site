@@ -6,10 +6,11 @@ export const metadata: Metadata = { title: 'Conditions générales de vente' };
 // The prices, quotas and renewal rules below are those of the app (Stripe
 // prices of 22 Nov 2026, api/ai/translate and api/fishaudio/tts quotas, the
 // Stripe customer portal that cancels at the end of the period). § 6: a book of
-// the library bought on its own (api/stripe/livre, 30 Nov 2026).
+// the library bought on its own (api/stripe/livre, 30 Nov 2026). Plus bought in
+// the store apps, and the book of the month: 23 Dec 2026.
 export default function CgvPage() {
   return (
-    <LegalPage title='Conditions générales de vente' updated='30 novembre 2026'>
+    <LegalPage title='Conditions générales de vente' updated='23 décembre 2026'>
       <p>
         Ces conditions s’appliquent à l’abonnement Lis et Lead Plus et à l’achat d’un livre de la
         bibliothèque Lis et Lead, vendus en ligne par l’éditeur de Lis et Lead (voir les{' '}
@@ -22,14 +23,17 @@ export default function CgvPage() {
       <ul>
         <li>la traduction IA naturelle ;</li>
         <li>les voix premium ;</li>
+        <li>tous les livres de la bibliothèque Lis et Lead ;</li>
+        <li>dans l’application pour téléphone, les séances du livre du mois ;</li>
         <li>5 Go de stockage en ligne pour votre bibliothèque.</li>
       </ul>
       <p>
         Ces services sont destinés à la lecture personnelle. Pour garantir leur qualité à tous les
         abonnés, un usage raisonnable s’applique : jusqu’à 100 000 caractères traduits par jour et 2
         heures d’écoute en voix premium par mois, ou 50 000 caractères et 1 heure aux prix Afrique.
-        Au-delà, la lecture continue avec la traduction standard et les voix standard, jusqu’au
-        lendemain pour la traduction et jusqu’au mois suivant pour les voix.
+        Les séances du livre du mois n’y sont pas comptées. Au-delà, la lecture continue avec la
+        traduction standard et les voix standard, jusqu’au lendemain pour la traduction et jusqu’au
+        mois suivant pour les voix.
       </p>
 
       <h2>2. Prix</h2>
@@ -41,6 +45,10 @@ export default function CgvPage() {
         En Afrique : 1 990 F CFA par mois ou 16 900 F CFA par an dans les pays du franc CFA, et 2,99
         € par mois ou 25,99 € par an dans les autres pays d’Afrique. Le prix appliqué est celui du
         pays depuis lequel vous vous abonnez.
+      </p>
+      <p>
+        Dans l’application pour téléphone, le prix est celui que l’App Store ou Google Play affiche
+        dans votre pays.
       </p>
       <p>
         Les prix sont indiqués en euros, toutes taxes comprises. Le prix affiché au moment de votre
@@ -62,6 +70,13 @@ export default function CgvPage() {
         paiement a lieu à la fin des 7 jours, sauf si vous résiliez avant depuis la page Compte. Un
         seul essai par personne.
       </p>
+      <p>
+        Dans l’application pour téléphone, vous vous abonnez par l’App Store ou Google Play, et vous
+        payez avec votre compte Apple ou Google. Si un essai gratuit vous est proposé, sa durée, la
+        date du premier paiement et le prix sont affichés avant la commande. L’abonnement commence à
+        la fin de l’essai, sauf si vous l’avez arrêté avant. Sur iPhone, arrêtez-le au moins 24
+        heures avant la fin.
+      </p>
 
       <h2>4. Durée, renouvellement et résiliation</h2>
       <p>
@@ -73,6 +88,10 @@ export default function CgvPage() {
         quelques clics. La résiliation prend effet à la fin de la période déjà payée : vous gardez
         Plus jusque-là, et aucun nouveau paiement n’est prélevé. La période en cours n’est pas
         remboursée au prorata, sauf dans le cas du droit de rétractation ci-dessous.
+      </p>
+      <p>
+        Un abonnement pris dans l’application s’arrête dans les réglages de votre compte Apple ou
+        Google, à la page des abonnements. Supprimer l’application ne l’arrête pas.
       </p>
 
       <h2>5. Droit de rétractation</h2>
@@ -87,6 +106,10 @@ export default function CgvPage() {
         <a href='mailto:contact@lisetlead.com'>contact@lisetlead.com</a> depuis l’adresse de votre
         compte, par exemple : « Je me rétracte de mon abonnement Lis et Lead Plus souscrit le
         [date]. » Le remboursement est fait sous 14 jours, sur le moyen de paiement utilisé.
+      </p>
+      <p>
+        Pour un abonnement pris dans l’application, le remboursement se demande à Apple ou à Google,
+        qui a reçu le paiement. Écrivez-nous si vous avez besoin d’aide.
       </p>
 
       <h2>6. Achat d’un livre à l’unité</h2>
