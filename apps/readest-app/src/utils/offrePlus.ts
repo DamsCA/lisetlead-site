@@ -34,9 +34,14 @@ const enPause = (raison: RaisonOffre) => {
   }
 };
 
-/** Whether the window would open now (the web app only; once a day per reason). */
+// Where Plus can be bought: the site (Stripe), and the Google Play and App Store
+// apps (the store). Until 1.1.8 the apps were left out by mistake: their readers
+// only got a toast, or the account page.
+const STORE_APP = ['playstore', 'appstore'].includes(process.env['NEXT_PUBLIC_DIST_CHANNEL'] ?? '');
+
+/** Whether the window would open now (once a day per reason). */
 export const peutOffrirPlus = (raison: RaisonOffre) =>
-  typeof window !== 'undefined' && isWebAppPlatform() && !enPause(raison);
+  typeof window !== 'undefined' && (isWebAppPlatform() || STORE_APP) && !enPause(raison);
 
 /**
  * Opens the Plus window. Returns false when it will not open (another platform,

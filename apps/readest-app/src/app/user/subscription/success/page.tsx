@@ -461,7 +461,12 @@ const SuccessPageWithSearchParams = () => {
           <p className='mb-4 text-lg text-gray-700'>
             {sessionStatus.planType === 'purchase'
               ? _('Thank you for your purchase! Your payment has been processed successfully.')
-              : _('Thank you for your subscription! Your payment has been processed successfully.')}
+              : productId?.startsWith('lisetlead')
+                ? // Bought in a store app, perhaps with a free trial: nothing is paid yet.
+                  'Lis et Lead Plus est ouvert : toute la bibliothèque, la traduction IA et les voix premium. Merci !'
+                : _(
+                    'Thank you for your subscription! Your payment has been processed successfully.',
+                  )}
           </p>
 
           {/* Subscription Details */}

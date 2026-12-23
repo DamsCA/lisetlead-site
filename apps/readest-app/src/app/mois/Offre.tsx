@@ -14,6 +14,9 @@ import { BoutonDiscret, BoutonOr, Cadre, Retour, useRetour } from './pieces';
 
 // Plus, offered once the first session has been heard. Everything the store will
 // do is written here with its dates; « Continuer gratuitement » is always in sight.
+// Apple refuses a trial shown more clearly than the price (3.1.2(c), refusals of
+// August 2026): the price billed is the largest amount here, the button says it
+// too, and no title or button says « gratuit ».
 
 export type Choix = 'an' | 'mois';
 
@@ -92,7 +95,7 @@ const Carte: React.FC<{
       {coche && <LuCheck className='h-3.5 w-3.5' strokeWidth={3.4} />}
     </span>
     <span className='text-[15px] font-semibold leading-tight text-[#f3ecdd]/85'>{titre}</span>
-    <span className='mt-2 whitespace-nowrap text-[1.3rem] font-bold leading-none tabular-nums'>
+    <span className='mt-2 whitespace-nowrap text-[clamp(1.25rem,6.6vw,1.65rem)] font-extrabold leading-none tabular-nums'>
       {prix}
     </span>
     <span className='mt-2 text-[13px] leading-tight text-[#f3ecdd]/75'>{detail}</span>
@@ -178,17 +181,15 @@ export const Offre: React.FC<{
             >
               {enCours
                 ? 'Un instant…'
-                : jours
-                  ? `Commencer mes ${jours} jours gratuits`
+                : jours && formule
+                  ? `Essayer ${jours} jours, puis ${formatPrix(formule.prix, formule.devise)}`
                   : `Ouvrir les ${NB_SEANCES} séances`}
             </BoutonOr>
           )}
           {formule && (
             <p className='mt-2.5 text-pretty text-center text-[13px] leading-snug text-[#f3ecdd]/75'>
-              {jours
-                ? `Gratuit jusqu’au ${dans(jours)}, puis ${prixEnMots(choix, formule)}, `
-                : `${prixEnMots(choix, formule)}, `}
-              jusqu’à ce que vous l’arrêtiez dans {NOM_BOUTIQUE}.
+              Lis et Lead Plus : {jours > 0 && `gratuit jusqu’au ${dans(jours)}, puis `}
+              {prixEnMots(choix, formule)}, jusqu’à ce que vous l’arrêtiez dans {NOM_BOUTIQUE}.
             </p>
           )}
           <BoutonDiscret onClick={onGratuit} disabled={enCours} className='mt-1'>
@@ -199,9 +200,7 @@ export const Offre: React.FC<{
     >
       {onRetour ? <Retour onClick={onRetour} /> : <div className='h-4' />}
       <h1 className='font-display text-pretty text-[1.6rem] font-extrabold leading-[1.14] tracking-[-0.025em]'>
-        {jours
-          ? `Les ${NB_SEANCES} séances, gratuites pendant ${jours} jours.`
-          : `Ouvrez les ${NB_SEANCES} séances.`}
+        Ouvrez les {NB_SEANCES} séances.
       </h1>
       {s && (
         // On a short phone, what the store will do and when comes first.

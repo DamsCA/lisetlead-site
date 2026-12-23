@@ -12,10 +12,11 @@ import {
   fetchStripePlans,
   redirectToStripeCheckout,
 } from '@/libs/payment/stripe/client';
-import { chargerFormules, STORE_APP } from '@/libs/payment/iap/boutiqueAppli';
+import { chargerFormules, NOM_BOUTIQUE, STORE_APP } from '@/libs/payment/iap/boutiqueAppli';
 import { getSubscriptionSuccessUrl, purchaseIAPProduct } from '@/libs/payment/iap/client';
 import { acheterLivre, prixLivreUnite, type PrixUnite } from '@/libs/ouiread/catalogueClient';
 import { OFFRE_PLUS, type DetailOffre } from '@/utils/offrePlus';
+import { openExternalUrl } from '@/utils/open';
 import { formatPrix as prix } from '@/utils/prix';
 
 // The Plus window (utils/offrePlus.ts says when it opens). It sells at the moment
@@ -26,7 +27,8 @@ import { formatPrix as prix } from '@/utils/prix';
 
 // In the Google Play and App Store apps, Plus is paid through the store, as
 // both require (21 Dec 2026): no Stripe there, no book bought on its own, and the
-// free days are those the store gives this reader (23 Dec 2026).
+// free days are those the store gives this reader (23 Dec 2026). The price stands
+// first there: Apple refuses a trial shown more clearly than the amount billed.
 
 type Formule = { id: string; prix: number; devise: string };
 type Offre = {
@@ -203,6 +205,11 @@ export default function OffrePlus() {
           {t.titre}
         </h2>
         <p className='lel-offre__texte'>{t.texte}</p>
+        {STORE_APP && mois && (
+          <p className='lel-offre__montant'>
+            {prix(mois.prix, mois.devise)} <span>par mois</span>
+          </p>
+        )}
         <button
           type='button'
           className='lel-offre__oui'
@@ -211,15 +218,19 @@ export default function OffrePlus() {
         >
           {envoi
             ? 'Un instant…'
-            : essai
-              ? `Essayer Plus gratuitement ${essai} jours`
-              : 'Passer à Plus'}
+            : !essai
+              ? 'Passer à Plus'
+              : STORE_APP && mois
+                ? `Essayer ${essai} jours, puis ${prix(mois.prix, mois.devise)}`
+                : `Essayer Plus gratuitement ${essai} jours`}
         </button>
         {mois && (
           <p className='lel-offre__prix'>
-            {essai
-              ? `Gratuit pendant ${essai} jours, puis ${prix(mois.prix, mois.devise)} par mois. Résiliable à tout moment depuis votre compte.`
-              : `${prix(mois.prix, mois.devise)} par mois, résiliable à tout moment.`}
+            {STORE_APP
+              ? `${essai ? `Gratuit pendant ${essai} jours, puis ` : ''}${prix(mois.prix, mois.devise)} par mois, jusqu’à ce que vous l’arrêtiez dans ${NOM_BOUTIQUE}.`
+              : essai
+                ? `Gratuit pendant ${essai} jours, puis ${prix(mois.prix, mois.devise)} par mois. Résiliable à tout moment depuis votre compte.`
+                : `${prix(mois.prix, mois.devise)} par mois, résiliable à tout moment.`}
           </p>
         )}
         {an && (
@@ -252,6 +263,19 @@ export default function OffrePlus() {
         <button type='button' className='lel-offre__non' onClick={fermer}>
           {t.non}
         </button>
+        {STORE_APP && (
+          <p className='lel-offre__liens'>
+            <button type='button' onClick={() => openExternalUrl('https://lisetlead.com/cgv')}>
+              Conditions
+            </button>
+            <button
+              type='button'
+              onClick={() => openExternalUrl('https://lisetlead.com/confidentialite')}
+            >
+              Confidentialité
+            </button>
+          </p>
+        )}
       </div>
     </div>,
     document.body,
@@ -272,6 +296,7 @@ const STYLES = `
   background: radial-gradient(120% 90% at 50% 0%, #1d273f 0%, #101728 70%);
   color: #f3ecdd; box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.7);
   border: 1px solid rgba(232, 192, 106, 0.35);
+  max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
 }
 .lel-offre__sur {
   font-size: 0.75rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
@@ -282,6 +307,12 @@ const STYLES = `
   font-size: 1.45rem; font-weight: 800; line-height: 1.2; color: #f3d48d;
 }
 .lel-offre__texte { margin-top: 0.75rem; font-size: 0.95rem; line-height: 1.45; opacity: 0.9; }
+.lel-offre__montant {
+  margin-top: 1.1rem; font-size: 1.75rem; font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.lel-offre__montant span { font-size: 1rem; font-weight: 600; opacity: 0.85; }
+.lel-offre__montant + .lel-offre__oui { margin-top: 1rem; }
 .lel-offre__oui {
   margin-top: 1.3rem; width: 100%; min-height: 3.25rem; border-radius: 999px;
   background: #e8c06a; color: #101728; font-size: 1rem; font-weight: 700;
@@ -310,5 +341,7 @@ const STYLES = `
 .lel-offre__non {
   margin-top: 0.9rem; min-height: 2.75rem; padding: 0 1rem; font-size: 0.9rem; opacity: 0.75;
 }
+.lel-offre__liens { display: flex; gap: 1.25rem; font-size: 0.8rem; opacity: 0.7; }
+.lel-offre__liens button { min-height: 2.75rem; }
 @keyframes lel-offre-fondu { from { opacity: 0; } to { opacity: 1; } }
 `;
