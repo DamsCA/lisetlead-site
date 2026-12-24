@@ -152,20 +152,24 @@ const MIN_ENGLISH_SHARE = 0.8;
 
 const WORD_CHAR = '\\p{L}\\p{N}_';
 const TOKEN = /[\p{L}\p{M}\p{N}’'■¬~�•|]+/gu;
-const NAME = /(?<=[a-z,;] )(\p{Lu}\p{Ll}{2,})(?![\p{L}\p{N}_])/gu;
+// The first group of the four rules read with matchesAfter() is what must come
+// before the match. Never a lookbehind: an iPhone older than iOS 16.4 cannot
+// read one, and the whole reader page then fails to load (no book opened there
+// from 12 Oct to 24 Dec 2026).
+const NAME = /([a-z,;] )(\p{Lu}\p{Ll}{2,})(?![\p{L}\p{N}_])/gu;
 // "room ," (not a spaced ellipsis ". . .", a style; not "info .com", a broken
 // address; ; : ! ? spaced the French way are a style too)
 const SPACE_BEFORE_PUNCT = /(\p{L}+) ([,.])(?! ?\.)(?![\p{L}\p{N}])/gu;
 // "end.The" (not initials: "J.R.R.Tolkien")
 const MISSING_SPACE = new RegExp(
-  `(?<![${WORD_CHAR}.])(\\p{L}{2,})\\.(\\p{Lu}\\p{Ll}+)(?![${WORD_CHAR}])`,
+  `(^|[^${WORD_CHAR}.])(\\p{L}{2,})\\.(\\p{Lu}\\p{Ll}+)(?![${WORD_CHAR}])`,
   'gu',
 );
 // "some- thing", a line-end hyphen left in the text
-const SPLIT_HYPHEN = new RegExp(`(?<![${WORD_CHAR}])(\\p{L}+)- (\\p{Ll}+)(?![${WORD_CHAR}])`, 'gu');
+const SPLIT_HYPHEN = new RegExp(`(^|[^${WORD_CHAR}])(\\p{L}+)- (\\p{Ll}+)(?![${WORD_CHAR}])`, 'gu');
 // Not inside a hyphenated name or after an apostrophe ("All-That-Is Is").
 const DOUBLED = new RegExp(
-  `(?<![${WORD_CHAR}\\-'’])([${WORD_CHAR}]+) \\1(?![${WORD_CHAR}\\-'’])`,
+  `(^|[^${WORD_CHAR}\\-'’])([${WORD_CHAR}]+) \\2(?![${WORD_CHAR}\\-'’])`,
   'giu',
 );
 const OCR_SUSPECT = /rn|vv|cl|li|ii|[015]/;
@@ -174,6 +178,21 @@ const ROMAN = /^[ivxlcdm]+$/i;
 // "Darby5": a footnote number glued to its word.
 const FOOTNOTE = /^\p{L}{3,}\d{1,3}$/u;
 const LINK = /@|:\/\/|www\.|\.(?:com|org|net|edu|gov|info|biz|io|uk|fr|de)\b|\/\w/i;
+
+/** The matches of `re` without their first group, the text that comes before. */
+const matchesAfter = (text: string, re: RegExp): RegExpMatchArray[] => {
+  const found: RegExpMatchArray[] = [];
+  const search = new RegExp(re.source, re.flags);
+  for (let m = search.exec(text); m; m = search.exec(text)) {
+    const before = m[1]!.length;
+    const match: RegExpMatchArray = [m[0].slice(before), ...m.slice(2)];
+    match.index = m.index + before;
+    found.push(match);
+    // The end of a match can be what comes before the next one ("Bob Carl").
+    search.lastIndex--;
+  }
+  return found;
+};
 
 const isAlpha = (s: string) => /^\p{L}+$/u.test(s);
 const isLower = (s: string) => s === s.toLowerCase() && s !== s.toUpperCase();
@@ -249,7 +268,7 @@ export const isDerivedWord = (word: string, words: WordLevels, depth = 0): boole
 export const collectNames = (texts: string[], words: WordLevels, minCount = 2): Set<string> => {
   const seen = new Map<string, number>();
   for (const text of texts) {
-    for (const m of text.matchAll(NAME)) {
+    for (const m of matchesAfter(text, NAME)) {
       const name = m[1]!;
       if (!isKnownWord(name, words)) seen.set(name, (seen.get(name) ?? 0) + 1);
     }
@@ -354,16 +373,16 @@ export const detectParagraph = (
   for (const m of paragraph.matchAll(SPACE_BEFORE_PUNCT)) {
     if (!inLink(m.index!, m.index! + m[0].length)) fix(m[0], m[1]! + m[2]!, m.index!);
   }
-  for (const m of paragraph.matchAll(MISSING_SPACE)) {
+  for (const m of matchesAfter(paragraph, MISSING_SPACE)) {
     if (inLink(m.index!, m.index! + m[0].length)) continue;
     if (known(m[1]!) && known(m[2]!)) fix(m[0], `${m[1]}. ${m[2]}`, m.index!);
   }
-  for (const m of paragraph.matchAll(SPLIT_HYPHEN)) {
+  for (const m of matchesAfter(paragraph, SPLIT_HYPHEN)) {
     const joined = m[1]! + m[2]!;
     if (known(joined)) fix(m[0], joined, m.index!);
     else hint(`"${m[0]}": a word split by a line-end hyphen?`);
   }
-  for (const m of paragraph.matchAll(DOUBLED)) {
+  for (const m of matchesAfter(paragraph, DOUBLED)) {
     if (SAFE_DOUBLES.has(m[1]!.toLowerCase())) fix(m[0], m[1]!, m.index!);
     else hint(`"${m[0]}": doubled word`);
   }

@@ -480,10 +480,10 @@ class NativeBridgePlugin: Plugin {
     self.webView = webview
     logger.log("NativeBridgePlugin loaded")
 
-    // The page covers the whole screen (viewport-fit=cover). Before iOS 26 the web view
-    // measures it while it still avoids the status bar and the home bar, and does not
-    // measure again: a full-screen layer stopped 81 points short on iOS 18.5, above a strip
-    // of the page behind it.
+    // The page covers the whole screen (viewport-fit=cover). Up to iOS 26.3 at least, the
+    // web view measures it while it still avoids the status bar and the home bar, and never
+    // measures it again: a full-screen layer stopped 96 points short, above a strip of the
+    // page behind it (measured on iOS 18.6 and 26.2; Apple put it right by 26.5).
     webview.scrollView.contentInsetAdjustmentBehavior = .never
     webview.setNeedsLayout()
 
