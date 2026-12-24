@@ -49,12 +49,14 @@ jobs:
       - name: les pages repondent
         working-directory: apps/readest-app
         run: |
+          # La traduction par IA demande une connexion a Cloudflare : pas ici.
+          sed -i '/^\[ai\]/,/^binding/d' wrangler.toml
           (npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/site.txt 2>&1 &)
           for i in $(seq 1 60); do curl -s -o /dev/null --max-time 5 http://127.0.0.1:8787/runtime-config.js && break; sleep 2; done
-          for p in / /library /mois /defi /liens /guide /auth /user /conditions-generales /api/store/verify; do
+          for p in / /library /mois /defi /liens /guide /bibliotheque /decouvrir /auth /user /cgv /confidentialite /nouvelles /offerts /sitemap.xml /robots.txt /runtime-config.js /api/store/verify; do
             printf '%s %s\n' "$p" "$(curl -s -o /tmp/p.html -w '%{http_code} %{size_download} octets %{redirect_url}' --max-time 40 http://127.0.0.1:8787$p)"
             grep -oE '<title>[^<]*' /tmp/p.html | head -1
           done
           echo '--- compte sans jeton'; curl -s --max-time 20 http://127.0.0.1:8787/api/store/verify | head -c 300; echo
           curl -s --max-time 20 -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8787/api/store/verify | head -c 300; echo
-          grep -iE 'error|exception' /tmp/site.txt | sort | uniq -c | head -12
+          grep -iE 'error|exception' /tmp/site.txt | sort | uniq -c | head -12; tail -5 /tmp/site.txt
