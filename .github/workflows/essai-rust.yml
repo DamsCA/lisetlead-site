@@ -10,7 +10,7 @@ concurrency:
   group: essai-rust
   cancel-in-progress: true
 env:
-  CODE: bf35b4b83b309cb4dc8dcfb5a58f47bd30091476
+  CODE: 2807d27839fe71266d7686fe8035e4f3481517dd
 jobs:
   rust:
     runs-on: ubuntu-latest
