@@ -87,9 +87,9 @@ try {
   // 3. Un paquet casse, bien signe : page blanche. Les ecrans d'avant reviennent tout seuls.
   await demander('casse', CASSE);
   await ouvrir(); note('le paquet casse arrive', String(await laisserChercher(CASSE)), (await etat())?.prete === +CASSE);
-  const t0 = Date.now(); await ouvrir(); await dors(5000); note('page blanche', `${(await etat())?.version} « ${await ecran()} »`, (await etat())?.version === +CASSE && !(await ecran()).includes(QUESTION)); photo('casse');
-  const revenue = await jusqua(async () => (await etat())?.version === +BON && (await ecran()).includes(QUESTION), 60000);
-  note('les ecrans d’avant reviennent tout seuls', `${(await etat())?.version} apres ${Math.round((Date.now() - t0) / 1000)} s`, !!revenue); photo('revenue');
+  // Ouvert et refermé aussitôt, trois fois : la quatrième, les écrans d'avant sont là d'entrée.
+  for (let i = 1; i <= 3; i++) { await ouvrir(); await dors(6000); const c = carnet(); note(`referme aussitot, ${i}`, { version: (await etat())?.version, carnet: c }, (await etat())?.version === +CASSE && c?.essais === i); }
+  await ouvrir(); note('la quatrieme fois, les ecrans d’avant sont la d’entree', { etat: await etat(), carnet: carnet() }, (await etat())?.version === +BON && carnet()?.refusee === +CASSE && !!(await vivante())); photo('quatrieme');
   await ouvrir(); await dors(12000); note('le paquet casse n’est plus jamais repris', { etat: await etat(), carnet: carnet() }, (await etat())?.version === +BON && !(await etat()).prete && !!(await vivante()));
 
   // 4. Un nouveau venu tombe sur le paquet casse a sa toute premiere ouverture.
