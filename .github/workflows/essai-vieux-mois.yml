@@ -54,6 +54,18 @@ jobs:
           (npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/site.txt 2>&1 &)
           for i in $(seq 1 60); do curl -s -o /dev/null --max-time 5 http://127.0.0.1:8787/runtime-config.js && break; sleep 2; done
           cd "$GITHUB_WORKSPACE/essai/outils-essai/vieux-mois" && BASE=http://127.0.0.1:8787 bash tous-mois.sh
+      - name: un PDF, avant et apres l'adaptation
+        if: ${{ !cancelled() }}
+        working-directory: code/apps/readest-app
+        run: |
+          O="$GITHUB_WORKSPACE/essai/outils-essai/vieux-mois"
+          (cd "$O" && BASE=http://127.0.0.1:8787 bash tous-pdf.sh)
+          pkill -f "wrangler" || true; pkill workerd || true; sleep 4
+          node "$O/pdfjs-vieux.mjs" .open-next/assets/vendor/pdfjs/pdf.min.mjs .open-next/assets/vendor/pdfjs/pdf.worker.min.mjs
+          (npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/site2.txt 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null --max-time 5 http://127.0.0.1:8787/runtime-config.js && break; sleep 2; done
+          curl -s http://127.0.0.1:8787/vendor/pdfjs/pdf.min.mjs | grep -oE 'static ?(\{|#lel)' | sort | uniq -c
+          (cd "$O" && BASE=http://127.0.0.1:8787 bash tous-pdf.sh -adapte)
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: vieux-mois, path: essai/outils-essai/vieux-mois/sortie, retention-days: 5 }
