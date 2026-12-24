@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: '774a9d1a1b4419d33c62002c87e8a919c265f4ce'
+  CODE: 'c277bba4f10d67d5fc7bdc99f5d2c6e57edb1946'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
 
@@ -41,7 +41,7 @@ jobs:
       - name: un Xcode qui a son simulateur
         run: |
           choix=''
-          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+          for x in $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
             sudo xcode-select -s "$x"
             sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
             if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
@@ -193,6 +193,7 @@ jobs:
           import json,sys
           d=json.load(sys.stdin)['devices']
           t=[(r.split('iOS-')[-1],x) for r,l in d.items() if 'iOS-' in r for x in l if x['name'].startswith('iPhone')]
+          t=[c for c in t if int(c[0].split('-')[0])<26] or t
           t.sort(key=lambda c:[int(n) for n in c[0].split('-')])
           v=t[-1][0]; l=[x for r,x in t if r==v]
           g=next((x for n in ('iPhone 17','iPhone 16','iPhone 16e') for x in l if x['name']==n),l[0])
