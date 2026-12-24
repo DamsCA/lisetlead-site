@@ -18,17 +18,26 @@ export const donnerLaParole = (lit: HTMLMediaElement, attend: HTMLMediaElement) 
  * with what follows, which would be well under way when its turn comes (WebKit,
  * visibilityChanged() in MediaElementSession.cpp). After a call the phone still gives the
  * voice back: nobody had stopped it.
+ *
+ * And a player stopped just as it was starting may be thought to be playing still: started
+ * again, it is given nothing to do, and the voice stays silent while the page believes it
+ * reads (twice out of four, simulated iPhone under iOS 26.2, 24 Dec 2026). Stopping it once
+ * more, at rest, sets that right.
  */
 export const surDemande = (a: HTMLMediaElement) => {
   if (getOSPlatform() !== 'ios') return;
   const { play, pause } = a;
   let demande = false;
+  let arrete = false;
   a.play = () => {
+    if (arrete && a.paused) pause.call(a);
+    arrete = false;
     demande = true;
     return play.call(a);
   };
   a.pause = () => {
     demande = false;
+    arrete = true;
     pause.call(a);
   };
   a.addEventListener('ended', () => {
@@ -36,7 +45,7 @@ export const surDemande = (a: HTMLMediaElement) => {
   });
   a.addEventListener('play', () => {
     if (demande) return;
-    pause.call(a);
+    a.pause();
     // Muted, it waits: it will start from the beginning.
     if (a.muted) a.currentTime = 0;
   });

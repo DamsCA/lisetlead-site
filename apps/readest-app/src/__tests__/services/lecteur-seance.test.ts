@@ -17,6 +17,8 @@ class FauxAudio extends EventTarget {
   muted = false;
   playbackRate = 1;
   defaultPlaybackRate = 1;
+  /** Started then stopped in the same breath: the phone believes that it still plays. */
+  trompe = false;
   constructor() {
     super();
     FauxAudio.tous.push(this);
@@ -36,6 +38,7 @@ class FauxAudio extends EventTarget {
     if (!this.paused) this.dispatchEvent(new Event('playing'));
   }
   pause() {
+    this.trompe = false;
     if (this.paused) return;
     this.paused = true;
     this.dispatchEvent(new Event('pause'));
@@ -297,9 +300,12 @@ describe('LecteurSeance', () => {
       expect(quiJoue()).toHaveLength(1);
       expect(quiJoue()[0]!.muted).toBe(false);
       expect(quiAttend().currentTime).toBe(0);
+      quiAttend().trompe = true;
       quiJoue()[0]!.finir();
       expect(dernier()).toMatchObject({ phase: 'lecture', unite: 2, s: 0 });
       expect(quiJoue()).toHaveLength(1);
+      // The phone does nothing for a player that it believes to be playing.
+      expect(quiJoue()[0]!.trompe).toBe(false);
     });
 
     it('stays paused when the reader had paused on the locked screen', async () => {
