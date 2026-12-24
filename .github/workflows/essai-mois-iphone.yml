@@ -15,15 +15,13 @@ permissions:
   actions: read
 
 concurrency:
-  group: essai-mois-iphone-f6907aa
+  group: essai-mois-iphone-dernier
   cancel-in-progress: true
 
 env:
-  CODE: 'ff16dcd40135f868ffa842ff7b4d7fe56df65453'
+  CODE: '774a9d1a1b4419d33c62002c87e8a919c265f4ce'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
-  # L'appli d'avant le son muet d'une minute, pour comparer sur le meme Mac.
-  AVANT: '51360621390'
 
 jobs:
   iphone:
@@ -32,7 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-26-intel, rust: x86_64-apple-ios, cible: x86_64 }
+          - { mac: macos-15-intel, rust: x86_64-apple-ios, cible: x86_64 }
+          - { mac: macos-15, rust: aarch64-apple-ios-sim, cible: aarch64-sim }
     timeout-minutes: 140
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -186,13 +185,6 @@ jobs:
           name: appli-simulateur-${{ matrix.cible }}
           path: paquet
           retention-days: 5
-      - name: l'appli d'avant, pour comparer
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download "$AVANT" --repo "${{ github.repository }}" -n "appli-simulateur-${{ matrix.cible }}" -D paquet-avant
-          mkdir -p avant && tar -xzf paquet-avant/appli.tgz -C avant
-          for a in avant appli; do plutil -extract CFBundleExecutable raw $a/Readest.app/Info.plist; done
       - name: les gestes
         run: |
           set -euo pipefail
@@ -228,23 +220,14 @@ jobs:
             xcrun simctl install "$U" $1/Readest.app
           }
           set +e
-          echo "=== la voix, telephone en poche : la nouvelle appli"; passe testVerrouLong $S/long; c1=$?
-          remettre avant
-          echo "=== la meme chose, l'appli d'avant"; passe testVerrouTemoin $S/temoin
+          echo "=== tout le chemin"; passe testMois $S; c1=$?
           remettre appli
-          echo "=== tout le chemin"; passe testMois $S; c=$(( $? + c1 ))
-          for v in ancien neuf; do
-            echo "=== $v"
-            if [ $v = ancien ]; then remettre avant; else remettre appli; fi
-            (while :; do date +%s; ps -Ao pid,time,comm; sleep 4; done > $S/$v/charge.txt) & m=$!
-            passe testCharge $S/$v
-            kill $m; gzip $S/$v/charge.txt
-          done
+          echo "=== la voix, telephone en poche"; passe testVerrouLong $S/long; c=$(( $? + c1 ))
           tail -c 30000000 $S/journal.txt > $S/j && mv $S/j $S/journal.txt
           find ~/Library/Logs/DiagnosticReports -newer /tmp/debut \( -name '*eadest*.ips' -o -name '*Lead*.ips' \) -exec cp {} $S/arrets/ \; 2>/dev/null
           grep -aE 'exhausted|exited with context' $S/arrets/systeme.txt | cut -c1-260 | tail -12
           grep -aE 'silent sound|Background task expired|AboutToSuspend' $S/journal.txt | cut -c1-200 | head -40
-          cat $S/long/resultat.txt $S/temoin/resultat.txt $S/resultat.txt; exit $c
+          cat $S/resultat.txt $S/long/resultat.txt; exit $c
       - name: les photos et les notes
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
