@@ -1,5 +1,5 @@
 import { debutsPhrases, dureeEstimee, phraseA, type Unite } from '@/libs/ouiread/mois/texte';
-import { donnerLaParole, suivreLaFin } from '@/utils/parole';
+import { donnerLaParole, suivreLaFin, surDemande } from '@/utils/parole';
 import { type Morceau, type Panne, PanneVoix } from './voixSeance';
 
 // Plays a session, recording after recording, on two audio elements: while one
@@ -85,6 +85,7 @@ export class LecteurSeance {
     const a = new Audio();
     a.preload = 'auto';
     a.setAttribute('x-webkit-airplay', 'deny');
+    surDemande(a);
     a.addEventListener('timeupdate', () => {
       if (cote !== this.#cote || this.#phase !== 'lecture') return;
       this.#s = a.currentTime;
@@ -203,8 +204,12 @@ export class LecteurSeance {
   #preparerSuite(jeton: number) {
     const i = this.#unite + 1;
     if (i >= this.#unites.length) return;
+    const cote = autre(this.#cote);
+    const a = this.#platines[cote];
+    // Held since the reader went back from it: it will be read from its beginning.
+    if (this.#pose[cote] === i && a.currentTime) a.currentTime = 0;
     // A failure here says nothing: it is asked again when its turn comes.
-    void this.#poser(i, autre(this.#cote), jeton).catch(() => {});
+    void this.#poser(i, cote, jeton).catch(() => {});
   }
 
   #suivante() {
