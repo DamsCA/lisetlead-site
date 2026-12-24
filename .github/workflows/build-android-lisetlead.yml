@@ -65,24 +65,11 @@ jobs:
       - name: copy pdfjs-dist and simplecc-dist to public directory
         run: pnpm --filter @readest/readest-app setup-vendors
       - name: create .env.local (the app talks to lisetlead.com)
-        run: |
-          f=apps/readest-app/.env.local
-          {
-            echo "NEXT_PUBLIC_APP_PLATFORM=tauri"
-            echo "NEXT_PUBLIC_DIST_CHANNEL=playstore"
-            echo "NEXT_PUBLIC_DISABLE_UPDATER=true"
-            echo "NEXT_PUBLIC_CLOUD_ENABLED=true"
-            echo "NEXT_PUBLIC_AUTH_PROVIDERS=${{ vars.OUIREAD_AUTH_PROVIDERS }}"
-            echo "NEXT_PUBLIC_AUTH_EMAILS_ENABLED=${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}"
-            echo "NEXT_PUBLIC_PAYMENTS_ENABLED=${{ vars.OUIREAD_PAYMENTS_ENABLED }}"
-            echo "NEXT_PUBLIC_DEEPLINK_CALLBACK=lisetlead://connexion"
-            echo "NEXT_PUBLIC_IAP_PRODUCT_IDS=lisetlead_plus:mensuel,lisetlead_plus:annuel"
-            echo "NEXT_PUBLIC_API_BASE_URL=https://lisetlead.com"
-            echo "NEXT_PUBLIC_NODE_BASE_URL=https://lisetlead.com"
-            # Public values, the same as wrangler.toml.
-            echo "NEXT_PUBLIC_SUPABASE_URL=https://wwpqbnjktkpdpdaekfdu.supabase.co"
-            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_qzt_yL80wNJMJc__dfLbsA_JFXnmgR4"
-          } >> $f
+        env:
+          OUIREAD_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          OUIREAD_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          OUIREAD_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+        run: cd apps/readest-app && bash scripts/ecrans/env.sh android
       - name: typecheck
         run: pnpm --filter @readest/readest-app exec tsgo --noEmit
       - name: setup Java
@@ -172,6 +159,8 @@ jobs:
           mkdir -p ../../dist-appli
           cp "$out" "../../dist-appli/lisetlead-${version}-unsigned.aab"
           echo "${version}" > ../../dist-appli/version.txt
+          # What these screens are made of: to keep in socles/ (scripts/ecrans/README.md).
+          cp out/ecrans.json "../../dist-appli/ecrans-android-${version}.json"
           ls -la ../../dist-appli
           # What the page and Rust call by name must still be there: without it
           # sign-in, purchases or events die in silence, in release only.

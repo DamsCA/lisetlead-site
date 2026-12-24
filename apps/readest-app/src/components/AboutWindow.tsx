@@ -6,6 +6,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { checkForAppUpdates } from '@/helpers/updater';
 import { parseWebViewInfo } from '@/utils/ua';
 import { getAppVersion } from '@/utils/version';
+import { dateDesEcrans, etatDesEcrans } from '@/utils/ecrans';
 import { APP_DISPLAY_NAME, getModifiedOn } from '@/services/constants';
 import Dialog from './Dialog';
 import Link from './Link';
@@ -29,6 +30,18 @@ export const AboutWindow = () => {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [browserInfo, setBrowserInfo] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [ecrans, setEcrans] = useState('');
+
+  // The store apps: the version of the app itself, and the day of the screens it shows,
+  // which are renewed without the stores.
+  useEffect(() => {
+    if (!isOpen) return;
+    void etatDesEcrans().then(async (etat) => {
+      if (!etat) return;
+      const { getVersion } = await import('@tauri-apps/api/app');
+      setEcrans(`Appli ${await getVersion()} · écrans du ${dateDesEcrans(etat.version)}`);
+    });
+  }, [isOpen]);
 
   useEffect(() => {
     setBrowserInfo(parseWebViewInfo(appService));
@@ -95,6 +108,7 @@ export const AboutWindow = () => {
               <p className='text-neutral-content text-center text-sm'>
                 {_('Version {{version}}', { version: getAppVersion() })} {`(${browserInfo})`}
               </p>
+              {ecrans && <p className='text-neutral-content mt-1 text-center text-sm'>{ecrans}</p>}
             </div>
             <div className='my-1 h-5'>
               {/* Store builds are updated by the store: no update check of their own. */}

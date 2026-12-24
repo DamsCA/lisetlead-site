@@ -12,6 +12,7 @@ import { CSPostHogProvider } from '@/context/PHContext';
 import { SyncProvider } from '@/context/SyncContext';
 import OffrePlus from '@/components/OffrePlus';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
+import PreparationEcrans from '@/components/PreparationEcrans';
 import SignalerProbleme from '@/components/SignalerProbleme';
 import { installerJournalErreurs } from '@/utils/signaler';
 import { estPageDeTexte } from '@/utils/pagesDeTexte';
@@ -21,6 +22,7 @@ import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useSafeAreaInsets } from '@/hooks/useSafeAreaInsets';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
 import { useDefaultIconSize } from '@/hooks/useResponsiveSize';
+import { useEcrans } from '@/hooks/useEcrans';
 import { useBackgroundTexture } from '@/hooks/useBackgroundTexture';
 import { useEinkMode } from '@/hooks/useEinkMode';
 import { getLocale } from '@/utils/misc';
@@ -121,6 +123,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   } = useAppLockStore();
   const iconSize = useDefaultIconSize();
   const [showTelemetryConsent, setShowTelemetryConsent] = useState(false);
+  const ecransPrets = useEcrans(!!appService || estPageDeTexte(pathname));
   useSafeAreaInsets(); // Initialize safe area insets
   useSettingsSync(); // Adopt global settings broadcast by other windows (#4580)
 
@@ -236,6 +239,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
 
   // Make sure appService is available in all children components
   if (!appService) return;
+  if (!ecransPrets) return <PreparationEcrans />;
 
   // App-lock gate. While the lock store is uninitialized we render
   // nothing — without this guard the library would flash on screen
