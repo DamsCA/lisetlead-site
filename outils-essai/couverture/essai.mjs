@@ -76,9 +76,12 @@ const ouvrirLivre = async (x) => {
 };
 /** Appuie sur « Écouter » : ce que l'appli répond, et les phrases dites ensuite. */
 const ecouter = async (nom) => {
-  const vue = "[...document.querySelectorAll('button,[role=button]')].some(b=>b.offsetParent&&/^Écouter$/.test(b.innerText.trim()))";
-  for (let i = 0; i < 4 && !(await js(vue)); i++) { sh('input tap 360 780'); await dors(1500); }
-  photo(`${nom}-avant`); const debut = consoles.length; await toucher('Écouter');
+  // La barre du bas reste dans la page quand elle est cachée : le bouton doit être vraiment sous le doigt.
+  const ou = `(()=>{for(const b of document.querySelectorAll('button,[role=button]')){if(!/^Écouter$/.test(b.innerText.trim())&&!/^Écouter$/.test(b.getAttribute('aria-label')||''))continue;const r=b.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;const e=document.elementFromPoint(x,y);if(e&&b.contains(e))return [Math.round(x*devicePixelRatio),Math.round(y*devicePixelRatio)]}return null})()`;
+  let c = await js(ou);
+  for (let i = 0; i < 5 && !Array.isArray(c); i++) { sh('input tap 360 780'); await dors(2000); c = await js(ou); }
+  photo(`${nom}-avant`); if (!Array.isArray(c)) { note(`${nom} : bouton « Écouter »`, 'introuvable', false); return { message: null, dites: 0 }; }
+  const debut = consoles.length; sh(`input tap ${c[0]} ${c[1]}`);
   const message = await jusqua(() => js("[...document.querySelectorAll('.toast,[role=alert],.alert')].map(x=>x.innerText.trim()).filter(Boolean).join(' / ')||null"), 6000);
   photo(`${nom}-juste-apres`); await dors(24000); photo(`${nom}-apres`);
   const dites = consoles.slice(debut).filter((l) => /\[TTS\] speak/.test(l)).length;
