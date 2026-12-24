@@ -50,6 +50,9 @@ class FauxAudio extends EventTarget {
   #src = '';
   #casse = false;
   #retenu = false;
+  /** What the phone believes. Stopped as it was starting, it may go on believing it plays. */
+  #croitJouer = false;
+  #lanceA = 0;
   /** Interruptions left open, each time the page was hidden while this one was not heard. */
   #absences: { ignoree: boolean }[] = [];
   #aReprendre = false;
@@ -108,6 +111,7 @@ class FauxAudio extends EventTarget {
     const celuiCi = ++this.#chargement;
     this.#taire();
     this.paused = true;
+    this.#croitJouer = false;
     this.#refuser('AbortError');
     this.ended = this.#casse = false;
     this.#temps = this.readyState = 0;
@@ -150,9 +154,13 @@ class FauxAudio extends EventTarget {
     if (this.readyState >= 3) this.#partir();
   }
   #partir() {
+    // Asked to play one that it believes to be playing, the phone does nothing, and says yes.
+    const rien = this.#croitJouer && !this.joue;
+    this.#croitJouer = true;
+    this.#lanceA = Date.now();
     setTimeout(() => {
       if (this.paused || this.readyState < 3) return;
-      this.#marche ??= setInterval(() => this.#avancer(), 250);
+      if (!rien) this.#marche ??= setInterval(() => this.#avancer(), 250);
       this.dispatchEvent(new Event('playing'));
       this.#demandes.splice(0).forEach((d) => d.oui());
     }, 1 + entre(0, monde.lent));
@@ -163,6 +171,7 @@ class FauxAudio extends EventTarget {
     this.dispatchEvent(new Event('timeupdate'));
     if (this.#temps < this.duration || !this.joue) return;
     this.#taire();
+    this.#croitJouer = false;
     this.ended = this.paused = true;
     this.#refuser('AbortError');
     this.dispatchEvent(new Event('pause'));
@@ -170,9 +179,13 @@ class FauxAudio extends EventTarget {
   }
   pause() {
     this.#retenu = false;
+    this.#croitJouer = false;
     if (this.paused) return;
     this.paused = true;
     this.#taire();
+    // The news that it had started comes after the stop, and nothing corrects it.
+    if (Date.now() - this.#lanceA < 20 && unFois(0.5))
+      this.#plusTard(() => (this.#croitJouer ||= this.paused));
     this.#refuser('AbortError');
     this.#plusTard(() => this.dispatchEvent(new Event('pause')));
   }
@@ -180,6 +193,8 @@ class FauxAudio extends EventTarget {
   // The phone's own hand: not the « pause » and « play » that we call.
   couper() {
     if (this.paused) return;
+    // A call in the very moment a recording starts is left aside.
+    this.#lanceA = 0;
     FauxAudio.prototype.pause.call(this);
     this.#retenu = true;
   }
