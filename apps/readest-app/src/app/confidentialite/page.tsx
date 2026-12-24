@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Politique de confidentialité' };
 
 export default function ConfidentialitePage() {
   return (
-    <LegalPage title='Politique de confidentialité' updated='29 novembre 2026'>
+    <LegalPage title='Politique de confidentialité' updated='24 décembre 2026'>
       <h2>Qui est responsable de vos données ?</h2>
       <p>
         Lis et Lead est édité par Damien Aure, responsable du traitement de vos données. Pour toute
@@ -54,6 +54,13 @@ export default function ConfidentialitePage() {
           problème, et à vous répondre.
         </li>
         <li>
+          <strong>La fréquentation</strong> : les pages ouvertes et quelques étapes, comme une
+          séance terminée, avec le pays, le type d’appareil, le site d’où vous venez, et si vous
+          êtes connecté ou non. Pour ne pas compter deux fois la même personne, nous calculons un
+          code à partir de votre adresse IP et de votre navigateur. Il change chaque jour. Nous ne
+          gardons pas votre adresse IP, et rien ne relie ce code à votre compte.
+        </li>
+        <li>
           <strong>Des journaux techniques</strong> : notre hébergeur enregistre l’adresse IP, le
           type de navigateur et les pages demandées, quelques jours, pour la sécurité et le bon
           fonctionnement du service.
@@ -67,6 +74,10 @@ export default function ConfidentialitePage() {
           service que vous nous demandez.
         </li>
         <li>Protéger le service contre les abus : c’est notre intérêt légitime.</li>
+        <li>
+          Savoir combien de personnes utilisent Lis et Lead, et à quel moment elles s’arrêtent, pour
+          l’améliorer : c’est notre intérêt légitime.
+        </li>
         <li>
           Corriger les problèmes que vous nous signalez et vous répondre : c’est le service que vous
           nous demandez en nous écrivant.
