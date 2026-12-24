@@ -17,6 +17,12 @@ chaque ouverture sur `lisetlead.com/ecrans/`, et les montre à l'ouverture suiva
 Un défaut est parti ? Republier le commit d'avant (étapes 2 et 3) : les téléphones prennent toujours
 le plus récent. `mettre-en-ligne.mjs retirer <ios|android>` arrête seulement la distribution.
 
+Tant qu'un paquet est en ligne, quelqu'un qui vient d'installer l'appli l'attend à sa toute première
+ouverture (quatre secondes au plus), pour voir tout de suite les bons écrans. Ne publier que ce qui
+le vaut, et retirer le paquet quand une version des boutiques contient déjà tout.
+
+Ne jamais pousser `appli-mois` pour ça : cette branche fabrique les applis des boutiques.
+
 ## Ce qui repasse quand même par les boutiques
 
 Tout ce qui est dans le téléphone et pas dans la page : `src-tauri` (Rust, Swift, Kotlin), donc les
