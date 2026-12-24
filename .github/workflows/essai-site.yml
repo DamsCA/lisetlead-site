@@ -1,0 +1,60 @@
+name: Essai de la construction du site
+
+# ESSAI seulement : le site, avec les changements de la mise a jour, se construit-il, et
+# repond-il ? Meme recette que deploy-web-ouiread.yml. RIEN N'EST MIS EN LIGNE : aucun
+# jeton Cloudflare ici, et le script de mise en ligne refuse tout ce qui ne vient pas de
+# play-release.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-site.yml']
+permissions:
+  contents: read
+env:
+  CODE: '774a9d1a1b4419d33c62002c87e8a919c265f4ce'
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.CODE }}
+      - run: git log -1 --format='%h %s' && git submodule update --init --recursive
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter @readest/readest-app setup-vendors
+      - name: construire
+        working-directory: apps/readest-app
+        env:
+          NEXT_PUBLIC_APP_PLATFORM: web
+          NEXT_PUBLIC_CLOUD_ENABLED: 'true'
+          NEXT_PUBLIC_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          NEXT_PUBLIC_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+          NEXT_PUBLIC_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.OUIREAD_GOOGLE_WEB_CLIENT_ID }}
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY_BASE64: ${{ vars.OUIREAD_STRIPE_PUBLISHABLE_KEY_BASE64 }}
+          NEXT_PUBLIC_API_BASE_URL: ${{ vars.OUIREAD_WEB_ORIGIN }}
+          NEXT_PUBLIC_NODE_BASE_URL: ${{ vars.OUIREAD_WEB_ORIGIN }}
+        run: |
+          sed -i 's/next build"/next build --webpack"/' package.json
+          npx opennextjs-cloudflare build
+      - name: le poids, sans envoyer
+        working-directory: apps/readest-app
+        run: npx wrangler deploy --dry-run 2>&1 | grep -vE 'env\.|secret' | tail -12
+      - name: les pages repondent
+        working-directory: apps/readest-app
+        run: |
+          (npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/site.txt 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null --max-time 5 http://127.0.0.1:8787/runtime-config.js && break; sleep 2; done
+          for p in / /library /mois /defi /liens /guide /auth /user /conditions-generales /api/store/verify; do
+            printf '%s %s\n' "$p" "$(curl -s -o /tmp/p.html -w '%{http_code} %{size_download} octets %{redirect_url}' --max-time 40 http://127.0.0.1:8787$p)"
+            grep -oE '<title>[^<]*' /tmp/p.html | head -1
+          done
+          echo '--- compte sans jeton'; curl -s --max-time 20 http://127.0.0.1:8787/api/store/verify | head -c 300; echo
+          curl -s --max-time 20 -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8787/api/store/verify | head -c 300; echo
+          grep -iE 'error|exception' /tmp/site.txt | sort | uniq -c | head -12
