@@ -1,0 +1,20 @@
+name: Saut
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  Temoin:
+    type: application
+    platform: iOS
+    sources:
+      - App5.swift
+      - SoundKeeper.swift
+      - { path: page-avant.js, buildPhase: resources }
+      - { path: page-apres.js, buildPhase: resources }
+      - { path: page-site.js, buildPhase: resources }
+    info:
+      path: Info.plist
+      properties: { UIBackgroundModes: [audio], UILaunchScreen: {}, CFBundleDisplayName: Temoin }
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.temoin, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" }
+schemes:
+  Temoin:
+    build: { targets: { Temoin: all } }
