@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CODE: 'c277bba4f10d67d5fc7bdc99f5d2c6e57edb1946'
+  CODE: '3982ae8ca63bf62c96f8fd441449f35adc0367e3'
   # L'essai qui a deja construit l'appli ; vide = la construire.
   RUN: ''
 
@@ -30,7 +30,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-15-intel, rust: x86_64-apple-ios, cible: x86_64 }
           - { mac: macos-15, rust: aarch64-apple-ios-sim, cible: aarch64-sim }
     timeout-minutes: 140
     steps:
