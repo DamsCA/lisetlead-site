@@ -58,8 +58,9 @@ pub async fn verify_update_signature(path: String, signature: String, pub_key: S
 /// File-IO-free core of [`verify_update_signature`], so the signature check can
 /// be unit-tested without touching the filesystem. Returns `true` only when
 /// `data` is covered by `signature` under `pub_key`; any decode error or
-/// verification failure returns `false` (fail-closed).
-fn verify_signature_impl(data: &[u8], signature: &str, pub_key: &str) -> bool {
+/// verification failure returns `false` (fail-closed). Also checks the packs of
+/// screens (ecrans.rs).
+pub(crate) fn verify_signature_impl(data: &[u8], signature: &str, pub_key: &str) -> bool {
     use minisign_verify::{PublicKey, Signature};
 
     let Some(pub_key_decoded) = base64_to_string(pub_key) else {
