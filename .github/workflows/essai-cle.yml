@@ -1,0 +1,40 @@
+name: Essai de la cle qui signe les ecrans
+# La cle secrete du depot est-elle bien celle que l'appli reconnait ? Un fichier signe, controle comme l'appli.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-cle.yml']
+permissions:
+  contents: read
+jobs:
+  cle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: 2807d27839fe71266d7686fe8035e4f3481517dd
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+      - env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          mkdir "$RUNNER_TEMP/outil" && cd "$RUNNER_TEMP/outil"
+          npm init -y > /dev/null && npm i --no-audit --no-fund fflate@0.8.2 @tauri-apps/cli@2.10.1 > /dev/null
+          ln -s "$PWD/node_modules" "$GITHUB_WORKSPACE/apps/readest-app/node_modules"
+          head -c 300000 /dev/urandom > paquet.zip
+          npx tauri signer sign paquet.zip > /dev/null
+          cat > voir.mjs <<'FIN'
+          import { readFileSync } from 'node:fs';
+          const { signeParNous } = await import(`${process.env.GITHUB_WORKSPACE}/apps/readest-app/scripts/ecrans/commun.mjs`);
+          const octets = readFileSync('paquet.zip');
+          const signature = readFileSync('paquet.zip.sig', 'utf8').trim();
+          const bon = signeParNous(octets, signature);
+          octets[1000] ^= 1;
+          const abime = signeParNous(octets, signature);
+          console.log(`CLE ${bon ? 'reconnue' : 'INCONNUE'} ; fichier modifie ${abime ? 'ACCEPTE' : 'refuse'}`);
+          process.exit(bon && !abime ? 0 : 1);
+          FIN
+          node voir.mjs
