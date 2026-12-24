@@ -26,7 +26,7 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, AVS
     k.userContentController.add(self, name: "pont")
     web = WKWebView(frame: c.view.bounds, configuration: k)
     c.view.addSubview(web!)
-    let quoi = mode.contains("site") ? "page-site" : mode.contains("avant") ? "page-avant" : "page-apres"
+    let quoi = mode.contains("siteapres") ? "page-apres" : mode.contains("site") ? "page-site" : mode.contains("avant") ? "page-avant" : "page-apres"
     let js = try! String(contentsOf: Bundle.main.url(forResource: quoi, withExtension: "js")!, encoding: .utf8)
     web!.loadHTMLString("""
       <!DOCTYPE html><html lang="fr"><meta name="viewport" content="width=device-width"><title>temoin</title>

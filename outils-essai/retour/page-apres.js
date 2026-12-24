@@ -116,12 +116,16 @@
     if (getOSPlatform() !== "ios") return;
     const { play, pause } = a;
     let demande = false;
+    let arrete = false;
     a.play = () => {
+      if (arrete && a.paused) pause.call(a);
+      arrete = false;
       demande = true;
       return play.call(a);
     };
     a.pause = () => {
       demande = false;
+      arrete = true;
       pause.call(a);
     };
     a.addEventListener("ended", () => {
@@ -129,7 +133,7 @@
     });
     a.addEventListener("play", () => {
       if (demande) return;
-      pause.call(a);
+      a.pause();
       if (a.muted) a.currentTime = 0;
     });
   };
@@ -1983,10 +1987,71 @@
     poser(p[0], 0);
     suite2();
   };
+  var course = () => {
+    const attendre = (ms) => new Promise((oui) => setTimeout(oui, ms));
+    const telephone2 = HTMLMediaElement.prototype.play;
+    const compte = {};
+    const retards = [-1, 0, 4, 10, 25, 60];
+    const suivre = async (qui, a, decalage) => {
+      a.preload = "auto";
+      a.src = URL.createObjectURL(new Blob([sons[2].slice().buffer], { type: "audio/mpeg" }));
+      a.load();
+      compte[qui] = retards.flatMap(() => [0, 0]);
+      await attendre(1500 + decalage);
+      for (let i = 0; i < 25 * retards.length; i++) {
+        const r = i % retards.length;
+        const parti = new Promise((oui) => a.addEventListener("play", oui, { once: true }));
+        if (qui === "garde") {
+          a.muted = true;
+          void telephone2.call(a).catch(() => {
+          });
+          await parti;
+        } else {
+          void a.play().catch(() => {
+          });
+          if (retards[r] >= 0) {
+            await parti;
+            if (retards[r]) await attendre(retards[r]);
+          }
+          a.pause();
+          a.currentTime = 0;
+        }
+        await attendre(250 + Math.random() * 250);
+        a.muted = false;
+        void a.play().catch((e) => dire2(`${qui} refus ${e.name}`));
+        await attendre(1300);
+        const s = a.currentTime;
+        const c = compte[qui];
+        c[2 * r + 1]++;
+        if (s < 0.3) {
+          c[2 * r]++;
+          dire2(`${qui} BLOQUE a ${s.toFixed(2)} s, arrete apres ${retards[r]} ms`);
+          a.pause();
+          void a.play().catch(() => {
+          });
+          await attendre(900);
+          dire2(`${qui} apres pause et lecture : ${a.currentTime.toFixed(2)} s`);
+        }
+        a.pause();
+        a.currentTime = 0;
+        await attendre(120 + Math.random() * 120);
+      }
+      dire2(`COURSE ${qui} : ` + retards.map((x, k) => `${x < 0 ? "meme instant" : `${x} ms`} ${compte[qui][2 * k]}/${compte[qui][2 * k + 1]}`).join(", "));
+    };
+    phase = "course";
+    dire2('garde {"enabled":true}');
+    const garde = surDemande;
+    void Promise.all(["nu0", "nu1", "corrige", "garde"].map((qui, i) => {
+      const a = new Vrai();
+      if (i > 1) garde?.(a);
+      return suivre(qui, a, 130 * i);
+    })).then(() => dire2("COURSE FINIE"));
+  };
   document.getElementById("go").addEventListener("click", () => {
     dire2("appui");
     setTimeout(() => dire2(`session ${navigator.audioSession?.type ?? "absente"}`), 4e3);
-    if (nom.startsWith("liseuse")) void liseuse();
+    if (nom.startsWith("course")) course();
+    else if (nom.startsWith("liseuse")) void liseuse();
     else if (nom.startsWith("telephone")) telephone();
     else if (nom.startsWith("nu")) nu();
     else seance();

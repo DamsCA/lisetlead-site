@@ -20,9 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: i26, mac: macos-15-intel, max: 99 }
-          - { n: i18, mac: macos-15-intel, max: 26 }
-    timeout-minutes: 70
+          - { n: i26a, mac: macos-15-intel, max: 99, modes: 'course course-charge mois-apres' }
+          - { n: i26b, mac: macos-15-intel, max: 99, modes: 'liseuse-apres liseuse-siteapres-safari liseuse-siteapres' }
+          - { n: i18, mac: macos-15-intel, max: 26, modes: 'course-charge mois-apres liseuse-apres liseuse-siteapres-safari' }
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: xcodegen, et un Xcode qui a son simulateur
@@ -58,7 +59,7 @@ jobs:
           xcrun simctl install "$id" /tmp/dd/Build/Products/Debug-iphonesimulator/Temoin.app || exit 1
           # Une premiere fois pour rien : tout est lent au premier lancement.
           SIMCTL_CHILD_MODE=nu-chauffe-apres xcrun simctl launch "$id" com.lisetlead.temoin >/dev/null; xcrun simctl launch "$id" com.apple.Preferences >/dev/null; sleep 45
-          python3 outils-essai/retour/retour.py "$id" mois-avant mois-apres liseuse-avant liseuse-apres liseuse-site liseuse-site-safari
+          python3 outils-essai/retour/retour.py "$id" ${{ matrix.modes }}
           cat $S/telephone.txt $S/bilan.txt; exit 0
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
