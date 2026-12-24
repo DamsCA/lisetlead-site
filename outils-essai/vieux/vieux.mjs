@@ -8,14 +8,14 @@ const ctx = await nav.newContext({ ...devices['iPhone 12'], locale: 'fr-FR', ign
 await ctx.addInitScript(() => { try { localStorage.setItem('lel-moi', '1'); } catch {} });
 await ctx.route(/\/api\/stats\//, (r) => r.abort());
 const page = await ctx.newPage(); page.setDefaultTimeout(20000);
-let e = []; page.on('pageerror', (x) => e.push('ERREUR ' + x.message.split('\n')[0]));
+let e = []; page.on('pageerror', (x) => e.push('ERREUR ' + x.message.split('\n')[0] + ' @ ' + String(x.stack || '').split('\n').filter((l) => /_next|blob|worker/.test(l)).slice(0, 4).map((l) => l.trim().replace(/https?:\/\/[^/]+\/_next\/static\/chunks\//, '')).join(' < ')));
 page.on('console', (m) => { if (m.type() === 'error' && !/stats|Failed to load resource|blocked/.test(m.text())) e.push('console ' + m.text().split('\n')[0]); });
 const dit = (t) => console.log(`[${NOM} WebKit ${nav.version()}] ${t}`);
 let n = 0;
 const vue = async (quoi) => {
   await page.screenshot({ path: `${S}/${String(++n).padStart(2, '0')}-${quoi}.png` }).catch(() => {});
   const t = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 150)).catch((x) => 'page muette ' + x.message.slice(0, 60));
-  dit(`${quoi} : ${t || '(rien)'}`); for (const x of new Set(e)) dit(`   ${x.slice(0, 220)}`); e = [];
+  dit(`${quoi} : ${t || '(rien)'}`); for (const x of new Set(e)) dit(`   ${x.slice(0, 420)}`); e = [];
 };
 for (const p of ['/', '/library', '/liens', '/guide', '/defi', '/auth', '/user']) {
   await page.goto(BASE + p, { waitUntil: 'load' }).catch((x) => dit(`${p} ${x.message.split('\n')[0]}`));
