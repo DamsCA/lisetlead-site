@@ -55,7 +55,7 @@ jobs:
           while IFS='|' read -r v id nom; do
             xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
             xcrun simctl install "$id" $A
-            for m in rien jamais jamais-tard jamais-tard-cadre cadre; do
+            for m in rien jamais jamais-tard jamais-tard-pose pose jamais-tard-cadre; do
               SIMCTL_CHILD_MODE=$m SIMCTL_CHILD_SORTIE=$S/$v-$m.txt xcrun simctl launch "$id" com.lisetlead.bande >/dev/null < /dev/null
               t=0; while [ $t -lt 60 ] && ! grep -q '^4 s' $S/$v-$m.txt 2>/dev/null; do sleep 1; t=$((t+1)); done
               xcrun simctl io "$id" screenshot $S/$v-$m.png >/dev/null 2>&1 < /dev/null

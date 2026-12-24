@@ -47,6 +47,8 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
     if mode == "jamais" { web.scrollView.contentInsetAdjustmentBehavior = .never }
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
       if mode.hasPrefix("jamais-tard") { web.scrollView.contentInsetAdjustmentBehavior = .never }
+      // Le remede propose : dit tard, puis la vue se remesure.
+      if mode.hasSuffix("pose") { web.setNeedsLayout() }
       if mode.hasSuffix("cadre") {
         let f = web.frame
         web.frame = CGRect(x: f.minX, y: f.minY, width: f.width, height: f.height - 1)
