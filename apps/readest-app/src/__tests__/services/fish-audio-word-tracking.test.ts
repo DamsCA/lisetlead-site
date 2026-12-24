@@ -197,6 +197,70 @@ describe('Fish Audio word tracking', () => {
     await ended;
   });
 
+  // An iPhone under iOS 18, when a sentence starts just as the app goes behind another.
+  it('reads what is left of a sentence said to be over too early, once', async () => {
+    mockFetch.mockImplementation(async () => timedResponse());
+    const client = new FishAudioTTSClient(makeController());
+    await client.init();
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const phone = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone');
+    const { ended, audio } = await startSpeaking(client);
+    Object.assign(audio, { duration: 12 });
+    audio.dispatchEvent(new Event('play'));
+    const play = vi.spyOn(audio, 'play');
+    const over = () => {
+      audio.currentTime = 12;
+      audio.paused = audio.ended = true;
+      audio.onended?.();
+    };
+
+    now += 7000;
+    over();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBeCloseTo(6, 1);
+    // Again: the reading goes on rather than going round.
+    audio.dispatchEvent(new Event('play'));
+    now += 2000;
+    over();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(((await ended).value as TTSMessageEvent).code).toBe('end');
+    clock.mockRestore();
+    phone.mockRestore();
+  });
+
+  // Back in the app, an iPhone starts again by itself a player that has read in the meantime.
+  it('starts only when asked: neither the sentence that waits, nor one paused', async () => {
+    mockFetch.mockImplementation(async () => timedResponse());
+    const phone = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone');
+    const client = new FishAudioTTSClient(makeController());
+    await client.init();
+    const { ended, audio } = await startSpeaking(client);
+    const waiting = FakeAudio.instances[1]!;
+    const phoneStarts = (a: FakeAudio) => {
+      a.paused = false;
+      a.dispatchEvent(new Event('play'));
+      return !a.paused;
+    };
+
+    waiting.currentTime = 0.3;
+    expect(phoneStarts(waiting)).toBe(false);
+    expect(waiting.currentTime).toBe(0);
+    expect(audio.paused).toBe(false);
+
+    audio.paused = true; // A call: nobody touched the button.
+    expect(phoneStarts(audio)).toBe(true);
+    await client.pause();
+    expect(phoneStarts(audio)).toBe(false);
+    await client.resume();
+    expect(audio.paused).toBe(false);
+
+    audio.ended = true;
+    audio.onended?.();
+    await ended;
+    phone.mockRestore();
+  });
+
   it('falls back to the plain route once when the relay predates the timed one', async () => {
     mockFetch.mockImplementation(async (url: string) =>
       url.endsWith('/with-timestamp')

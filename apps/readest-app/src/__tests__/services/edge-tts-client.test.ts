@@ -40,6 +40,7 @@ vi.mock('@/utils/ssml', () => ({
 
 vi.mock('@/utils/misc', () => ({
   getUserLocale: vi.fn((lang: string) => (lang === 'en' ? 'en-US' : lang)),
+  getOSPlatform: () => 'ios',
 }));
 
 vi.mock('@/services/tts/TTSUtils', async (importOriginal) => {
@@ -498,8 +499,9 @@ describe('EdgeTTSClient', () => {
   });
 
   describe('word boundary tracking during playback', () => {
-    class MockAudio {
+    class MockAudio extends EventTarget {
       static instances: MockAudio[] = [];
+      paused = true;
       src = '';
       currentTime = 0;
       preload = '';
@@ -507,13 +509,17 @@ describe('EdgeTTSClient', () => {
       onended: ((e?: Event) => void) | null = null;
       onerror: ((e?: unknown) => void) | null = null;
       constructor() {
+        super();
         MockAudio.instances.push(this);
       }
       setAttribute() {}
       play() {
+        this.paused = false;
         return Promise.resolve();
       }
-      pause() {}
+      pause() {
+        this.paused = true;
+      }
     }
 
     let rafCallbacks: Map<number, FrameRequestCallback>;
@@ -597,6 +603,24 @@ describe('EdgeTTSClient', () => {
       audio.onended?.();
       const result = await resultPromise;
       expect((result.value as { code: string }).code).toBe('end');
+    });
+
+    // Back in the app, an iPhone starts a player again by itself (utils/parole.ts).
+    test('stays paused when the phone starts it again by itself', async () => {
+      const { resultPromise, audio } = await startSpeak();
+      const phoneStarts = () => {
+        audio.paused = false;
+        audio.dispatchEvent(new Event('play'));
+        return !audio.paused;
+      };
+      expect(phoneStarts()).toBe(true); // After a call.
+      await client.pause();
+      expect(phoneStarts()).toBe(false);
+      await client.resume();
+      expect(audio.paused).toBe(false);
+
+      audio.onended?.();
+      await resultPromise;
     });
 
     test('stops dispatching after the chunk ends', async () => {

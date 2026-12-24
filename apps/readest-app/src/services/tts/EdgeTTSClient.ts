@@ -1,5 +1,6 @@
 import { getUserLocale } from '@/utils/misc';
 import { isSameLang } from '@/utils/lang';
+import { surDemande } from '@/utils/parole';
 import { TTSClient, TTSMessageEvent } from './TTSClient';
 import { EdgeSpeechTTS, EdgeTTSPayload, EDGE_TTS_PROTOCOL, TTSWordBoundary } from '@/libs/edgeTTS';
 import { TTSGranularity, TTSVoice, TTSVoicesGroup } from './types';
@@ -154,6 +155,7 @@ export class EdgeTTSClient implements TTSClient {
     // Reuse the same Audio element inside the ssml session
     if (!this.#audioElement) {
       this.#audioElement = new Audio();
+      surDemande(this.#audioElement);
     }
     const audio = this.#audioElement;
     audio.setAttribute('x-webkit-airplay', 'deny');
