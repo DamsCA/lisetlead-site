@@ -17,7 +17,7 @@ import { getAPIBaseUrl, isTauriAppPlatform } from '@/services/environment';
 import { FISH_THROUGH_OUR_SITE } from '@/services/features';
 import { FISH_AUDIO_VOICES } from './fishVoices';
 import { getAccessToken } from '@/utils/access';
-import { donnerLaParole, suivreLaFin } from '@/utils/parole';
+import { donnerLaParole, suivreLaFin, surDemande } from '@/utils/parole';
 
 // Fish Audio's most advanced model, currently free for developers
 // (s2.1-pro-free, $0.00 / M UTF-8 bytes — no API credit required).
@@ -834,6 +834,7 @@ export class FishAudioTTSClient implements TTSClient {
         a.preload = 'auto';
         // Explicit for WebKit variants; Chromium defaults to true.
         (a as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+        surDemande(a);
         this.#realEnds.set(a, suivreLaFin(a));
       }
     }

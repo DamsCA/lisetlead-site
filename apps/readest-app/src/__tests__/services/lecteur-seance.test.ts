@@ -30,9 +30,10 @@ class FauxAudio extends EventTarget {
     this.ended = false;
   }
   async play() {
-    if (this.paused) this.dispatchEvent(new Event('play'));
+    const auRepos = this.paused;
     this.paused = this.ended = false;
-    this.dispatchEvent(new Event('playing'));
+    if (auRepos) this.dispatchEvent(new Event('play'));
+    if (!this.paused) this.dispatchEvent(new Event('playing'));
   }
   pause() {
     if (this.paused) return;
@@ -43,6 +44,13 @@ class FauxAudio extends EventTarget {
     this.ended = true;
     this.paused = true;
     this.dispatchEvent(new Event('ended'));
+  }
+  /** The phone itself, not us. */
+  couper() {
+    FauxAudio.prototype.pause.call(this);
+  }
+  relancer() {
+    if (!this.ended) void FauxAudio.prototype.play.call(this);
   }
 }
 
@@ -205,6 +213,26 @@ describe('LecteurSeance', () => {
     expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1, phrase: 4 });
   });
 
+  it('reads the next recording from its beginning, after going back from it', async () => {
+    const l = new LecteurSeance(
+      UNITES,
+      async () => morceau(),
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    await tour();
+    quiJoue()[0]!.finir();
+    quiJoue()[0]!.currentTime = 7;
+    quiJoue()[0]!.dispatchEvent(new Event('timeupdate'));
+    expect(dernier()).toMatchObject({ unite: 1, s: 7 });
+    l.decaler(-15);
+    await tour();
+    expect(dernier()).toMatchObject({ phase: 'lecture', unite: 0, s: 22 });
+    quiJoue()[0]!.finir();
+    expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+    expect(quiJoue()[0]!.currentTime).toBe(0);
+  });
+
   it('stays silent once left', async () => {
     const l = new LecteurSeance(
       UNITES,
@@ -241,6 +269,62 @@ describe('LecteurSeance', () => {
     l.basculer(); // And the button stops it, as the reader sees it playing.
     expect(quiJoue()).toHaveLength(0);
     expect(dernier().phase).toBe('pause');
+  });
+
+  // Back in the app, an iPhone starts again by itself a player that has read in the meantime.
+  describe('back in the app, on an iPhone', () => {
+    const ouvrir = async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone');
+      const l = new LecteurSeance(
+        [...UNITES, unite('Ffff.')],
+        async () => morceau(),
+        (i) => dits.push(i),
+      );
+      l.jouer();
+      await l.aller(0);
+      await tour();
+      quiJoue()[0]!.finir();
+      await tour();
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+      return l;
+    };
+    const quiAttend = () => FauxAudio.tous.find((a) => a.muted)!;
+
+    it('keeps the next recording at rest, and whole', async () => {
+      await ouvrir();
+      quiAttend().currentTime = 0.2;
+      quiAttend().relancer();
+      expect(quiJoue()).toHaveLength(1);
+      expect(quiJoue()[0]!.muted).toBe(false);
+      expect(quiAttend().currentTime).toBe(0);
+      quiJoue()[0]!.finir();
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 2, s: 0 });
+      expect(quiJoue()).toHaveLength(1);
+    });
+
+    it('stays paused when the reader had paused on the locked screen', async () => {
+      const l = await ouvrir();
+      const [voix] = quiJoue();
+      l.pause();
+      voix!.relancer();
+      expect(quiJoue()).toHaveLength(0);
+      expect(dernier().phase).toBe('pause');
+      expect(l.ecoute).toBe(false);
+      l.basculer();
+      await tour();
+      expect(quiJoue()).toEqual([voix]);
+      expect(dernier().phase).toBe('lecture');
+    });
+
+    it('still takes the voice back after a call', async () => {
+      await ouvrir();
+      const [voix] = quiJoue();
+      voix!.couper();
+      expect(dernier().phase).toBe('pause');
+      voix!.relancer();
+      expect(quiJoue()).toEqual([voix]);
+      expect(dernier().phase).toBe('lecture');
+    });
   });
 
   it('stays paused when « playing » comes late, after the reader paused', async () => {

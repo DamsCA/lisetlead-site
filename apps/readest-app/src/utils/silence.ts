@@ -1,5 +1,6 @@
 import { SILENCE_DATA } from '@/services/tts/TTSData';
 import { getOSPlatform } from './misc';
+import { surDemande } from './parole';
 
 // A silent element that loops keeps the phone's sound open between two recordings, for
 // the reader's voice and for the guided month.
@@ -51,6 +52,7 @@ export const ouvrirSilence = (): HTMLAudioElement => {
   silence.setAttribute('x-webkit-airplay', 'deny');
   silence.preload = 'auto';
   silence.loop = true;
+  surDemande(silence);
   if (getOSPlatform() !== 'ios') {
     silence.src = SILENCE_DATA;
     return silence;

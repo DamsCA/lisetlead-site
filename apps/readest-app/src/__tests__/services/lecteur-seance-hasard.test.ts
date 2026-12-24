@@ -23,7 +23,16 @@ const entre = (a: number, b: number) => a + alea() * (b - a);
 const unFois = (p: number) => alea() < p;
 
 /** What the phone goes through. */
-const monde = { appel: false, lent: 0, illisible: 0, reseau: 0, finFausse: 0 };
+const CALME = {
+  appel: false,
+  ailleurs: false,
+  lent: 0,
+  illisible: 0,
+  reseau: 0,
+  finFausse: 0,
+  duree: 30,
+};
+const monde = { ...CALME };
 
 /** The web view's audio element: events come later, and « play » may never be answered. */
 class FauxAudio extends EventTarget {
@@ -41,6 +50,9 @@ class FauxAudio extends EventTarget {
   #src = '';
   #casse = false;
   #retenu = false;
+  /** Interruptions left open, each time the page was hidden while this one was not heard. */
+  #absences: { ignoree: boolean }[] = [];
+  #aReprendre = false;
   #chargement = 0;
   #demandes: { oui: () => void; non: (e: unknown) => void }[] = [];
   #marche: ReturnType<typeof setInterval> | undefined;
@@ -72,6 +84,9 @@ class FauxAudio extends EventTarget {
   }
   get joue() {
     return this.#marche !== undefined;
+  }
+  get entendu() {
+    return this.joue && !this.muted;
   }
   setAttribute() {}
   removeAttribute() {
@@ -109,7 +124,7 @@ class FauxAudio extends EventTarget {
           return;
         }
         this.readyState = 4;
-        this.duration = 30;
+        this.duration = monde.duree;
         this.dispatchEvent(new Event('loadedmetadata'));
         if (!this.paused) this.#partir();
       },
@@ -126,6 +141,7 @@ class FauxAudio extends EventTarget {
     });
   }
   #jouer() {
+    this.#aReprendre = true;
     if (this.ended && this.#temps === this.duration) this.#temps = 0;
     this.ended = false;
     this.paused = false;
@@ -161,14 +177,29 @@ class FauxAudio extends EventTarget {
     this.#plusTard(() => this.dispatchEvent(new Event('pause')));
   }
 
+  // The phone's own hand: not the « pause » and « play » that we call.
   couper() {
     if (this.paused) return;
-    this.pause();
+    FauxAudio.prototype.pause.call(this);
     this.#retenu = true;
   }
   rendre(laVoix: boolean) {
     if (this.#retenu && laVoix) this.#jouer();
     this.#retenu = false;
+  }
+  // As MediaElementSession::visibilityChanged() in WebKit.
+  cacher() {
+    if (this.entendu) return;
+    const ignoree = this.#absences.some((x) => !x.ignoree);
+    this.#absences.push({ ignoree });
+    if (!ignoree) this.#aReprendre = !this.paused;
+  }
+  montrer() {
+    if (this.entendu) return;
+    const derniere = this.#absences.pop();
+    if (!derniere || derniere.ignoree) return;
+    if (this.#aReprendre && !this.ended && this.paused) this.#jouer();
+    this.#aReprendre = false;
   }
 }
 
@@ -184,7 +215,7 @@ const charger = (i: number) =>
     const repondre = () =>
       rate
         ? non(new PanneVoix('reseau'))
-        : oui({ octets: new ArrayBuffer(100 + i), mots: [], duree: 30 });
+        : oui({ octets: new ArrayBuffer(100 + i), mots: [], duree: monde.duree });
     if (unFois(0.3)) queueMicrotask(repondre);
     else setTimeout(repondre, entre(1, 1500));
   });
@@ -199,21 +230,42 @@ const raccrocher = () => {
   FauxAudio.tous.forEach((a) => a.rendre(laVoix));
 };
 
+const partir = () => {
+  monde.ailleurs = true;
+  FauxAudio.tous.forEach((a) => a.cacher());
+};
+const revenir = () => {
+  monde.ailleurs = false;
+  FauxAudio.tous.forEach((a) => a.montrer());
+};
+
 /** Plays the drawn taps. Returns what went wrong, with the taps that led to it. */
-const seance = async (tirage: number, appels: number): Promise<string[]> => {
+const seance = async (tirage: number, appels: number, absences = 0): Promise<string[]> => {
   graine = tirage * 7919;
   FauxAudio.tous = [];
   const defauts: string[] = [];
   const gestes: string[] = [];
-  const l = new LecteurSeance(UNITES, charger, () => {});
-  const quiJoue = () => FauxAudio.tous.filter((a) => a.joue);
+  // The next recording has begun by itself: is its beginning heard?
+  let avant = 0;
+  let debut = false;
+  const l = new LecteurSeance(UNITES, charger, ({ unite, s, phase }) => {
+    if (unite === avant + 1) debut = true;
+    else if (unite !== avant) debut = false;
+    avant = unite;
+    if (!debut || phase !== 'lecture' || !s) return;
+    debut = false;
+    if (s > 0.5) defauts.push(`${s} s of recording ${unite} not heard : ${gestes.join(' ')}`);
+  });
+  const quiJoue = () => FauxAudio.tous.filter((a) => a.entendu);
   const verifier = (vrai: boolean, quoi: string) => {
     const { phase, unite } = l.instant;
     if (!vrai) defauts.push(`${quoi} (${phase}, ${unite}) : ${gestes.join(' ')}`);
   };
   const faire = (nom: string, geste: () => void) => {
     gestes.push(nom);
+    debut = false;
     geste();
+    debut = false;
   };
   // Loading, or between two recordings: soon over.
   const attendreLeCalme = async () => {
@@ -244,7 +296,8 @@ const seance = async (tirage: number, appels: number): Promise<string[]> => {
   void l.aller(0);
   for (let tour = 0; tour < 6 && !defauts.length; tour++) {
     for (let k = entre(1, 5); k > 0; k--) {
-      if (!unFois(appels)) auHasard();
+      if (unFois(absences)) monde.ailleurs ? faire('back', revenir) : faire('away', partir);
+      else if (!unFois(appels)) auHasard();
       else if (monde.appel) faire('call-over', raccrocher);
       else faire('call', decrocher);
       const ms = Math.round(unFois(0.4) ? entre(0, 30) : entre(30, 1500));
@@ -261,17 +314,23 @@ const seance = async (tirage: number, appels: number): Promise<string[]> => {
     verifier(!!voix === (phase === 'lecture'), 'the voice and the screen disagree');
     verifier(l.ecoute === (phase === 'lecture'), 'waits for a voice that will not come');
     verifier(!voix || voix.src.startsWith(`blob:${100 + unite}:`), 'another recording');
-    verifier(!voix?.muted, 'a mute voice');
+    const lisent = FauxAudio.tous.filter((a) => a.joue);
+    verifier(lisent.length <= 1, 'the one that waits plays');
     verifier(ecoule >= 0 && ecoule <= total, 'time');
 
     // The network is back, and the recordings are sound.
-    const avant = { ...monde };
+    const { reseau, illisible } = monde;
     Object.assign(monde, { reseau: 0, illisible: 0 });
     faire('last-tap', () => l.basculer());
     await attendreLeCalme();
     if (voix) verifier(!quiJoue().length && l.instant.phase === 'pause', '« pause » did not');
     else verifier(!!quiJoue().length || l.instant.phase === 'fin', '« play » did not');
-    Object.assign(monde, avant);
+    if (voix && monde.ailleurs) {
+      faire('back', revenir);
+      await vi.advanceTimersByTimeAsync(1500);
+      verifier(!quiJoue().length && l.instant.phase === 'pause', 'spoke by itself');
+    }
+    Object.assign(monde, { reseau, illisible });
   }
   l.detruire();
   await vi.advanceTimersByTimeAsync(9000);
@@ -294,20 +353,17 @@ describe('LecteurSeance, tapped at random', () => {
   });
 
   it.each([
-    ['on a quiet day', {}, 0],
-    ['on a phone slow to start its sound', { lent: 900 }, 0],
-    ['on a network that fails', { lent: 100, reseau: 0.25 }, 0],
-    ['between phone calls', { lent: 100 }, 0.25],
-    ['when a recording is said to be over too early', { lent: 100, finFausse: 0.3 }, 0],
-    ['with recordings that do not open', { lent: 100, reseau: 0.1, illisible: 0.15 }, 0],
-  ])('is never stuck %s', async (_, choses, appels) => {
+    ['on a quiet day', {}, 0, 0],
+    ['on a phone slow to start its sound', { lent: 900 }, 0, 0],
+    ['on a network that fails', { lent: 100, reseau: 0.25 }, 0, 0],
+    ['between phone calls', { lent: 100 }, 0.25, 0],
+    ['when a recording is said to be over too early', { lent: 100, finFausse: 0.3 }, 0, 0],
+    ['with recordings that do not open', { lent: 100, reseau: 0.1, illisible: 0.15 }, 0, 0],
+    ['leaving the app and coming back', { lent: 100, duree: 8 }, 0.05, 0.4],
+  ])('is never stuck %s', async (_, choses, appels, absences) => {
     for (let tirage = 1; tirage <= 60; tirage++) {
-      Object.assign(
-        monde,
-        { appel: false, lent: 0, illisible: 0, reseau: 0, finFausse: 0 },
-        choses,
-      );
-      expect(await seance(tirage, appels)).toEqual([]);
+      Object.assign(monde, CALME, choses);
+      expect(await seance(tirage, appels, absences)).toEqual([]);
     }
   });
 });

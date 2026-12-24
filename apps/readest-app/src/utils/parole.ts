@@ -13,6 +13,36 @@ export const donnerLaParole = (lit: HTMLMediaElement, attend: HTMLMediaElement) 
 };
 
 /**
+ * A player starts only when we ask. When one comes back to the app, the iPhone starts again
+ * by itself a player that has read in the meantime: even paused since, even waiting by now
+ * with what follows, which would be well under way when its turn comes (WebKit,
+ * visibilityChanged() in MediaElementSession.cpp). After a call the phone still gives the
+ * voice back: nobody had stopped it.
+ */
+export const surDemande = (a: HTMLMediaElement) => {
+  if (getOSPlatform() !== 'ios') return;
+  const { play, pause } = a;
+  let demande = false;
+  a.play = () => {
+    demande = true;
+    return play.call(a);
+  };
+  a.pause = () => {
+    demande = false;
+    pause.call(a);
+  };
+  a.addEventListener('ended', () => {
+    if (a.ended) demande = false;
+  });
+  a.addEventListener('play', () => {
+    if (demande) return;
+    pause.call(a);
+    // Muted, it waits: it will start from the beginning.
+    if (a.muted) a.currentTime = 0;
+  });
+};
+
+/**
  * Where a recording had really got to when the phone says it is over; null when it is.
  *
  * Under iOS 18, one that starts in the second the app goes behind another is said to be over
