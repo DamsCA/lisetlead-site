@@ -1,0 +1,70 @@
+name: Essai de la garde contre le passage saute
+
+# ESSAI seulement : sous iOS 18.6 simule, l'enregistrement qui commence juste apres le passage
+# derriere une autre appli finissait au bout de sept secondes. Chaque morceau de l'edifice est
+# retire a son tour, pour savoir lequel en est la cause.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/saut2/**'
+      - '.github/workflows/essai-saut-garde.yml'
+permissions:
+  contents: read
+concurrency:
+  group: essai-saut-garde
+  cancel-in-progress: true
+jobs:
+  saut:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: arm, mac: macos-15, max: 26, modes: 'mois-neuf-saut-garde nu-saut mois-neuf-saut-garde-b' }
+          - { n: intel, mac: macos-15-intel, max: 26, modes: 'mois-neuf-saut-garde mois-neuf-saut-garde-b' }
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: xcodegen, et un Xcode qui a son simulateur
+        run: |
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          xcodebuild -version
+      - name: le saut
+        run: |
+          set +e -uo pipefail
+          S=/tmp/saut; rm -rf $S; mkdir -p $S
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          t=[([int(n) for n in r.split('iOS-')[-1].split('-')],x) for r,l in d.items() if 'iOS-' in r for x in l if x['name'].startswith('iPhone')]
+          t=[c for c in t if c[0][0]<${{ matrix.max }}]
+          v=max(c[0] for c in t); l=[x for r,x in t if r==v]
+          g=next((x for n in ('iPhone 17','iPhone 16','iPhone 16e') for x in l if x['name']==n),l[0])
+          print(g['udid']); print('iOS','.'.join(map(str,v)),g['name'],file=sys.stderr)" 2>$S/telephone.txt)
+          cat $S/telephone.txt
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write com.apple.springboard FBLaunchWatchdogScale -float 10
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          (cd outils-essai/saut2 && xcodegen generate --quiet --spec saut-project.yml)
+          xcodebuild build -project outils-essai/saut2/Saut.xcodeproj -scheme Temoin -destination "id=$id" -derivedDataPath /tmp/dd > $S/construction.txt 2>&1 || { grep -E 'error:' $S/construction.txt; tail -15 $S/construction.txt; exit 1; }
+          xcrun simctl install "$id" /tmp/dd/Build/Products/Debug-iphonesimulator/Temoin.app || exit 1
+          # Une premiere fois pour rien : tout est lent au premier lancement.
+          SIMCTL_CHILD_MODE=nu-chauffe xcrun simctl launch "$id" com.lisetlead.temoin >/dev/null; xcrun simctl launch "$id" com.apple.Preferences >/dev/null; sleep 45
+          python3 outils-essai/saut2/saut.py "$id" ${{ matrix.modes }}
+          cat $S/telephone.txt $S/bilan.txt; exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: garde-${{ matrix.n }}
+          path: /tmp/saut
+          if-no-files-found: ignore
+          retention-days: 5
