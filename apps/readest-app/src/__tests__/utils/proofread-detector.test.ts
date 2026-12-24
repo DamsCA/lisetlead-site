@@ -182,6 +182,11 @@ describe('collectNames', () => {
     );
     expect([...found].sort()).toEqual(['Elspeth', 'Martha']);
   });
+
+  it('keeps both halves of a full name', () => {
+    const text = 'There he met Elspeth Tbomas, then Elspeth Tbomas left.';
+    expect([...collectNames([text], words)].sort()).toEqual(['Elspeth', 'Tbomas']);
+  });
 });
 
 describe('checkPage', () => {
