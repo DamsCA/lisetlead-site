@@ -13,9 +13,10 @@ concurrency:
   group: essai-vieux-iphone
   cancel-in-progress: true
 env:
-  CODE: ''
+  CODE: '1d27947d4b78b8c38936269c33d1a7eb723464ca'
 jobs:
   en-ligne:
+    if: false # lu le 24/12 a 01:17 (51480010737)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,3 +27,52 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: vieux-en-ligne, path: outils-essai/vieux/sortie, retention-days: 5 }
+  nouveau:
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { path: essai }
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { ref: '${{ env.CODE }}', path: code }
+      - run: git log -1 --format='%h %s' && git submodule update --init --recursive
+        working-directory: code
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+        with: { package_json_file: code/package.json }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: code/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile --prefer-offline && pnpm --filter @readest/readest-app setup-vendors
+        working-directory: code
+      - name: construire
+        working-directory: code/apps/readest-app
+        env:
+          NEXT_PUBLIC_APP_PLATFORM: web
+          NEXT_PUBLIC_CLOUD_ENABLED: 'true'
+          NEXT_PUBLIC_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          NEXT_PUBLIC_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+          NEXT_PUBLIC_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.OUIREAD_GOOGLE_WEB_CLIENT_ID }}
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY_BASE64: ${{ vars.OUIREAD_STRIPE_PUBLISHABLE_KEY_BASE64 }}
+          NEXT_PUBLIC_API_BASE_URL: ${{ vars.OUIREAD_WEB_ORIGIN }}
+          NEXT_PUBLIC_NODE_BASE_URL: ${{ vars.OUIREAD_WEB_ORIGIN }}
+        run: |
+          sed -i 's/next build"/next build --webpack"/' package.json
+          npx opennextjs-cloudflare build
+      - name: aucune ecriture refusee, dans tout ce qui est envoye
+        working-directory: code/apps/readest-app
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/essai/outils-essai/vieux/sortie"
+          { echo "lookbehind :"; grep -rlE '\(\?<[!=]' .next/static/chunks | sort
+            echo "bloc static :"; grep -rlE '\bstatic ?\{' .next/static/chunks | sort; } | tee "$GITHUB_WORKSPACE/essai/outils-essai/vieux/sortie/ecritures.txt"
+          pnpm check:lookbehind-regex || true
+      - name: les vieux iPhone, sur la mise a jour
+        working-directory: code/apps/readest-app
+        run: |
+          sed -i '/^\[ai\]/,/^binding/d' wrangler.toml
+          (npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/site.txt 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null --max-time 5 http://127.0.0.1:8787/runtime-config.js && break; sleep 2; done
+          cd "$GITHUB_WORKSPACE/essai/outils-essai/vieux" && BASE=http://127.0.0.1:8787 bash tous.sh
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: vieux-nouveau, path: essai/outils-essai/vieux/sortie, retention-days: 5 }
