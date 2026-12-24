@@ -480,6 +480,13 @@ class NativeBridgePlugin: Plugin {
     self.webView = webview
     logger.log("NativeBridgePlugin loaded")
 
+    // The page covers the whole screen (viewport-fit=cover). Before iOS 26 the web view
+    // measures it while it still avoids the status bar and the home bar, and does not
+    // measure again: a full-screen layer stopped 81 points short on iOS 18.5, above a strip
+    // of the page behind it.
+    webview.scrollView.contentInsetAdjustmentBehavior = .never
+    webview.setNeedsLayout()
+
     // Hears about a tap on the reading reminder, also the one that opens the app.
     ReadingReminders.shared.start { [weak self] in self?.tellPage("lel-rappel-touche") }
     StoreKitManager.shared.onLatePurchase = { [weak self] in self?.tellPage("lel-achat-recu") }
