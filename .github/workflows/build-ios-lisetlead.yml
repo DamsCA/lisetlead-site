@@ -76,25 +76,11 @@ jobs:
       - name: copy pdfjs-dist and simplecc-dist to public directory
         run: pnpm --filter @readest/readest-app setup-vendors
       - name: create .env.local (the app talks to lisetlead.com)
-        run: |
-          f=apps/readest-app/.env.local
-          {
-            echo "NEXT_PUBLIC_APP_PLATFORM=tauri"
-            echo "NEXT_PUBLIC_DIST_CHANNEL=appstore"
-            echo "NEXT_PUBLIC_DISABLE_UPDATER=true"
-            echo "NEXT_PUBLIC_CLOUD_ENABLED=true"
-            echo "NEXT_PUBLIC_AUTH_PROVIDERS=${{ vars.OUIREAD_AUTH_PROVIDERS }}"
-            echo "NEXT_PUBLIC_AUTH_EMAILS_ENABLED=${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}"
-            echo "NEXT_PUBLIC_PAYMENTS_ENABLED=${{ vars.OUIREAD_PAYMENTS_ENABLED }}"
-            echo "NEXT_PUBLIC_DEEPLINK_CALLBACK=lisetlead://connexion"
-            # The App Store subscriptions (approved by Apple on 30 Nov 2026).
-            echo "NEXT_PUBLIC_IAP_PRODUCT_IDS=lisetlead.plus.mensuel,lisetlead.plus.annuel"
-            echo "NEXT_PUBLIC_API_BASE_URL=https://lisetlead.com"
-            echo "NEXT_PUBLIC_NODE_BASE_URL=https://lisetlead.com"
-            # Public values, the same as wrangler.toml.
-            echo "NEXT_PUBLIC_SUPABASE_URL=https://wwpqbnjktkpdpdaekfdu.supabase.co"
-            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_qzt_yL80wNJMJc__dfLbsA_JFXnmgR4"
-          } >> $f
+        env:
+          OUIREAD_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          OUIREAD_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          OUIREAD_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+        run: cd apps/readest-app && bash scripts/ecrans/env.sh ios
       - name: typecheck
         run: pnpm --filter @readest/readest-app exec tsgo --noEmit
       - name: install Rust stable
@@ -200,6 +186,8 @@ jobs:
           mkdir -p ../../dist-ios
           cp "$ipa" "../../dist-ios/lisetlead-${version}-${build}.ipa"
           echo "${version} ${build}" > ../../dist-ios/version.txt
+          # What these screens are made of: to keep in socles/ (scripts/ecrans/README.md).
+          cp out/ecrans.json "../../dist-ios/ecrans-ios-${version}.json"
           ls -la ../../dist-ios
       - name: send to App Store Connect
         env:

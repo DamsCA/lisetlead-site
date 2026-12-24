@@ -26,6 +26,7 @@ mod clip_url;
 mod dir_scanner;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod discord_rpc;
+mod ecrans;
 mod epub_parser;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -292,6 +293,12 @@ pub fn run() {
             discord_rpc::clear_book_presence,
             clip_url::clip_url,
             nightly_update::verify_update_signature,
+            ecrans::ecrans_etat,
+            ecrans::ecrans_vus,
+            ecrans::ecrans_confirmer,
+            ecrans::ecrans_en_panne,
+            ecrans::ecrans_chercher,
+            ecrans::ecrans_appliquer,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             nightly_update::install_nightly_update,
         ])
@@ -364,6 +371,9 @@ pub fn run() {
 
     #[cfg(feature = "webdriver")]
     let builder = builder.plugin(tauri_plugin_webdriver::init());
+
+    let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    let builder = builder.manage(ecrans::installer(&mut context));
 
     builder
         .setup(|#[allow(unused_variables)] app| {
@@ -492,6 +502,7 @@ pub fn run() {
                     tauri::window::Color(50, 49, 48, 255)
                 })
                 .initialization_script(&init_script)
+                .initialization_script(ecrans::GARDIEN)
                 .on_navigation(move |url| {
                     if url.scheme() == "alipays" || url.scheme() == "alipay" {
                         let url_str = url.as_str().to_string();
@@ -582,7 +593,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(
             #[allow(unused_variables)]

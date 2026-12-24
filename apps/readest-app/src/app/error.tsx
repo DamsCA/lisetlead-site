@@ -40,7 +40,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   };
 
   return (
-    <div className='hero bg-base-200 min-h-screen'>
+    <div className='hero bg-base-200 min-h-screen' data-lel-oops>
       <div className='hero-content text-center'>
         <div className='w-full max-w-2xl p-1'>
           <div className='mb-8 mt-6'>

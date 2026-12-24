@@ -162,7 +162,9 @@ describe('EcranVerrouille on the iPhone', () => {
     expect(pause).toHaveBeenCalledTimes(1);
     verrou.dire(true, 1, 500, 1);
     expect(play).toHaveBeenCalledTimes(2);
-    expect(pause).toHaveBeenCalledTimes(1);
+    // Stopped once more, at rest, before it starts (utils/parole.ts): « play » comes last.
+    const derniere = (f: typeof play) => vi.mocked(f).mock.invocationCallOrder.at(-1)!;
+    expect(derniere(play)).toBeGreaterThan(derniere(pause as typeof play));
     await verrou.fermer();
   });
 });

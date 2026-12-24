@@ -74,6 +74,10 @@ const TTS_MAX_CONSECUTIVE_EMPTY_SKIPS = 30;
 // then needs a couple of seconds, so the budget must cover a full round trip.
 const TTS_MAX_EMPTY_RETRIES = 8;
 const TTS_EMPTY_RETRY_DELAY_MS = 800;
+// Asked for on a page without a word to read, the voice looks for its first
+// words in as many sections ahead (see wordsFrom): past a cover, a title drawn
+// in an image, a full-page picture. A comic has none: the reader is told so.
+const TTS_MAX_WORDLESS_SECTIONS = 10;
 // Reading both languages (#bringTranslation): how many paragraphs ahead of the
 // voice are sent to the translator, and how long the voice waits, at most, for
 // the translation of the one it is about to read (the AI takes 1-2 s, a cached
@@ -534,6 +538,42 @@ export class TTSController extends EventTarget {
     }
 
     return await this.#initTTSForSection(nextIndex);
+  }
+
+  /**
+   * What the voice reads first: from the page on screen (`range`), or from the
+   * start of the section initViewTTS opened. Without a word left to read there,
+   * from the next words of the book: every book of our library opens on its
+   * cover, an image, where the voice answered « unavailable for this document »
+   * and its icon went on moving over silence (24 Dec 2026). Undefined when the
+   * next sections have no word either; the page on screen has not moved then.
+   */
+  async wordsFrom(range?: Range | null): Promise<string | undefined> {
+    const tts = this.view.tts;
+    if (!tts) return undefined;
+    let ssml: string | undefined;
+    try {
+      ssml = range ? tts.from(range) : tts.start();
+    } catch (err) {
+      // No paragraph ends after the range: foliate's from() trips over it.
+      if (!(err instanceof TypeError)) throw err;
+    }
+    if (ssml) return ssml;
+
+    const sections = this.view.book.sections ?? [];
+    const next = this.#ttsSectionIndex + 1;
+    const { TTS } = await import('foliate-js/tts.js');
+    for (const [i, section] of sections.entries()) {
+      if (i < next) continue;
+      if (i >= next + TTS_MAX_WORDLESS_SECTIONS) break;
+      const doc = await section.createDocument?.();
+      if (!doc) continue;
+      // Looked at in the background: the view turns only to words found.
+      const ahead = new TTS(doc, ttsTextWalker, createTTSNodeFilter(), () => {}, 'sentence');
+      if (!ahead.start()) continue;
+      return (await this.#initTTSForSection(i)) ? this.view.tts?.start() : undefined;
+    }
+    return undefined;
   }
 
   async #initTTSForPrevSection(): Promise<boolean> {

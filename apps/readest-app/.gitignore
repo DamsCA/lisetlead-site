@@ -72,6 +72,7 @@ docs/superpowers
 /public/swe-worker-*.js
 
 /dist/
+/dist-ecrans/
 
 .context/
 .claude/settings.local.json

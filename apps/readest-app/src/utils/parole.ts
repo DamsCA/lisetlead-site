@@ -1,5 +1,9 @@
 import { getOSPlatform } from './misc';
 
+/** An iPad in Safari says it is a Mac, but its screen takes several fingers. */
+const surIOS = () =>
+  getOSPlatform() === 'ios' || (getOSPlatform() === 'macos' && navigator.maxTouchPoints > 1);
+
 /**
  * Two players take turns so that no gap is heard: one reads while the other already
  * holds what follows. But the iPhone's locked screen shows the last one loaded, even at
@@ -7,7 +11,7 @@ import { getOSPlatform } from './misc';
  * muted player never shows there: the one that waits is muted until its turn.
  */
 export const donnerLaParole = (lit: HTMLMediaElement, attend: HTMLMediaElement) => {
-  if (getOSPlatform() !== 'ios') return;
+  if (!surIOS()) return;
   attend.muted = true;
   lit.muted = false;
 };
@@ -25,7 +29,7 @@ export const donnerLaParole = (lit: HTMLMediaElement, attend: HTMLMediaElement) 
  * more, at rest, sets that right.
  */
 export const surDemande = (a: HTMLMediaElement) => {
-  if (getOSPlatform() !== 'ios') return;
+  if (!surIOS()) return;
   const { play, pause } = a;
   let demande = false;
   let arrete = false;
@@ -59,7 +63,7 @@ export const surDemande = (a: HTMLMediaElement) => {
  * iPhone, 24 Dec 2026). But no recording goes faster than the clock on the wall.
  */
 export const suivreLaFin = (a: HTMLMediaElement): (() => number | null) => {
-  if (getOSPlatform() !== 'ios') return () => null;
+  if (!surIOS()) return () => null;
   let depuis = 0;
   let s = 0;
   let vitesse = 1;

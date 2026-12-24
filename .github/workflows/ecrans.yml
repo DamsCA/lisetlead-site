@@ -1,0 +1,75 @@
+name: Écrans de l'appli (mise à jour directe)
+
+# The screens of the store apps, renewed without the stores (24 Dec 2026): built with the
+# same settings as the apps, cut down to what changed, signed, checked as the app will.
+# Then, on the owner's computer: apps/readest-app/scripts/ecrans/mettre-en-ligne.mjs.
+# How it all works: apps/readest-app/scripts/ecrans/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - appli-ecrans
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ecrans-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  ecrans:
+    name: ${{ matrix.plateforme }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        plateforme: [ios, android]
+    defaults:
+      run:
+        working-directory: apps/readest-app
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: initialize git submodules
+        run: git submodule update --init --recursive
+        working-directory: .
+      - name: setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - name: setup node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+        working-directory: .
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm setup-vendors
+      - name: create .env.local (the same as the app's)
+        env:
+          OUIREAD_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          OUIREAD_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          OUIREAD_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+        run: bash scripts/ecrans/env.sh ${{ matrix.plateforme }}
+      - name: typecheck
+        run: pnpm exec tsgo --noEmit
+      - name: build the screens
+        run: pnpm build && node scripts/ecrans/liste.mjs
+      # Safari before iOS 16.4 refuses a whole script for one lookbehind regex.
+      - name: an old iPhone can read every script
+        run: pnpm check:lookbehind-regex
+      - name: pack what changed
+        run: node scripts/ecrans/paquet.mjs
+      - name: sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: pnpm tauri signer sign dist-ecrans/*.zip > /dev/null
+      - name: check, as the app will
+        run: node scripts/ecrans/annonce.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ecrans-${{ matrix.plateforme }}
+          path: apps/readest-app/dist-ecrans
+          retention-days: 30

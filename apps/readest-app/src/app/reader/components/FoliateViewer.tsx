@@ -67,6 +67,7 @@ import { lockScreenOrientation } from '@/utils/bridge';
 import { useTextTranslation } from '../hooks/useTextTranslation';
 import { usePdfTranslationSwitch } from '../hooks/usePdfTranslationSwitch';
 import { consumePendingPdfLocation } from '../utils/pdfTextMode';
+import { openAtLocation } from '../utils/openAtLocation';
 import { pdfTocItemAt } from '@/libs/pdfText/position';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
@@ -760,7 +761,7 @@ const FoliateViewer: React.FC<{
       const lastLocation =
         overrideLocation ?? consumePendingPdfLocation(bookKey) ?? config.location;
       if (lastLocation) {
-        await view.init({ lastLocation });
+        await openAtLocation(view, lastLocation);
       } else {
         await view.goToFraction(0);
       }

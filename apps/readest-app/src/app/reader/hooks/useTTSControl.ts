@@ -995,23 +995,21 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         const ssml =
           oneTime && ttsSpeakRange
             ? genSSMLRaw(ttsSpeakRange.toString().trim())
-            : ttsFromRange
-              ? view.tts?.from(ttsFromRange)
-              : view.tts?.start();
-        if (ssml) {
-          const lang = parseSSMLLang(ssml, primaryLang) || 'en';
-          setIsPlaying(true);
-          emitPlaybackState('playing');
-          setTtsLang(lang);
+            : await ttsController.wordsFrom(ttsFromRange);
+        // A comic, a scanned PDF: said, instead of an icon moving over silence.
+        if (!ssml) throw new Error('No words to read aloud from here on');
+        const lang = parseSSMLLang(ssml, primaryLang) || 'en';
+        setIsPlaying(true);
+        emitPlaybackState('playing');
+        setTtsLang(lang);
 
-          ttsController.setLang(lang);
-          ttsController.setRate(viewSettings.ttsRate);
-          // Target lang MUST be set before speak(): the first utterance's
-          // preprocessing reads it, and relying on await-suspension ordering to
-          // sneak it in afterwards is fragile (risked reading the source lang).
-          ttsController.setTargetLang(getTTSTargetLang() || '');
-          ttsController.speak(ssml, oneTime, () => handleStop(bookKey));
-        }
+        ttsController.setLang(lang);
+        ttsController.setRate(viewSettings.ttsRate);
+        // Target lang MUST be set before speak(): the first utterance's
+        // preprocessing reads it, and relying on await-suspension ordering to
+        // sneak it in afterwards is fragile (risked reading the source lang).
+        ttsController.setTargetLang(getTTSTargetLang() || '');
+        ttsController.speak(ssml, oneTime, () => handleStop(bookKey));
         setTtsClientsInitialized(true);
         setTTSEnabled(bookKey, true);
       } catch (error) {
@@ -1020,6 +1018,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           type: 'error',
         });
         console.error(error);
+        // The icon and the panel go with the voice that did not come.
+        await handleStop(bookKey);
       }
     } finally {
       isStartingTTSRef.current = false;
