@@ -107,7 +107,8 @@ execFileSync(process.execPath, [wrangler, 'deploy', '--config', join(travail, 'w
 for (const base of Object.keys(nouveaux)) {
   let recu;
   for (let essai = 0; essai < 20; essai++) {
-    recu = await enLigne(base);
+    // The pack can come online a moment after what announces it (a 404 on 24 Dec 2026).
+    recu = await enLigne(base).catch(() => undefined);
     if (recu?.annonce.version === nouveaux[base].annonce.version) break;
     await new Promise((r) => setTimeout(r, 3000));
   }
