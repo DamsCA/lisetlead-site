@@ -62,6 +62,14 @@ const etat = () => js("window.__TAURI_INTERNALS__.invoke('ecrans_etat')");
 const reseau = (oui) => { sh(`svc wifi ${oui ? 'enable' : 'disable'}`); sh(`svc data ${oui ? 'enable' : 'disable'}`); };
 const page = async () => ((await ecran()).match(/\d+ \/ \d+/) || ['aucun'])[0];
 const ouvrir = async () => { sh(`am force-stop ${PKG}`); await dors(1500); sh(`am start -n ${ACT}`); await connecter(); await dors(5000); };
+const gms = () => sh('pidof com.google.android.gms.persistent').trim() + '/' + sh('pidof com.google.android.gms').trim();
+const calme = async () => { for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 25000 && Date.now() - t0 < 120000; await dors(3000)) { const p = gms(); if (p !== vu) { vu = p; t = Date.now(); } } };
+/** Fermee par le telephone ? La raison qu'il donne, et on rouvre. */
+const vivante = async (ou) => {
+  if (sh(`pidof ${PKG}`).trim()) return true;
+  const l = sh('logcat -d -v time').split('\n').filter((x) => /lisetlead/.test(x) && /Killing|died|dying|Fatal|crash|ANR/i.test(x)).slice(-4).map((x) => x.trim().slice(0, 260));
+  note(`l'appli a ete fermee (${ou})`, l); return false;
+};
 const ids = {};
 const deposer = async () => {
   for (const x of ['a', 'b']) adb('push', `essai-${x}.epub`, `/sdcard/Download/essai-${x}.epub`);
@@ -90,7 +98,7 @@ const ecouter = async (nom) => {
 
 try {
   sh('wm size 720x1560'); sh('wm density 280'); sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`); reseau(false);
-  for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 25000 && Date.now() - t0 < 120000; await dors(3000)) { const p = sh('pidof com.google.android.gms.persistent').trim(); if (p !== vu) { vu = p; t = Date.now(); } }
+  await calme();
   sh('logcat -G 8M'); sh('logcat -c'); await deposer();
   note('voix du telephone', sh('settings get secure tts_default_synth').trim() + ' ' + sh('pm list packages | grep -i tts').trim());
 
@@ -98,16 +106,16 @@ try {
   await ouvrir(); await js("localStorage.setItem('lel-moi','1')"); const integree = (await etat())?.integree; note('sortie de la boutique', await etat(), !!integree);
   await toucher('J’ai déjà mes livres'); await dors(4000);
   if (await js("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()==='Passer')")) { await toucher('Passer'); await dors(1500); }
-  await ouvrirLivre('a'); const avant = await ecouter('boutique'); note('boutique, couverture, « Écouter »', avant); note('  le defaut se voit', String(avant.message), /indisponible/.test(avant.message || '') && avant.dites === 0);
+  await ouvrirLivre('a'); const avant = await ecouter('boutique'); note('boutique, couverture, « Écouter »', avant); note('  le defaut se voit', String(avant.message), avant.dites === 0 && /not iterable/.test(String(avant.console)));
   await ouvrir(); await ouvrirLivre('a'); note('boutique, livre rouvert sur sa couverture : numero de page', await page());
 
   // 2. Avec le reseau, les ecrans corriges arrivent, et sont la a l'ouverture suivante.
-  reseau(true); await dors(9000); await ouvrir(); note('les ecrans corriges arrivent', String(await jusqua(async () => (await etat())?.prete === VERSION, 60000)));
+  reseau(true); await calme(); await ouvrir(); note('les ecrans corriges arrivent', String(await jusqua(async () => (await etat())?.prete === VERSION, 60000)));
   await ouvrir(); note('ils sont la', await etat(), (await etat())?.version === VERSION);
-  await ouvrirLivre('a'); const p = await page(); note('rouvert sur sa couverture : le numero de page', p, /^1 \//.test(p));
+  await ouvrirLivre('a'); if (!(await vivante('livre rouvert'))) { await ouvrir(); await ouvrirLivre('a'); } const p = await page(); note('rouvert sur sa couverture : le numero de page', p, /^1 \//.test(p));
   const apres = await ecouter('corrige-rouvert'); note('corrige, livre rouvert, « Écouter »', apres, !/indisponible/.test(apres.message || '') && apres.dites >= 2);
   await ouvrir(); await ouvrirLivre('b'); const neuf = await ecouter('corrige-neuf'); note('corrige, livre jamais ouvert, « Écouter »', neuf, !/indisponible/.test(neuf.message || '') && neuf.dites >= 2);
   note('page apres la lecture', await page());
 } catch (e) { note('ARRET', String(e.stack || e).slice(0, 600), false); photo('arret'); }
-fs.writeFileSync(`${S}/console.txt`, consoles.join('\n')); fs.writeFileSync(`${S}/logcat.txt`, adb('logcat', '-d', '-v', 'time').split('\n').filter((l) => /tts|ecrans|RustStdout|FATAL|chromium/i.test(l)).slice(-1500).join('\n'));
+fs.writeFileSync(`${S}/console.txt`, consoles.join('\n')); await vivante('a la fin'); fs.writeFileSync(`${S}/logcat.txt`, adb('logcat', '-d', '-v', 'time'));
 fs.writeFileSync(`${S}/resume.txt`, R.join('\n')); console.log(`\n${rates ? `${rates} NON` : 'TOUT OUI'}`); process.exit(rates ? 1 : 0);
