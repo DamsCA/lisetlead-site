@@ -37,8 +37,6 @@ const mockView = {
   goTo: vi.fn(),
   history: { back: vi.fn(), forward: vi.fn() },
   tts: {
-    from: vi.fn().mockReturnValue('<speak>hello</speak>'),
-    start: vi.fn().mockReturnValue('<speak>hello</speak>'),
     getLastRange: vi.fn().mockReturnValue(null),
     highlight: vi.fn(),
   },
@@ -113,6 +111,10 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));
 
+const mockWordsFrom = vi.hoisted(() =>
+  vi.fn(async () => '<speak>hello</speak>' as string | undefined),
+);
+
 // Track TTSController instantiations — this is the assertion target.
 const ttsControllerInstances: unknown[] = [];
 // Gate init() calls so that handleTTSSpeak stays suspended inside an `await`.
@@ -131,6 +133,7 @@ vi.mock('@/services/tts', () => ({
           }),
       ),
       initViewTTS: vi.fn().mockResolvedValue(undefined),
+      wordsFrom: mockWordsFrom,
       updateHighlightOptions: vi.fn(),
       setHighlightGranularity: vi.fn(),
       setLang: vi.fn(),
@@ -365,6 +368,42 @@ describe('useTTSControl reading the original pages of a PDF', () => {
 
   it('keeps the language of the book when the text does not tell', async () => {
     expect(await languageGiven('2026')).toBe('en');
+  });
+});
+
+describe('useTTSControl on a book without words (a comic, a scanned PDF)', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('says so, and leaves no icon moving over silence', async () => {
+    mockWordsFrom.mockResolvedValueOnce(undefined);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const said = vi.fn();
+    eventDispatcher.on('toast', said);
+    render(<Harness />);
+    getSetTTSEnabledMock().mockClear();
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    eventDispatcher.off('toast', said);
+    consoleError.mockRestore();
+
+    const controller = ttsControllerInstances[0] as Record<'speak' | 'shutdown', unknown>;
+    expect(controller.speak).not.toHaveBeenCalled();
+    expect(controller.shutdown).toHaveBeenCalled();
+    expect(said.mock.calls[0]![0].detail).toMatchObject({
+      message: 'TTS not supported for this document',
+    });
+    expect(getSetTTSEnabledMock().mock.calls).toEqual([['book-1', false]]);
   });
 });
 
