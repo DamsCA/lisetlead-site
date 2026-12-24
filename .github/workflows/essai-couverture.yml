@@ -1,0 +1,50 @@
+name: Essai de la voix sur la couverture, emulateur Android
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-couverture.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-couverture
+  cancel-in-progress: true
+env:
+  RUN: '51516857773'
+  VERSION: '2612240847'
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+      - name: bundle to APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download $RUN -R ${{ github.repository }} -n lisetlead-android -D paquet
+          keytool -genkeypair -keystore essai.jks -storepass android -keypass android -alias a -keyalg RSA -dname CN=essai -validity 30
+          BT=$(ls -d $ANDROID_HOME/build-tools/3[56]* | tail -1) KS=essai.jks python3 outils-essai/aab2apk.py paquet/*.aab $PWD/appli.apk
+      - uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: python3 outils-essai/couverture/livre.py . && adb install -r appli.apk && node outils-essai/couverture/essai.mjs
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: couverture
+          path: sortie
+          retention-days: 7
