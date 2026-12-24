@@ -58,7 +58,7 @@ jobs:
           xcrun simctl install "$id" /tmp/dd/Build/Products/Debug-iphonesimulator/Temoin.app || exit 1
           # Une premiere fois pour rien : tout est lent au premier lancement.
           SIMCTL_CHILD_MODE=nu-chauffe-apres xcrun simctl launch "$id" com.lisetlead.temoin >/dev/null; xcrun simctl launch "$id" com.apple.Preferences >/dev/null; sleep 45
-          python3 outils-essai/retour/retour.py "$id" mois-avant mois-apres liseuse-avant liseuse-apres
+          python3 outils-essai/retour/retour.py "$id" mois-avant mois-apres liseuse-avant liseuse-apres liseuse-site liseuse-site-safari
           cat $S/telephone.txt $S/bilan.txt; exit 0
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

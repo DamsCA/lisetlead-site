@@ -9,6 +9,7 @@ targets:
       - SoundKeeper.swift
       - { path: page-avant.js, buildPhase: resources }
       - { path: page-apres.js, buildPhase: resources }
+      - { path: page-site.js, buildPhase: resources }
     info:
       path: Info.plist
       properties: { UIBackgroundModes: [audio], UILaunchScreen: {}, CFBundleDisplayName: Temoin }

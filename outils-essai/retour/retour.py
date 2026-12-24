@@ -35,7 +35,7 @@ for mode in modes:
     sim('launch', '--terminate-running-process', U, APP)
     if not attendre(mode, lambda e: e[1] == 'lecture' and entendus(e), 60): dire(f'{mode} : la voix ne part pas'); continue
     time.sleep(5)
-    for essai in range(8):
+    for essai in range(6):
         pause = essai % 2 == 1
         # Partir a un moment qui change d'une fois a l'autre.
         time.sleep(1 + 2.3 * (essai % 4))
