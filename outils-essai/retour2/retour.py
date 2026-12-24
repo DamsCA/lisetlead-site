@@ -30,12 +30,28 @@ def attendre(mode, quoi, duree):
 entendus = lambda e: [i for i, (lit, muet, _) in enumerate(e[2]) if lit and not muet]
 bilan = open(f'{S}/bilan.txt', 'a')
 def dire(t): print(t, flush=True); bilan.write(t + '\n'); bilan.flush()
+def avance(mode, quoi):
+    """La voix entendue avance-t-elle vraiment ? Bloquee, son horloge reste au meme point."""
+    a = dernier(mode); q = entendus(a) if a else []
+    if not q: return
+    d = a[2][q[0]][2]
+    if not attendre(mode, lambda e: entendus(e) != q or abs(e[2][q[0]][2] - d) > .7, 5):
+        dire(f'      VOIX BLOQUEE a {d} s, {quoi}')
 for mode in modes:
     os.environ['SIMCTL_CHILD_MODE'] = mode
     sim('launch', '--terminate-running-process', U, APP)
+    if mode.startswith('course'):
+        charge = [subprocess.Popen(['yes'], stdout=subprocess.DEVNULL) for _ in range(6 if 'charge' in mode else 0)]
+        t = time.time()
+        while time.time() - t < 700 and not any('COURSE FINIE' in l for l in lignes(mode)[-40:]): time.sleep(3)
+        for c in charge: c.kill()
+        for l in lignes(mode):
+            if 'COURSE' in l or 'BLOQUE' in l or 'apres pause' in l or 'ERREUR' in l or 'REFUS' in l: dire(f'{mode} {l}')
+        sim('terminate', U, APP); time.sleep(2)
+        continue
     if not attendre(mode, lambda e: e[1] == 'lecture' and entendus(e), 60): dire(f'{mode} : la voix ne part pas'); continue
     time.sleep(5)
-    for essai in range(6):
+    for essai in range(6 if 'avant' in mode else 10):
         pause = essai % 2 == 1
         # Partir a un moment qui change d'une fois a l'autre.
         time.sleep(1 + 2.3 * (essai % 4))
@@ -56,6 +72,7 @@ for mode in modes:
             for x in (seuls + arretes)[:4]: dire('      ' + x[:80])
             if fin and fin[1] == 'pause': ordre('play')
             if not attendre(mode, lambda e: e[1] == 'lecture' and entendus(e), 12): dire(f'{mode} essai {essai + 1} : LA VOIX NE REPART PAS'); break
+            avance(mode, 'apres une pause')
         else:
             attend = [i for i, p in enumerate(fin[2]) if p[1]] if fin else []
             ecoule = [fin[2][i][2] for i in attend]
@@ -69,6 +86,7 @@ for mode in modes:
                 time.sleep(.6); e = next(e for e in etats(lignes(mode)[m:]) if entendus(e) and entendus(e) != qui)
                 s = e[2][entendus(e)[0]][2]
                 dire(f"      le passage suivant commence a {s:.1f} s : " + ('DEBUT PERDU' if s > 1.2 else 'entendu depuis le debut'))
+                avance(mode, 'au passage suivant')
             else: dire('      pas de passage suivant en 20 s')
         deux = [e for e in etats(lignes(mode)[n:]) if len(entendus(e)) > 1]
         if len(deux) > 1: dire(f'      DEUX VOIX a la fois pendant {len(deux) / 4:.1f} s')
