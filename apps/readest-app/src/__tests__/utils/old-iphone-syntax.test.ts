@@ -29,4 +29,13 @@ describe('what the browser loads', () => {
     );
     expect(refused.map((path) => relative(src, path))).toEqual([]);
   });
+
+  // Its own « legacy » build has one in each file: scripts/pdfjs-for-old-safari.mjs.
+  it('has no class static block in pdf.js, refused there too', () => {
+    for (const name of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+      const code = readFileSync(resolve(process.cwd(), 'public/vendor/pdfjs', name), 'utf8');
+      expect(code.length).toBeGreaterThan(100_000);
+      expect(/\bstatic\s*\{/.test(code), name).toBe(false);
+    }
+  });
 });
