@@ -107,10 +107,53 @@
   var getOSPlatform = () => /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : "autre";
 
   // ../../../../../Dev/readest-mois/apps/readest-app/src/utils/parole.ts
+  var surIOS = () => getOSPlatform() === "ios" || getOSPlatform() === "macos" && navigator.maxTouchPoints > 1;
   var donnerLaParole = (lit, attend) => {
-    if (getOSPlatform() !== "ios") return;
+    if (!surIOS()) return;
     attend.muted = true;
     lit.muted = false;
+  };
+  var surDemande = (a) => {
+    if (!surIOS()) return;
+    const { play, pause } = a;
+    let demande = false;
+    let arrete = false;
+    a.play = () => {
+      if (arrete && a.paused) pause.call(a);
+      arrete = false;
+      demande = true;
+      return play.call(a);
+    };
+    a.pause = () => {
+      demande = false;
+      arrete = true;
+      pause.call(a);
+    };
+    a.addEventListener("ended", () => {
+      if (a.ended) demande = false;
+    });
+    a.addEventListener("play", () => {
+      if (demande) return;
+      a.pause();
+      if (a.muted) a.currentTime = 0;
+    });
+  };
+  var suivreLaFin = (a) => {
+    if (!surIOS()) return () => null;
+    let depuis = 0;
+    let s = 0;
+    let vitesse = 1;
+    const noter = () => {
+      depuis = Date.now();
+      s = a.currentTime;
+      vitesse = a.playbackRate;
+    };
+    for (const e of ["play", "seeking", "ratechange"]) a.addEventListener(e, noter);
+    return () => {
+      const ecoute = (Date.now() - depuis) / 1e3;
+      const atteint = s + ecoute * vitesse;
+      return ecoute > 1 && a.duration - atteint > 2 ? atteint : null;
+    };
   };
 
   // doublure:./voixSeance
@@ -123,6 +166,7 @@
   };
 
   // ../../../../../Dev/readest-mois/apps/readest-app/src/services/mois/lecteurSeance.ts
+  var SANS_REPONSE_MS = 8e3;
   var autre = (c) => c === 0 ? 1 : 0;
   var LecteurSeance = class {
     #unites;
@@ -139,6 +183,10 @@
     #panne = null;
     /** The reader wants to hear: kept through the loading between two recordings. */
     #voulu = false;
+    /** The sound was asked for since the last jump: a pause has nothing left to wait for. */
+    #lance = false;
+    /** The recording whose missing end was already asked for again; -1 for none. */
+    #repris = -1;
     /** A jump makes everything started before it void. */
     #jeton = 0;
     #vitesse = 1;
@@ -170,6 +218,7 @@
       const a = new Audio();
       a.preload = "auto";
       a.setAttribute("x-webkit-airplay", "deny");
+      surDemande(a);
       a.addEventListener("timeupdate", () => {
         if (cote !== this.#cote || this.#phase !== "lecture") return;
         this.#s = a.currentTime;
@@ -188,13 +237,19 @@
         this.#voulu = false;
         this.#passer("pause");
       });
+      const finReelle = suivreLaFin(a);
       a.addEventListener("ended", () => {
-        if (cote === this.#cote && this.#voulu) this.#suivante();
+        if (cote !== this.#cote || !this.#voulu) return;
+        const atteint = finReelle();
+        if (atteint !== null && this.#repris !== this.#unite) {
+          this.#repris = this.#unite;
+          void this.aller(this.#unite, Math.max(0, atteint - 1));
+        } else this.#suivante();
       });
       a.addEventListener("error", () => {
-        if (!a.src || cote !== this.#cote || this.#phase !== "lecture") return;
+        if (!a.src) return;
         this.#pose[cote] = -1;
-        void this.aller(this.#unite, this.#s);
+        if (cote === this.#cote && this.#phase === "lecture") void this.aller(this.#unite, this.#s);
       });
       return a;
     }
@@ -247,26 +302,35 @@
     async #lancer(cote, jeton) {
       const a = this.#platines[cote];
       a.playbackRate = this.#vitesse;
+      this.#lance = true;
+      const rendre = () => {
+        if (jeton !== this.#jeton || !this.#voulu) return;
+        this.#voulu = false;
+        this.#passer("pause");
+      };
+      const attente = setTimeout(rendre, SANS_REPONSE_MS);
       try {
         await a.play();
       } catch (e) {
-        if (jeton !== this.#jeton) return;
-        if (!this.#voulu) {
-          if (this.#phase === "charge") this.#passer("pause");
-          return;
-        }
+        if (jeton !== this.#jeton || !this.#voulu) return;
         this.#voulu = false;
         this.#passer("pause");
         if (e?.name === "NotSupportedError") this.#pose[cote] = -1;
+      } finally {
+        clearTimeout(attente);
       }
     }
     #preparerSuite(jeton) {
       const i = this.#unite + 1;
       if (i >= this.#unites.length) return;
-      void this.#poser(i, autre(this.#cote), jeton).catch(() => {
+      const cote = autre(this.#cote);
+      const a = this.#platines[cote];
+      if (this.#pose[cote] === i && a.currentTime) a.currentTime = 0;
+      void this.#poser(i, cote, jeton).catch(() => {
       });
     }
     #suivante() {
+      this.#repris = -1;
       const i = this.#unite + 1;
       if (i >= this.#unites.length) {
         this.#voulu = false;
@@ -291,6 +355,7 @@
     async aller(unite, s = 0, phrase = 0) {
       const jeton = ++this.#jeton;
       this.#phase = "charge";
+      this.#lance = false;
       this.#panne = null;
       for (const a2 of this.#platines) a2.pause();
       this.#unite = Math.max(0, Math.min(unite, this.#unites.length - 1));
@@ -345,10 +410,12 @@
       this.#voulu = false;
       const enCharge = this.#phase === "charge";
       for (const a of this.#platines) a.pause();
-      if (this.#phase === "lecture" || enCharge) this.#passer(enCharge ? "charge" : "pause");
+      if (this.#phase === "lecture" || enCharge) {
+        this.#passer(enCharge && !this.#lance ? "charge" : "pause");
+      }
     }
     basculer() {
-      if (this.#voulu) this.pause();
+      if (this.#voulu && this.#phase !== "pause") this.pause();
       else this.jouer();
     }
     /** Is the reader listening, or waiting for the voice? */
@@ -466,6 +533,7 @@
     silence.setAttribute("x-webkit-airplay", "deny");
     silence.preload = "auto";
     silence.loop = true;
+    surDemande(silence);
     if (getOSPlatform() !== "ios") {
       silence.src = SILENCE_DATA;
       return silence;
@@ -497,12 +565,12 @@
 
   // ../../../../../Dev/readest-mois/apps/readest-app/src/services/mois/ecranVerrouille.ts
   var ATTENTE_MS = 800;
-  var SANS_REPONSE_MS = 1500;
+  var SANS_REPONSE_MS2 = 1500;
   var auPlus = (faire, ms) => Promise.race([faire.catch(() => {
   }), new Promise((oui) => setTimeout(oui, ms))]);
   var suite = Promise.resolve();
   var aLaSuite = (faire) => {
-    suite = auPlus(suite.then(faire), SANS_REPONSE_MS);
+    suite = auPlus(suite.then(faire), SANS_REPONSE_MS2);
     return suite;
   };
   var EcranVerrouille = class {
@@ -972,6 +1040,8 @@
     #audioB = null;
     #audioElement = null;
     // the CURRENTLY-playing one
+    // Did the clip really reach its end? (utils/parole.ts)
+    #realEnds = /* @__PURE__ */ new WeakMap();
     #isPlaying = false;
     // User pressed pause. Distinct from #isPlaying: a pause can land while a
     // sentence is still being SYNTHESIZED, i.e. before any audio exists.
@@ -1333,6 +1403,8 @@
           a.setAttribute("x-webkit-airplay", "deny");
           a.preload = "auto";
           a.preservesPitch = true;
+          surDemande(a);
+          this.#realEnds.set(a, suivreLaFin(a));
         }
       }
       let cur = this.#audioA;
@@ -1414,7 +1486,17 @@
               resolve(ev);
             };
             finishCurrent = finish;
+            let resumed = false;
             audio.onended = () => {
+              const reached = resumed ? null : this.#realEnds.get(audio)?.();
+              if (reached != null && !signal.aborted) {
+                resumed = true;
+                audio.currentTime = Math.max(0, reached - 1);
+                audio.play().catch(() => {
+                  if (this.#isPlaying) finish({ code: "end", message: `Chunk cut: ${mark.name}` });
+                });
+                return;
+              }
               if (!signal.aborted && primedUrl && standby.src === primedUrl) {
                 standby.volume = this.#volumeFor(marks[nextIdx]?.language ?? mark.language);
                 standby.playbackRate = this.#rate;

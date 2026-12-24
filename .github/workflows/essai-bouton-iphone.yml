@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: essai-bouton-iphone-5
+  group: essai-bouton-iphone-6
   cancel-in-progress: true
 jobs:
   bouton:
@@ -20,11 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: m1, mac: macos-15-intel, echelle: 10, modes: 'mois-neuf-long mois-neuf' }
-          - { n: m2, mac: macos-15-intel, echelle: 10, modes: 'liseuse-neuf-long telephone-neuf' }
-          - { n: a1, mac: macos-15, echelle: 10, modes: 'mois-neuf-long mois-neuf mois-neuf-long-b' }
-          # Le son qui tarde quatorze secondes, au verrouillage : avant et apres.
-          - { n: b1, mac: macos-15-intel, echelle: 1, modes: 'mois-neuf-bloque-vieux mois-neuf-bloque mois-neuf-bloque-vieux-b mois-neuf-bloque-b' }
+          - { n: a1, mac: macos-15, echelle: 10, modes: 'mois-neuf liseuse-neuf telephone-neuf' }
+          - { n: m2, mac: macos-15-intel, echelle: 10, modes: 'liseuse-neuf-long mois-neuf' }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
