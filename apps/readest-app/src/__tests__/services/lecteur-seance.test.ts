@@ -30,7 +30,8 @@ class FauxAudio extends EventTarget {
     this.ended = false;
   }
   async play() {
-    this.paused = false;
+    if (this.paused) this.dispatchEvent(new Event('play'));
+    this.paused = this.ended = false;
     this.dispatchEvent(new Event('playing'));
   }
   pause() {
@@ -113,6 +114,80 @@ describe('LecteurSeance', () => {
     expect(dernier()).toMatchObject({ phase: 'lecture', panne: null, phrase: 2 });
     // The third of three equal sentences, in thirty seconds.
     expect(quiJoue()[0]!.currentTime).toBeCloseTo(20, 1);
+  });
+
+  // An iPhone under iOS 18, when a recording starts just as the app goes behind another.
+  describe('a recording said to be over too early', () => {
+    const attendre = (secondes: number) => vi.advanceTimersByTimeAsync(secondes * 1000);
+    const lancer = async () => {
+      const l = new LecteurSeance(
+        UNITES,
+        async () => morceau(),
+        (i) => dits.push(i),
+      );
+      l.jouer();
+      await attendre(0.01);
+      return l;
+    };
+    let telephone: { mockRestore: () => void; mockReturnValue: (v: string) => void };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      telephone = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone');
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      telephone.mockRestore();
+    });
+    /** The phone's clock is at the end, whatever was heard. */
+    const finirTropTot = () => {
+      quiJoue()[0]!.currentTime = 30;
+      quiJoue()[0]!.finir();
+    };
+
+    it('goes on from the second it had really reached', async () => {
+      await lancer();
+      await attendre(7);
+      finirTropTot();
+      await attendre(0.01);
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 0 });
+      expect(quiJoue()).toHaveLength(1);
+      expect(quiJoue()[0]!.currentTime).toBeCloseTo(6, 1);
+      // The rest of it, then the next.
+      await attendre(24);
+      quiJoue()[0]!.finir();
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+    });
+
+    it('asks once only: a phone that insists gets the next recording', async () => {
+      await lancer();
+      await attendre(7);
+      finirTropTot();
+      await attendre(2);
+      finirTropTot();
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+    });
+
+    it('believes the other phones: they do not do that', async () => {
+      telephone.mockReturnValue('Android');
+      await lancer();
+      await attendre(7);
+      finirTropTot();
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+    });
+
+    it('counts the speed, and a jump made by the reader', async () => {
+      const l = await lancer();
+      l.vitesse = 1.5;
+      quiJoue()[0]!.dispatchEvent(new Event('ratechange'));
+      await attendre(20);
+      quiJoue()[0]!.finir();
+      expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+      l.decaler(25);
+      quiJoue()[0]!.dispatchEvent(new Event('seeking'));
+      await attendre(3.4);
+      quiJoue()[0]!.finir();
+      expect(dernier()).toMatchObject({ phase: 'fin' });
+    });
   });
 
   it('forgets what was asked before a jump', async () => {

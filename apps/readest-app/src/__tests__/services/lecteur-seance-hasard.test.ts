@@ -23,19 +23,21 @@ const entre = (a: number, b: number) => a + alea() * (b - a);
 const unFois = (p: number) => alea() < p;
 
 /** What the phone goes through. */
-const monde = { appel: false, lent: 0, illisible: 0, reseau: 0 };
+const monde = { appel: false, lent: 0, illisible: 0, reseau: 0, finFausse: 0 };
 
 /** The web view's audio element: events come later, and « play » may never be answered. */
 class FauxAudio extends EventTarget {
   static tous: FauxAudio[] = [];
-  currentTime = 0;
   duration = Number.NaN;
   readyState = 0;
   paused = true;
   ended = false;
   muted = false;
-  playbackRate = 1;
   defaultPlaybackRate = 1;
+  #temps = 0;
+  #vitesse = 1;
+  /** Seconds before the phone says that it is over, though it is not. */
+  #finFausse = Infinity;
   #src = '';
   #casse = false;
   #retenu = false;
@@ -53,6 +55,20 @@ class FauxAudio extends EventTarget {
   set src(v: string) {
     this.#src = v;
     this.load();
+  }
+  get currentTime() {
+    return this.#temps;
+  }
+  set currentTime(v: number) {
+    this.#temps = v;
+    this.#plusTard(() => this.dispatchEvent(new Event('seeking')));
+  }
+  get playbackRate() {
+    return this.#vitesse;
+  }
+  set playbackRate(v: number) {
+    this.#vitesse = v;
+    this.#plusTard(() => this.dispatchEvent(new Event('ratechange')));
   }
   get joue() {
     return this.#marche !== undefined;
@@ -79,7 +95,7 @@ class FauxAudio extends EventTarget {
     this.paused = true;
     this.#refuser('AbortError');
     this.ended = this.#casse = false;
-    this.currentTime = this.readyState = 0;
+    this.#temps = this.readyState = 0;
     this.duration = Number.NaN;
     if (!this.#src) return;
     const illisible = unFois(monde.illisible);
@@ -110,9 +126,11 @@ class FauxAudio extends EventTarget {
     });
   }
   #jouer() {
-    if (this.ended) this.currentTime = 0;
+    if (this.ended && this.#temps === this.duration) this.#temps = 0;
     this.ended = false;
     this.paused = false;
+    this.#finFausse = unFois(monde.finFausse) ? 7 : Infinity;
+    this.#plusTard(() => this.dispatchEvent(new Event('play')));
     if (this.readyState >= 3) this.#partir();
   }
   #partir() {
@@ -124,9 +142,10 @@ class FauxAudio extends EventTarget {
     }, 1 + entre(0, monde.lent));
   }
   #avancer() {
-    this.currentTime = Math.min(this.duration, this.currentTime + 0.25 * this.playbackRate);
+    this.#temps = Math.min(this.duration, this.#temps + 0.25 * this.#vitesse);
+    if ((this.#finFausse -= 0.25) <= 0) this.#temps = this.duration;
     this.dispatchEvent(new Event('timeupdate'));
-    if (this.currentTime < this.duration || !this.joue) return;
+    if (this.#temps < this.duration || !this.joue) return;
     this.#taire();
     this.ended = this.paused = true;
     this.#refuser('AbortError');
@@ -279,10 +298,15 @@ describe('LecteurSeance, tapped at random', () => {
     ['on a phone slow to start its sound', { lent: 900 }, 0],
     ['on a network that fails', { lent: 100, reseau: 0.25 }, 0],
     ['between phone calls', { lent: 100 }, 0.25],
+    ['when a recording is said to be over too early', { lent: 100, finFausse: 0.3 }, 0],
     ['with recordings that do not open', { lent: 100, reseau: 0.1, illisible: 0.15 }, 0],
   ])('is never stuck %s', async (_, choses, appels) => {
     for (let tirage = 1; tirage <= 60; tirage++) {
-      Object.assign(monde, { appel: false, lent: 0, illisible: 0, reseau: 0 }, choses);
+      Object.assign(
+        monde,
+        { appel: false, lent: 0, illisible: 0, reseau: 0, finFausse: 0 },
+        choses,
+      );
       expect(await seance(tirage, appels)).toEqual([]);
     }
   });
