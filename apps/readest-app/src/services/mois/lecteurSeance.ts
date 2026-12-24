@@ -1,5 +1,5 @@
 import { debutsPhrases, dureeEstimee, phraseA, type Unite } from '@/libs/ouiread/mois/texte';
-import { donnerLaParole } from '@/utils/parole';
+import { donnerLaParole, suivreLaFin } from '@/utils/parole';
 import { type Morceau, type Panne, PanneVoix } from './voixSeance';
 
 // Plays a session, recording after recording, on two audio elements: while one
@@ -45,6 +45,8 @@ export class LecteurSeance {
   #voulu = false;
   /** The sound was asked for since the last jump: a pause has nothing left to wait for. */
   #lance = false;
+  /** The recording whose missing end was already asked for again; -1 for none. */
+  #repris = -1;
   /** A jump makes everything started before it void. */
   #jeton = 0;
   #vitesse = 1;
@@ -103,8 +105,14 @@ export class LecteurSeance {
       this.#voulu = false;
       this.#passer('pause');
     });
+    const finReelle = suivreLaFin(a);
     a.addEventListener('ended', () => {
-      if (cote === this.#cote && this.#voulu) this.#suivante();
+      if (cote !== this.#cote || !this.#voulu) return;
+      const atteint = finReelle();
+      if (atteint !== null && this.#repris !== this.#unite) {
+        this.#repris = this.#unite;
+        void this.aller(this.#unite, Math.max(0, atteint - 1));
+      } else this.#suivante();
     });
     a.addEventListener('error', () => {
       if (!a.src) return;
@@ -200,6 +208,7 @@ export class LecteurSeance {
   }
 
   #suivante() {
+    this.#repris = -1;
     const i = this.#unite + 1;
     if (i >= this.#unites.length) {
       this.#voulu = false;

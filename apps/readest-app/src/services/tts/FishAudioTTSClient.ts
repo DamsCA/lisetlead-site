@@ -17,7 +17,7 @@ import { getAPIBaseUrl, isTauriAppPlatform } from '@/services/environment';
 import { FISH_THROUGH_OUR_SITE } from '@/services/features';
 import { FISH_AUDIO_VOICES } from './fishVoices';
 import { getAccessToken } from '@/utils/access';
-import { donnerLaParole } from '@/utils/parole';
+import { donnerLaParole, suivreLaFin } from '@/utils/parole';
 
 // Fish Audio's most advanced model, currently free for developers
 // (s2.1-pro-free, $0.00 / M UTF-8 bytes — no API credit required).
@@ -285,6 +285,8 @@ export class FishAudioTTSClient implements TTSClient {
   #audioA: HTMLAudioElement | null = null;
   #audioB: HTMLAudioElement | null = null;
   #audioElement: HTMLAudioElement | null = null; // the CURRENTLY-playing one
+  // Did the clip really reach its end? (utils/parole.ts)
+  #realEnds = new WeakMap<HTMLAudioElement, () => number | null>();
   #isPlaying = false;
   // User pressed pause. Distinct from #isPlaying: a pause can land while a
   // sentence is still being SYNTHESIZED, i.e. before any audio exists.
@@ -832,6 +834,7 @@ export class FishAudioTTSClient implements TTSClient {
         a.preload = 'auto';
         // Explicit for WebKit variants; Chromium defaults to true.
         (a as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+        this.#realEnds.set(a, suivreLaFin(a));
       }
     }
     let cur = this.#audioA!;
@@ -937,7 +940,18 @@ export class FishAudioTTSClient implements TTSClient {
               resolve(ev);
             };
             finishCurrent = finish;
+            let resumed = false;
             audio.onended = () => {
+              // Said to be over before it can be: what is left is read, once.
+              const reached = resumed ? null : this.#realEnds.get(audio)?.();
+              if (reached != null && !signal.aborted) {
+                resumed = true;
+                audio.currentTime = Math.max(0, reached - 1);
+                audio.play().catch(() => {
+                  if (this.#isPlaying) finish({ code: 'end', message: `Chunk cut: ${mark.name}` });
+                });
+                return;
+              }
               // Gap killer: start the primed next sentence inside the event
               // handler, before any generator/controller bookkeeping runs.
               if (!signal.aborted && primedUrl && standby.src === primedUrl) {
