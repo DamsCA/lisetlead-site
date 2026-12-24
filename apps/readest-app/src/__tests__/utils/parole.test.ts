@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { surDemande } from '@/utils/parole';
 
 const telephone = vi.hoisted(() => ({ systeme: 'ios' }));
@@ -36,6 +36,7 @@ describe('a player that starts only when asked', () => {
     a = new Lecteur();
     surDemande(a as unknown as HTMLMediaElement);
   });
+  afterEach(() => void vi.unstubAllGlobals());
 
   it('is stopped when the phone starts it by itself, and speaks when its turn comes', () => {
     a.muted = true;
@@ -64,11 +65,16 @@ describe('a player that starts only when asked', () => {
     expect(a.entendu).toBe(true);
   });
 
-  it('is left alone on Android', () => {
-    telephone.systeme = 'android';
+  it.each([
+    ['Android', 'android', 5, false],
+    ['a Mac', 'macos', 0, false],
+    ['an iPad, which says it is a Mac', 'macos', 5, true],
+  ])('on %s: watched only if iOS runs it', (_, systeme, doigts, garde) => {
+    telephone.systeme = systeme;
+    vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: doigts });
     const b = new Lecteur();
     surDemande(b as unknown as HTMLMediaElement);
-    expect(b.play).toBe(Lecteur.prototype.play);
-    expect(b.pause).toBe(Lecteur.prototype.pause);
+    expect(b.play !== Lecteur.prototype.play).toBe(garde);
+    expect(b.pause !== Lecteur.prototype.pause).toBe(garde);
   });
 });
