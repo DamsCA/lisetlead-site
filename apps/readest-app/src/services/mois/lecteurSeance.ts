@@ -22,6 +22,9 @@ export interface Instant {
   panne: Panne | null;
 }
 
+/** The recording is there: a phone that has not answered by then is on a call. */
+const SANS_REPONSE_MS = 8000;
+
 type Cote = 0 | 1;
 const autre = (c: Cote): Cote => (c === 0 ? 1 : 0);
 
@@ -104,9 +107,10 @@ export class LecteurSeance {
       if (cote === this.#cote && this.#voulu) this.#suivante();
     });
     a.addEventListener('error', () => {
-      if (!a.src || cote !== this.#cote || this.#phase !== 'lecture') return;
+      if (!a.src) return;
+      // Asked for again when its turn comes, or right away if it was being read.
       this.#pose[cote] = -1;
-      void this.aller(this.#unite, this.#s);
+      if (cote === this.#cote && this.#phase === 'lecture') void this.aller(this.#unite, this.#s);
     });
     return a;
   }
@@ -167,6 +171,14 @@ export class LecteurSeance {
     const a = this.#platines[cote];
     a.playbackRate = this.#vitesse;
     this.#lance = true;
+    const rendre = () => {
+      if (jeton !== this.#jeton || !this.#voulu) return;
+      this.#voulu = false;
+      this.#passer('pause');
+    };
+    // During a call the phone neither plays nor refuses. If it gives the voice back
+    // afterwards, « playing » says so.
+    const attente = setTimeout(rendre, SANS_REPONSE_MS);
     try {
       await a.play();
     } catch (e) {
@@ -175,6 +187,8 @@ export class LecteurSeance {
       this.#voulu = false;
       this.#passer('pause');
       if ((e as DOMException)?.name === 'NotSupportedError') this.#pose[cote] = -1;
+    } finally {
+      clearTimeout(attente);
     }
   }
 
@@ -277,7 +291,8 @@ export class LecteurSeance {
   }
 
   basculer() {
-    if (this.#voulu) this.pause();
+    // At rest though wanted, the phone has not answered yet (a call): the button says « play ».
+    if (this.#voulu && this.#phase !== 'pause') this.pause();
     else this.jouer();
   }
 

@@ -232,6 +232,77 @@ describe('LecteurSeance', () => {
     expect(quiJoue()).toHaveLength(0);
   });
 
+  describe('during a phone call, when « play » gets no answer', () => {
+    let l: LecteurSeance;
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      l = new LecteurSeance(
+        UNITES,
+        async () => morceau(),
+        (i) => dits.push(i),
+      );
+    });
+    afterEach(() => vi.useRealTimers());
+    const muet = () =>
+      vi
+        .spyOn(FauxAudio.prototype, 'play')
+        .mockImplementationOnce(() => new Promise<void>(() => {}));
+
+    it('does not load for ever: the button is back, and plays at the first tap', async () => {
+      muet();
+      l.jouer();
+      void l.aller(0);
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(dernier().phase).toBe('charge');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(dernier().phase).toBe('pause');
+
+      l.basculer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(quiJoue()).toHaveLength(1);
+      // Answered: nothing pauses it later.
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(dernier().phase).toBe('lecture');
+    });
+
+    it('asks again at each tap on « play »', async () => {
+      l.jouer();
+      await vi.advanceTimersByTimeAsync(0);
+      l.basculer();
+      expect(dernier().phase).toBe('pause');
+
+      muet();
+      l.basculer();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(quiJoue()).toHaveLength(0);
+      l.basculer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(quiJoue()).toHaveLength(1);
+      expect(dernier().phase).toBe('lecture');
+    });
+  });
+
+  it('fetches again a recording that could not be read while it waited', async () => {
+    const demandes: number[] = [];
+    const l = new LecteurSeance(
+      UNITES,
+      async (i) => {
+        demandes.push(i);
+        return morceau();
+      },
+      (i) => dits.push(i),
+    );
+    l.jouer();
+    await tour();
+    const lit = quiJoue()[0]!;
+    FauxAudio.tous.find((a) => a !== lit)!.dispatchEvent(new Event('error'));
+    lit.finir();
+    await tour();
+    expect(demandes).toEqual([0, 1, 1]);
+    expect(quiJoue()).toHaveLength(1);
+    expect(dernier()).toMatchObject({ phase: 'lecture', unite: 1 });
+  });
+
   // Its locked screen shows the last element loaded, even at rest: the button said
   // « play » while the voice was reading, and could not stop it.
   it('mutes the element that waits, on an iPhone only', async () => {
