@@ -76,6 +76,12 @@ jobs:
           npx opennextjs-cloudflare build
           sed -i 's/next build --webpack"/next build"/' package.json
 
+      # Safari before iOS 16.4 refuses a whole script for one lookbehind regex, ours or a
+      # library's: from 12 Oct to 24 Dec 2026, no book opened on those iPhones.
+      - name: an old iPhone can read every script
+        working-directory: apps/readest-app
+        run: pnpm check:lookbehind-regex
+
       - name: publish the build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
