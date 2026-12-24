@@ -24,8 +24,11 @@ achats, les notifications, l'icône, le nom, les autorisations. Quand la page a 
 chose de nouveau là-dedans, augmenter `SOCLE` (`src-tauri/src/ecrans.rs`) dans la même version :
 les anciennes applis gardent alors les écrans faits pour elles.
 
-Les règles d'Apple (accord développeur, 3.3.1 B) et de Google permettent ces mises à jour tant que
-l'appli reste ce qu'elle est : une liseuse. Ne jamais s'en servir pour autre chose.
+Règles relues le 24/12/2026. Google (« Device and Network Abuse ») le permet pour les pages web
+d'une appli. Apple aussi (accord développeur, 3.3.1 B) tant que l'appli reste ce qu'elle est, une
+liseuse ; mais son règlement d'examen (2.5.2) refuse le code téléchargé qui ajoute une fonction.
+Donc : textes, images, offres, parcours et corrections en direct ; une vraie nouvelle fonction part
+avec une version des boutiques. Pendant un examen d'Apple, ne rien changer en ligne pour l'iPhone.
 
 ## Après chaque version envoyée aux boutiques
 
@@ -37,7 +40,9 @@ fichiers des versions que plus personne n'a allège les paquets.
 ## Ce qui protège le lecteur
 
 - Un paquet doit être signé par nous (clé `TAURI_SIGNING_PRIVATE_KEY`, chez GitHub) et complet.
-- Des écrans qui ne s'affichent pas en 25 secondes, ou après trois ouvertures, sont abandonnés :
-  ceux d'avant reviennent tout seuls.
+- Des écrans qui ne s'affichent pas en 25 secondes sous les yeux du lecteur, ou la troisième fois
+  qu'il les ouvre, sont abandonnés : ceux d'avant reviennent tout seuls.
+- Donc ce que l'appli garde sur le téléphone (réglages, progression, livres) doit toujours pouvoir
+  être relu par les écrans d'avant : ajouter une information, ne pas en changer la forme.
 - La recherche et le téléchargement sont dans la partie native : une page cassée n'empêche pas la
   suivante d'arriver.

@@ -7,9 +7,9 @@
 //!
 //! What must never happen is an app that no longer opens, so:
 //! - a pack is opened only if it is signed by us, and if nothing is missing from it;
-//! - the page says when it is up ([`ecrans_confirmer`]). New screens that have not said so after
-//!   three openings, or after 25 seconds in front of the reader ([`GARDIEN`]), are dropped for
-//!   good, and those that worked before come back;
+//! - the page says when it is up ([`ecrans_confirmer`]). New screens that have not said so the
+//!   third time the reader has them under the eyes, or after 25 seconds of it ([`GARDIEN`]), are
+//!   dropped for good, and those that worked before come back;
 //! - all of this is native: broken screens cannot keep the next ones from coming.
 //!
 //! Only the screens change this way. What belongs to the phone (purchases, reminders, the icon)
@@ -49,8 +49,12 @@ const ADRESSE: &str = match option_env!("ECRANS_ADRESSE") {
 /// The list that comes with every set of screens (`scripts/ecrans/liste.mjs`).
 const LISTE: &str = "/ecrans.json";
 
-/// Openings given to new screens to show that they work.
+/// Times new screens are given in front of the reader to show that they work.
 const ESSAIS_MAX: u32 = 3;
+
+/// Starts after which they are dropped although nobody saw them. Far more than [`ESSAIS_MAX`]: a
+/// phone may start the app ahead of time and never show it (an iPhone « prewarms » it).
+const DEPARTS_MAX: u32 = 10;
 
 /// The site is not asked again before this long.
 const PAUSE: Duration = Duration::from_secs(10 * 60);
@@ -62,19 +66,24 @@ const POIDS_MAX: u64 = 80 * 1024 * 1024;
 /// every script written inside the page run (« unsafe-inline »), a book's included.
 const EMPREINTE_DE_RIEN: &str = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
 
-/// Runs in the page before anything else, and does not depend on the screens: when they are not
-/// up after 25 seconds in front of the reader, those from before come back.
+/// Runs in the page before anything else, and does not depend on the screens: says when they are
+/// in front of the reader and, if they are not up 25 seconds later, brings back those from before.
 pub const GARDIEN: &str = r#"
 (function () {
   if (window.top !== window) return;
   var secondes = 0;
+  function dire(quoi) {
+    return window.__TAURI_INTERNALS__.invoke(quoi).catch(function () {});
+  }
   var minuterie = setInterval(function () {
     if (window.__LEL_ECRANS_OK) return clearInterval(minuterie);
-    if (document.visibilityState !== 'visible' || ++secondes < 25) return;
+    if (document.visibilityState !== 'visible') return;
+    if (++secondes === 1) dire('ecrans_vus');
+    if (secondes < 25) return;
     clearInterval(minuterie);
-    window.__TAURI_INTERNALS__.invoke('ecrans_en_panne').then(function (change) {
+    dire('ecrans_en_panne').then(function (change) {
       if (change) location.replace('/');
-    }, function () {});
+    });
   }, 1000);
 })();
 "#;
@@ -164,10 +173,20 @@ struct Carnet {
     sure: Option<u64>,
     /// Downloaded, not seen working yet.
     nouvelle: Option<u64>,
-    /// Openings given to `nouvelle` so far.
+    /// Times `nouvelle` was in front of the reader so far.
     essais: u32,
+    /// Starts of the app with `nouvelle` since it last was.
+    departs: u32,
     /// Did not work: never taken again.
     refusee: Option<u64>,
+}
+
+impl Carnet {
+    fn sans_nouvelle(&mut self) {
+        self.nouvelle = None;
+        self.essais = 0;
+        self.departs = 0;
+    }
 }
 
 type Verifier = Box<dyn Fn(&[u8], &str) -> bool + Send + Sync>;
@@ -291,27 +310,26 @@ impl Etat {
         *carnet = r.lire_carnet();
         let mut choix = None;
         if let Some(version) = carnet.nouvelle {
-            if carnet.essais >= ESSAIS_MAX {
+            if carnet.essais >= ESSAIS_MAX || carnet.departs >= DEPARTS_MAX {
                 log::warn!("screens: {version} never came up, dropped");
                 carnet.refusee = Some(version);
-                carnet.nouvelle = None;
+                carnet.sans_nouvelle();
             } else {
                 match r.ouvrir(version) {
                     Ok(paquet) => {
-                        carnet.essais += 1;
-                        // Without a trace of this try, they could fail for ever.
+                        carnet.departs += 1;
+                        // Without a trace of this start, they could fail for ever.
                         if r.ecrire_carnet(&carnet, None) {
                             choix = Some(paquet);
                         }
                     }
                     Err(e) => {
                         log::warn!("screens: {version} set aside: {e}");
-                        carnet.nouvelle = None;
+                        carnet.sans_nouvelle();
                     }
                 }
             }
             if carnet.nouvelle.is_none() {
-                carnet.essais = 0;
                 r.ecrire_carnet(&carnet, None);
             }
         }
@@ -334,6 +352,19 @@ impl Etat {
         self.montrer(choix);
     }
 
+    /// The page is in front of the reader: until it is up, this counts.
+    fn vus(&self) {
+        let (Some(r), Some(version)) = (self.rangement.get(), self.version_active()) else {
+            return;
+        };
+        let mut carnet = self.carnet();
+        if carnet.nouvelle == Some(version) {
+            carnet.essais += 1;
+            carnet.departs = 0;
+            r.ecrire_carnet(&carnet, None);
+        }
+    }
+
     /// The page is up: these screens work.
     fn confirmer(&self) {
         let (Some(r), Some(version)) = (self.rangement.get(), self.version_active()) else {
@@ -345,8 +376,7 @@ impl Etat {
         }
         carnet.sure = Some(version);
         if carnet.nouvelle == Some(version) {
-            carnet.nouvelle = None;
-            carnet.essais = 0;
+            carnet.sans_nouvelle();
         }
         r.ecrire_carnet(&carnet, None);
     }
@@ -363,8 +393,7 @@ impl Etat {
         log::warn!("screens: {version} did not come up, the ones before are back");
         carnet.refusee = Some(version);
         if carnet.nouvelle == Some(version) {
-            carnet.nouvelle = None;
-            carnet.essais = 0;
+            carnet.sans_nouvelle();
         }
         r.ecrire_carnet(&carnet, None);
         self.montrer(carnet.sure.and_then(|v| r.ouvrir(v).ok()));
@@ -385,7 +414,7 @@ impl Etat {
         let mut carnet = self.carnet();
         match r.ouvrir(version) {
             Ok(paquet) => {
-                carnet.essais += 1;
+                carnet.departs += 1;
                 if !r.ecrire_carnet(&carnet, None) {
                     return false;
                 }
@@ -395,8 +424,7 @@ impl Etat {
             }
             Err(e) => {
                 log::warn!("screens: {version} set aside: {e}");
-                carnet.nouvelle = None;
-                carnet.essais = 0;
+                carnet.sans_nouvelle();
                 r.ecrire_carnet(&carnet, self.version_active());
                 false
             }
@@ -430,8 +458,8 @@ impl Etat {
             return Err(e);
         }
         let avant = carnet.clone();
+        carnet.sans_nouvelle();
         carnet.nouvelle = Some(version);
-        carnet.essais = 0;
         if !r.ecrire_carnet(&carnet, self.version_active()) {
             *carnet = avant;
             return Err("nothing can be remembered".into());
@@ -625,6 +653,11 @@ pub fn ecrans_etat(etat: State<'_, Arc<Etat>>) -> Option<Resume> {
 }
 
 #[tauri::command(async)]
+pub fn ecrans_vus(etat: State<'_, Arc<Etat>>) {
+    etat.vus();
+}
+
+#[tauri::command(async)]
 pub fn ecrans_confirmer(etat: State<'_, Arc<Etat>>) {
     etat.confirmer();
 }
@@ -809,12 +842,34 @@ mod tests {
             .ranger(300, &paquet(300), "la notre")
             .unwrap();
         for _ in 0..ESSAIS_MAX {
-            assert_eq!(ouvrir_appli(&d).version_active(), Some(300));
+            let etat = ouvrir_appli(&d);
+            assert_eq!(etat.version_active(), Some(300));
+            etat.vus();
         }
         let etat = ouvrir_appli(&d);
         assert_eq!(etat.version_active(), Some(200), "the ones before are back");
         assert!(!etat.a_prendre(300), "never again");
         assert!(etat.a_prendre(301));
+    }
+
+    #[test]
+    fn a_start_that_nobody_sees_is_no_try() {
+        let d = dossier();
+        ouvrir_appli(&d)
+            .ranger(200, &paquet(200), "la notre")
+            .unwrap();
+        for _ in 1..DEPARTS_MAX {
+            assert_eq!(ouvrir_appli(&d).version_active(), Some(200));
+        }
+        let etat = ouvrir_appli(&d);
+        assert_eq!(etat.version_active(), Some(200));
+        etat.vus();
+        for _ in 0..DEPARTS_MAX {
+            assert_eq!(ouvrir_appli(&d).version_active(), Some(200));
+        }
+        let etat = ouvrir_appli(&d);
+        assert_eq!(etat.version_active(), None, "no sign of life for too long");
+        assert!(!etat.a_prendre(200));
     }
 
     #[test]

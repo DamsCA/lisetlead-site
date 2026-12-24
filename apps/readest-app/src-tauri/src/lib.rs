@@ -294,6 +294,7 @@ pub fn run() {
             clip_url::clip_url,
             nightly_update::verify_update_signature,
             ecrans::ecrans_etat,
+            ecrans::ecrans_vus,
             ecrans::ecrans_confirmer,
             ecrans::ecrans_en_panne,
             ecrans::ecrans_chercher,
