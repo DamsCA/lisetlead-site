@@ -1,0 +1,28 @@
+name: Essai du site sur un vieil iPhone
+
+# ESSAI seulement : le site dans les navigateurs d'iOS 15.4 et 16.0, qui refusent tout un
+# script pour une seule ecriture trop recente. D'abord celui qui est en ligne, puis la
+# mise a jour, construite ici. RIEN N'EST MIS EN LIGNE (aucun jeton Cloudflare).
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/vieux/**', '.github/workflows/essai-vieux-iphone.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-vieux-iphone
+  cancel-in-progress: true
+env:
+  CODE: ''
+jobs:
+  en-ligne:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: les vieux iPhone, sur le site d'aujourd'hui
+        working-directory: outils-essai/vieux
+        run: BASE=https://lisetlead.com bash tous.sh
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: vieux-en-ligne, path: outils-essai/vieux/sortie, retention-days: 5 }
