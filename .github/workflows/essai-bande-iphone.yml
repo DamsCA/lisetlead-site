@@ -1,0 +1,73 @@
+name: Essai de la bande du bas sur iPhone simule
+
+# ESSAI seulement : sous iOS 18.5, une page qui prend tout l'ecran (position fixed, inset 0)
+# s'arrete avant le bas. Une petite appli montre jusqu'ou elle va, avec et sans remede.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/bande/**'
+      - '.github/workflows/essai-bande-iphone.yml'
+permissions:
+  contents: read
+concurrency:
+  group: essai-bande-iphone
+  cancel-in-progress: true
+jobs:
+  bande:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: intel15, mac: macos-15-intel }
+          - { n: arm14, mac: macos-14 }
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: les photos
+        run: |
+          set +e -uo pipefail
+          S=/tmp/bande; rm -rf $S; mkdir -p $S
+          x=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1); sudo xcode-select -s "$x"; xcodebuild -version
+          xcrun simctl list runtimes available | tee $S/systemes.txt
+          a=$(uname -m); A=/tmp/Bande.app; mkdir -p $A
+          xcrun -sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -target $a-apple-ios15.0-simulator outils-essai/bande/App3.swift -o $A/Bande || exit 1
+          cat > $A/Info.plist <<'P'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>Bande</string><key>CFBundleIdentifier</key><string>com.lisetlead.bande</string>
+          <key>CFBundleName</key><string>Bande</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>CFBundlePackageType</key><string>APPL</string><key>LSRequiresIPhoneOS</key><true/><key>MinimumOSVersion</key><string>15.0</string>
+          <key>UILaunchScreen</key><dict/><key>UIDeviceFamily</key><array><integer>1</integer></array>
+          </dict></plist>
+          P
+          codesign -s - --force $A
+          # Le plus ancien et le plus recent iPhone de chaque systeme, un seul par version majeure.
+          xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)['devices']; vus={}
+          for k,l in d.items():
+              m=re.search(r'iOS-(\d+)-(\d+)',k); p=[x for x in l if x['name'].startswith('iPhone')]
+              if m and p: vus[int(m[1])]=max(vus.get(int(m[1]),(0,'','')),(int(m[2]),p[0]['udid'],p[0]['name']))
+          for M,(n,u,nom) in sorted(vus.items()): print(f'{M}.{n}|{u}|{nom}')" | tee $S/telephones.txt
+          while IFS='|' read -r v id nom; do
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+            xcrun simctl install "$id" $A
+            for m in rien jamais jamais-tard jamais-tard-cadre cadre; do
+              SIMCTL_CHILD_MODE=$m SIMCTL_CHILD_SORTIE=$S/$v-$m.txt xcrun simctl launch "$id" com.lisetlead.bande >/dev/null < /dev/null
+              t=0; while [ $t -lt 60 ] && ! grep -q '^4 s' $S/$v-$m.txt 2>/dev/null; do sleep 1; t=$((t+1)); done
+              xcrun simctl io "$id" screenshot $S/$v-$m.png >/dev/null 2>&1 < /dev/null
+              echo "######## iOS $v, $nom, $m ($t s)"; cat $S/$v-$m.txt
+              xcrun simctl terminate "$id" com.lisetlead.bande < /dev/null
+            done
+            xcrun simctl shutdown "$id"
+          done < $S/telephones.txt 2>&1 | tee $S/recit.txt
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bande-${{ matrix.n }}
+          path: /tmp/bande
+          retention-days: 5
