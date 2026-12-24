@@ -8,7 +8,7 @@ chaque ouverture sur `lisetlead.com/ecrans/`, et les montre à l'ouverture suiva
 
 1. Écrire le changement sur `appli-mois` (dossier `readest-mois`), essais verts.
 2. `git push github appli-mois:appli-ecrans` : GitHub construit, signe et contrôle les deux
-   paquets (« Écrans de l'appli », 5 à 8 minutes).
+   paquets (« Écrans de l'appli », 3 à 5 minutes, 2 Mo environ quand peu de choses changent).
 3. `node scripts/ecrans/mettre-en-ligne.mjs <numéro de la construction>` depuis
    `apps/readest-app`. Il contrôle encore, met en ligne, et relit depuis l'extérieur.
 4. Vérifier sur un téléphone : ouvrir l'appli, la fermer, la rouvrir. « À propos » dit de quel jour
@@ -26,7 +26,10 @@ les anciennes applis gardent alors les écrans faits pour elles.
 
 Règles relues le 24/12/2026. Google (« Device and Network Abuse ») le permet pour les pages web
 d'une appli. Apple aussi (accord développeur, 3.3.1 B) tant que l'appli reste ce qu'elle est, une
-liseuse ; mais son règlement d'examen (2.5.2) refuse le code téléchargé qui ajoute une fonction.
+liseuse ; mais son règlement d'examen (2.5.2) refuse le code téléchargé qui ajoute une fonction, et
+depuis octobre 2026 (2.5.19) une fonction cachée, ou ajoutée après coup, peut coûter l'appli et le
+compte de développeur. Le mécanisme est déclaré dans les notes envoyées à Apple : « corrections,
+such as wording, layout and bug fixes ».
 Donc : textes, images, offres, parcours et corrections en direct ; une vraie nouvelle fonction part
 avec une version des boutiques. Pendant un examen d'Apple, ne rien changer en ligne pour l'iPhone.
 

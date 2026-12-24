@@ -25,8 +25,9 @@ const premiereOuverture = () => {
   }
 };
 
+/** The library: also at « / », where the app opens (app/page.tsx). */
 const tranquille = () =>
-  window.location.pathname.startsWith('/library') &&
+  /^\/(library.*)?$/.test(window.location.pathname) &&
   navigator.mediaSession?.playbackState !== 'playing' &&
   !document.querySelector('[aria-modal="true"], [data-lel-carte-bas]');
 

@@ -139,8 +139,8 @@ describe('useEcrans', () => {
       await passer(3000);
     };
 
-    it('takes the screens that were waiting', async () => {
-      await revenir(21 * MINUTE);
+    it.each(['/', '/library'])('takes the screens that were waiting, at %s', async (pathname) => {
+      await revenir(21 * MINUTE, () => vi.stubGlobal('location', { pathname, reload }));
       expect(reload).toHaveBeenCalledOnce();
     });
 
