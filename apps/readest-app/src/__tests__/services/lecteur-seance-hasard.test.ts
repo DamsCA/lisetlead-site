@@ -1,0 +1,289 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Unite } from '@/libs/ouiread/mois/texte';
+import { LecteurSeance } from '@/services/mois/lecteurSeance';
+import { type Morceau, PanneVoix } from '@/services/mois/voixSeance';
+
+// Taps drawn at random, at any moment: whatever came before, the voice is not stuck and
+// the button does what it says at the first tap. This is how the pause during a phone
+// call was found to need two taps (24 Dec 2026).
+
+vi.mock('@/utils/access', () => ({ getAccessToken: async () => 'jeton' }));
+// The iPhone, where the element that waits is muted (utils/parole.ts).
+vi.mock('@/utils/misc', async (original) => ({
+  ...(await original<object>()),
+  getOSPlatform: () => 'ios',
+}));
+
+let graine = 1;
+const alea = () => {
+  graine = (graine * 1103515245 + 12345) & 0x7fffffff;
+  return graine / 0x7fffffff;
+};
+const entre = (a: number, b: number) => a + alea() * (b - a);
+const unFois = (p: number) => alea() < p;
+
+/** What the phone goes through. */
+const monde = { appel: false, lent: 0, illisible: 0, reseau: 0 };
+
+/** The web view's audio element: events come later, and « play » may never be answered. */
+class FauxAudio extends EventTarget {
+  static tous: FauxAudio[] = [];
+  currentTime = 0;
+  duration = Number.NaN;
+  readyState = 0;
+  paused = true;
+  ended = false;
+  muted = false;
+  playbackRate = 1;
+  defaultPlaybackRate = 1;
+  #src = '';
+  #casse = false;
+  #retenu = false;
+  #chargement = 0;
+  #demandes: { oui: () => void; non: (e: unknown) => void }[] = [];
+  #marche: ReturnType<typeof setInterval> | undefined;
+
+  constructor() {
+    super();
+    FauxAudio.tous.push(this);
+  }
+  get src() {
+    return this.#src;
+  }
+  set src(v: string) {
+    this.#src = v;
+    this.load();
+  }
+  get joue() {
+    return this.#marche !== undefined;
+  }
+  setAttribute() {}
+  removeAttribute() {
+    this.#src = '';
+  }
+  #plusTard(faire: () => void) {
+    setTimeout(faire, 1);
+  }
+  #refuser(nom: string) {
+    const refus = this.#demandes.splice(0);
+    this.#plusTard(() => refus.forEach((d) => d.non(new DOMException(nom, nom))));
+  }
+  #taire() {
+    clearInterval(this.#marche);
+    this.#marche = undefined;
+  }
+
+  load() {
+    const celuiCi = ++this.#chargement;
+    this.#taire();
+    this.paused = true;
+    this.#refuser('AbortError');
+    this.ended = this.#casse = false;
+    this.currentTime = this.readyState = 0;
+    this.duration = Number.NaN;
+    if (!this.#src) return;
+    const illisible = unFois(monde.illisible);
+    setTimeout(
+      () => {
+        if (celuiCi !== this.#chargement) return;
+        if (illisible) {
+          this.#casse = true;
+          this.#refuser('NotSupportedError');
+          this.dispatchEvent(new Event('error'));
+          return;
+        }
+        this.readyState = 4;
+        this.duration = 30;
+        this.dispatchEvent(new Event('loadedmetadata'));
+        if (!this.paused) this.#partir();
+      },
+      entre(1, 400),
+    );
+  }
+
+  play() {
+    return new Promise<void>((oui, non) => {
+      if (!this.#src || this.#casse) return non(new DOMException('', 'NotSupportedError'));
+      this.#demandes.push({ oui, non });
+      if (monde.appel) this.#retenu = true;
+      else this.#jouer();
+    });
+  }
+  #jouer() {
+    if (this.ended) this.currentTime = 0;
+    this.ended = false;
+    this.paused = false;
+    if (this.readyState >= 3) this.#partir();
+  }
+  #partir() {
+    setTimeout(() => {
+      if (this.paused || this.readyState < 3) return;
+      this.#marche ??= setInterval(() => this.#avancer(), 250);
+      this.dispatchEvent(new Event('playing'));
+      this.#demandes.splice(0).forEach((d) => d.oui());
+    }, 1 + entre(0, monde.lent));
+  }
+  #avancer() {
+    this.currentTime = Math.min(this.duration, this.currentTime + 0.25 * this.playbackRate);
+    this.dispatchEvent(new Event('timeupdate'));
+    if (this.currentTime < this.duration || !this.joue) return;
+    this.#taire();
+    this.ended = this.paused = true;
+    this.#refuser('AbortError');
+    this.dispatchEvent(new Event('pause'));
+    this.dispatchEvent(new Event('ended'));
+  }
+  pause() {
+    this.#retenu = false;
+    if (this.paused) return;
+    this.paused = true;
+    this.#taire();
+    this.#refuser('AbortError');
+    this.#plusTard(() => this.dispatchEvent(new Event('pause')));
+  }
+
+  couper() {
+    if (this.paused) return;
+    this.pause();
+    this.#retenu = true;
+  }
+  rendre(laVoix: boolean) {
+    if (this.#retenu && laVoix) this.#jouer();
+    this.#retenu = false;
+  }
+}
+
+const UNITES: Unite[] = [0, 1, 2, 3].map((bloc) => ({
+  dit: 'Aaaa. Bbbb. Cccc.',
+  phrases: ['Aaaa.', 'Bbbb.', 'Cccc.'].map((texte) => ({ bloc, titre: false, texte })),
+}));
+
+/** The recording's number is its weight: it is read back in the address. */
+const charger = (i: number) =>
+  new Promise<Morceau>((oui, non) => {
+    const rate = unFois(monde.reseau);
+    const repondre = () =>
+      rate
+        ? non(new PanneVoix('reseau'))
+        : oui({ octets: new ArrayBuffer(100 + i), mots: [], duree: 30 });
+    if (unFois(0.3)) queueMicrotask(repondre);
+    else setTimeout(repondre, entre(1, 1500));
+  });
+
+const decrocher = () => {
+  monde.appel = true;
+  FauxAudio.tous.forEach((a) => a.couper());
+};
+const raccrocher = () => {
+  const laVoix = unFois(0.6);
+  monde.appel = false;
+  FauxAudio.tous.forEach((a) => a.rendre(laVoix));
+};
+
+/** Plays the drawn taps. Returns what went wrong, with the taps that led to it. */
+const seance = async (tirage: number, appels: number): Promise<string[]> => {
+  graine = tirage * 7919;
+  FauxAudio.tous = [];
+  const defauts: string[] = [];
+  const gestes: string[] = [];
+  const l = new LecteurSeance(UNITES, charger, () => {});
+  const quiJoue = () => FauxAudio.tous.filter((a) => a.joue);
+  const verifier = (vrai: boolean, quoi: string) => {
+    const { phase, unite } = l.instant;
+    if (!vrai) defauts.push(`${quoi} (${phase}, ${unite}) : ${gestes.join(' ')}`);
+  };
+  const faire = (nom: string, geste: () => void) => {
+    gestes.push(nom);
+    geste();
+  };
+  // Loading, or between two recordings: soon over.
+  const attendreLeCalme = async () => {
+    await vi.advanceTimersByTimeAsync(9000);
+    for (let n = 0; n < 12; n++) {
+      const { phase } = l.instant;
+      if (phase !== 'charge' && !(phase === 'lecture' && !quiJoue().length)) return;
+      await vi.advanceTimersByTimeAsync(500);
+    }
+  };
+  const HASARD: [number, string, () => void][] = [
+    [9, 'button', () => l.basculer()],
+    [2, 'play', () => l.jouer()],
+    [2, 'pause', () => l.pause()],
+    [2, '+15', () => l.decaler(15)],
+    [2, '-15', () => l.decaler(-15)],
+    [2, 'sentence', () => l.allerPhrase(Math.floor(entre(0, 12)))],
+    [1, 'second', () => l.allerSeconde(entre(0, 110))],
+    [1, 'speed', () => (l.vitesse = unFois(0.5) ? 1.5 : 1)],
+  ];
+  const auHasard = () => {
+    let n = alea() * HASARD.reduce((a, [poids]) => a + poids, 0);
+    const [, nom, geste] = HASARD.find(([poids]) => (n -= poids) < 0)!;
+    faire(nom, geste);
+  };
+
+  l.jouer();
+  void l.aller(0);
+  for (let tour = 0; tour < 6 && !defauts.length; tour++) {
+    for (let k = entre(1, 5); k > 0; k--) {
+      if (!unFois(appels)) auHasard();
+      else if (monde.appel) faire('call-over', raccrocher);
+      else faire('call', decrocher);
+      const ms = Math.round(unFois(0.4) ? entre(0, 30) : entre(30, 1500));
+      gestes.push(`${ms}ms`);
+      await vi.advanceTimersByTimeAsync(ms);
+      verifier(quiJoue().length <= 1, 'two voices');
+    }
+    if (monde.appel) faire('call-over', raccrocher);
+    await attendreLeCalme();
+
+    const { phase, unite, ecoule, total } = l.instant;
+    const [voix] = quiJoue();
+    verifier(phase !== 'charge', 'loads for ever');
+    verifier(!!voix === (phase === 'lecture'), 'the voice and the screen disagree');
+    verifier(l.ecoute === (phase === 'lecture'), 'waits for a voice that will not come');
+    verifier(!voix || voix.src.startsWith(`blob:${100 + unite}:`), 'another recording');
+    verifier(!voix?.muted, 'a mute voice');
+    verifier(ecoule >= 0 && ecoule <= total, 'time');
+
+    // The network is back, and the recordings are sound.
+    const avant = { ...monde };
+    Object.assign(monde, { reseau: 0, illisible: 0 });
+    faire('last-tap', () => l.basculer());
+    await attendreLeCalme();
+    if (voix) verifier(!quiJoue().length && l.instant.phase === 'pause', '« pause » did not');
+    else verifier(!!quiJoue().length || l.instant.phase === 'fin', '« play » did not');
+    Object.assign(monde, avant);
+  }
+  l.detruire();
+  await vi.advanceTimersByTimeAsync(9000);
+  verifier(!quiJoue().length, 'a voice after the end');
+  return defauts;
+};
+
+describe('LecteurSeance, tapped at random', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('Audio', FauxAudio);
+    let n = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => `blob:${(b as Blob).size}:${++n}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['on a quiet day', {}, 0],
+    ['on a phone slow to start its sound', { lent: 900 }, 0],
+    ['on a network that fails', { lent: 100, reseau: 0.25 }, 0],
+    ['between phone calls', { lent: 100 }, 0.25],
+    ['with recordings that do not open', { lent: 100, reseau: 0.1, illisible: 0.15 }, 0],
+  ])('is never stuck %s', async (_, choses, appels) => {
+    for (let tirage = 1; tirage <= 60; tirage++) {
+      Object.assign(monde, { appel: false, lent: 0, illisible: 0, reseau: 0 }, choses);
+      expect(await seance(tirage, appels)).toEqual([]);
+    }
+  });
+});
