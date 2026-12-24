@@ -1,0 +1,92 @@
+name: Essai des ecrans en direct sur iPhone simule
+
+# ESSAI seulement : la vraie appli envoyee a l'App Store, passee au simulateur, avec la vraie adresse.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-ecrans-iphone.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-ecrans-iphone
+  cancel-in-progress: true
+env:
+  RUN: '51516867819'
+  VERSION: '2612240847'
+jobs:
+  iphone:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    timeout-minutes: 30
+    steps:
+      - name: l'appli de l'App Store, passee au simulateur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p sortie; gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu
+          find recu -type f | head; unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa
+          A="$(ls -d ipa/Payload/*.app | head -1)"; mv "$A" appli.app; A=appli.app
+          rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
+          plutil -extract CFBundleShortVersionString raw $A/Info.plist; plutil -extract CFBundleVersion raw $A/Info.plist
+          plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' $A/Info.plist
+          plutil -replace DTPlatformName -string iphonesimulator $A/Info.plist
+          find $A -type f | while IFS= read -r f; do
+            file -b "$f" | grep -q Mach-O || continue
+            min=$(vtool -show-build "$f" | awk '/minos/{print $2; exit}'); sdk=$(vtool -show-build "$f" | awk '/ sdk/{print $2; exit}')
+            echo "$f : $(lipo -archs "$f"), iOS $min, sdk $sdk"
+            vtool -set-build-version 7 "$min" "$sdk" -replace -output /tmp/un "$f" && cp /tmp/un "$f" && chmod +x "$f"
+          done
+          [ -d $A/Frameworks ] && find $A/Frameworks -maxdepth 1 -mindepth 1 -exec codesign -f -s - {} \;
+          codesign -f -s - $A && codesign -dv $A 2>&1 | head -5
+      - name: quatre ouvertures
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; A=appli.app
+          B=$(plutil -extract CFBundleIdentifier raw $A/Info.plist); X=$(plutil -extract CFBundleExecutable raw $A/Info.plist)
+          dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          k=max((t[0] for t in l), key=lambda n:[int(p) for p in n.split('iOS-')[1].split('-')]); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
+          dit "$(cat "$S/appareil.txt")"
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl install "$id" $A; dit "installation : $?"
+          coupe() { printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; vide; }
+          remet() { sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide; }
+          vide() { sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 2; }
+          # ouvre <nom> <ce qu'on attend dans le journal, ou rien> <secondes au plus> <secondes de plus>
+          ouvre() {
+            xcrun simctl spawn "$id" log stream --level info --style compact --predicate "process == \"$X\"" > "$S/$1.txt" 2>&1 & J=$!
+            sleep 2; xcrun simctl launch --terminate-running-process "$id" "$B" >> "$S/$1.txt" 2>&1; dit "$1 : lancee, code $?"
+            t=0; while [ $t -lt "$3" ]; do sleep 1; t=$((t+1)); [ -n "$2" ] && journal | grep -q "$2" && break; [ $t = 6 ] && xcrun simctl io "$id" screenshot "$S/$1-6s.png" >/dev/null 2>&1; done
+            sleep "$4"; xcrun simctl io "$id" screenshot "$S/$1-fin.png" >/dev/null 2>&1
+            xcrun simctl spawn "$id" launchctl list | grep -q "$B" && dit "$1 : toujours ouverte apres $((t+$4)) s" || dit "$1 : NON, fermee"
+            journal | grep -a "screens:" > "$S/$1-ecrans.txt"; tail -n +$((vus+1)) "$S/$1-ecrans.txt" | while IFS= read -r l; do dit "    $l"; done; vus=$(wc -l < "$S/$1-ecrans.txt")
+            xcrun simctl terminate "$id" "$B"; kill $J 2>/dev/null; sleep 2
+          }
+          D=$(xcrun simctl get_app_container "$id" "$B" data); vus=0
+          journal() { find "$D/Library" -name '*.log' -exec cat {} + 2>/dev/null; }
+          range() { find "$D" -path '*/ecrans/*' -maxdepth 7 2>/dev/null | sed "s|$D/||" | head -${1:-12}; }
+          coupe; ouvre 1-sans-reseau "" 25 5
+          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');"; dit "ne pas compter : $? $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"; done
+          [ -n "$(find "$D/Library/WebKit" -name 'localstorage.sqlite3')" ] || { dit "NON : je ne peux pas dire a l'appli de ne pas compter, j'arrete la"; exit 1; }
+          remet; ouvre 2-le-paquet-arrive "$VERSION is here" 70 3; dit "rangé : $(range 6 | tr '\n' ' ')"
+          ouvre 3-ecrans-corriges "screens: $VERSION" 20 45
+          coupe; ouvre 4-sans-reseau "screens: $VERSION" 20 20; remet
+          journal > "$S/journal.txt"; ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i "$X" | tee -a "$S/resume.txt"
+          cp "$HOME/Library/Logs/DiagnosticReports/$X"*.ips "$S/" 2>/dev/null
+          journal | grep -q "did not come up\|never came up\|set aside" && dit "NON : un paquet a ete abandonne"
+          [ "$(journal | grep -c "screens: $VERSION\$")" -ge 2 ] && ! journal | grep -q "did not come up\|never came up\|set aside" && dit "OK : les ecrans corriges servent, deux ouvertures de suite" || { dit "NON"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ecrans-${{ matrix.mac }}
+          path: sortie
+          retention-days: 7
