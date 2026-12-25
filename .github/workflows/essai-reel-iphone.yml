@@ -1,8 +1,8 @@
 name: Essai du robot sur un vrai iPhone, la fabrication
 
-# ESSAI seulement : fabrique le robot pour un vrai iPhone et l'emballe avec l'appli exacte envoyee a
-# l'App Store. Le paquet se donne ensuite a la main a Firebase Test Lab, qui prete les iPhone et
-# re-signe tout lui-meme.
+# ESSAI seulement : fabrique le robot pour un vrai iPhone. reel/emballer.py y met ensuite, sur le PC,
+# l'appli exacte envoyee a l'App Store ; le paquet se donne a la main a Firebase Test Lab, qui prete les
+# iPhone et re-signe tout lui-meme.
 on:
   push:
     branches: [appli-mois-essai-reel]
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-26-intel, macos-15, macos-26]
+        mac: [macos-26-intel]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -44,9 +44,7 @@ jobs:
             -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -15 /tmp/prepare.txt; exit 1; }
           ls -la /tmp/dd/Build/Products /tmp/dd/Build/Products/Debug-iphoneos
           plutil -p /tmp/dd/Build/Products/*.xctestrun
-      - name: signer sans compte et emballer avec la vraie appli
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: signer sans compte et emballer
         run: |
           set -euo pipefail
           P=/tmp/dd/Build/Products; R=$P/Debug-iphoneos/ReelUI-Runner.app
@@ -63,20 +61,13 @@ jobs:
           codesign -f -s - "$R/PlugIns/ReelUI.xctest"
           codesign -f -s - --entitlements /tmp/droits.plist "$R"
           codesign --verify --deep --verbose "$R"
-          mkdir -p paquet/Debug-iphoneos robot/Debug-iphoneos
+          mkdir -p robot/Debug-iphoneos
           cp -R "$R" robot/Debug-iphoneos/; cp $P/*.xctestrun robot/
-          cp -R robot/. paquet/
-          gh run download 51638750638 -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu
-          unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" paquet/Debug-iphoneos/app.app
-          plutil -extract CFBundleShortVersionString raw paquet/Debug-iphoneos/app.app/Info.plist
-          codesign --verify --deep --verbose paquet/Debug-iphoneos/app.app || true
-          (cd robot && zip -qry ../robot-seul.zip .); (cd paquet && zip -qry ../reel-1.1.53.zip .)
-          ls -la *.zip; unzip -l reel-1.1.53.zip | awk '{print $4}' | awk -F/ 'NF<=4' | head -30
+          (cd robot && zip -qry ../robot-seul.zip .)
+          ls -la *.zip; unzip -l robot-seul.zip | awk '{print $4}' | awk -F/ 'NF<=4' | head -30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: reel-${{ matrix.mac }}
-          path: |
-            robot-seul.zip
-            reel-1.1.53.zip
+          path: robot-seul.zip
           compression-level: 0
           retention-days: 7
