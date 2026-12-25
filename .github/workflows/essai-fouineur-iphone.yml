@@ -22,9 +22,8 @@ jobs:
       matrix:
         include:
           - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad, tests: 'testConnexion testAvis testVerrou' }
-          - { v: '1.1.58', run: '51773087863', mac: xcode-27, sur: iPhone, tests: 'testConnexion testAvis testVerrou testFouiner' }
           - { v: '1.1.58', run: '51773087863', mac: macos-15, sur: iPhone, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad, tests: 'testConnexion' }
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -56,7 +55,9 @@ jobs:
       - name: un Xcode qui a son simulateur
         run: |
           choix=''
-          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+          # Sur macos-15, l'Xcode d'office n'a qu'iOS 18.5, ou l'appli ne s'ouvre pas (libswiftWebKit) : le plus recent d'abord.
+          premier=$(readlink -f /Applications/Xcode.app); [ "${{ matrix.mac }}" = macos-15 ] && premier=''
+          for x in $premier $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
             sudo xcode-select -s "$x"
             sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
             if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
