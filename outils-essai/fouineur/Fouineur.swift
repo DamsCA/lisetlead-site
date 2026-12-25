@@ -273,7 +273,74 @@ final class Fouineur: XCTestCase {
     note("images : \(fermetures) fermeture(s)")
   }
 
-  // 4. Au hasard, le moins essaye d'abord.
+  // 4. « Importer des livres » : la fenetre Fichiers annulee, puis un EPUB et un PDF poses sur le
+  // telephone par la recette. C'est ce que notre note propose a Apple d'essayer.
+  func testImporter() {
+    continueAfterFailure = true
+    note("##### importer")
+    ouvrir()
+    toucher(["bibliothèque", "livres", "library"], 10)
+    dors(3)
+    for (tour, fichier) in ["", "essai-livre", "essai-pdf"].enumerated() {
+      if !toucher(["Import Books", "Importer des livres"], 10) { break }
+      dors(1)
+      toucher(["From Local File", "Depuis un fichier"], 4)
+      dors(3)
+      photo("fichiers-\(tour)")
+      note("fichiers : " + lire().filter { $0.genre != "texte" }.suffix(14).map { $0.nom }.joined(separator: " · "))
+      if fichier.isEmpty {
+        annuler()
+      } else {
+        if trouver([fichier], 3) == nil { toucher(["On My iPhone", "Sur mon iPhone"], 4) }
+        toucher([fichier], 6)
+        toucher(["Open", "Ouvrir"], 3)
+        dors(7)
+      }
+      photo("importe-\(tour)")
+      encoreLa("importer \(tour)")
+      note("apres l'import, a l'ecran : " + lire().filter { $0.genre != "texte" }.prefix(14).map { $0.nom }.joined(separator: " · "))
+      if tour > 0 {
+        app.terminate()
+        dors(1)
+        ouvrir()
+        toucher(["bibliothèque", "livres", "library"], 6)
+        dors(2)
+      }
+    }
+    note("importer : \(fermetures) fermeture(s)")
+  }
+
+  // 5. La voix qui continue telephone verrouille : l'autre essai que notre note demande.
+  func testVerrou() {
+    continueAfterFailure = true
+    note("##### voix et verrou")
+    ouvrir()
+    toucher(["temps", "time"], 10)
+    dors(1.5)
+    toucher(["première séance"], 10)
+    dors(14)
+    photo("voix")
+    let verrou = NSSelectorFromString("pressLockButton")
+    guard XCUIDevice.shared.responds(to: verrou) else { note("pas de bouton de verrouillage ici"); return }
+    for tour in 0..<2 {
+      XCUIDevice.shared.perform(verrou)
+      dors(35)
+      note("verrouille 35 s, etat \(app.state.rawValue) (1 = fermee)")
+      if app.state == .notRunning { encoreLa("verrouille") }
+      XCUIDevice.shared.perform(verrou)
+      dors(1.5)
+      photo("ecran-verrouille-\(tour)")
+      let bas = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99))
+      bas.press(forDuration: 0.05, thenDragTo: sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+      dors(3)
+      photo("deverrouille-\(tour)")
+      encoreLa("deverrouille")
+      dors(5)
+    }
+    note("verrou : \(fermetures) fermeture(s)")
+  }
+
+  // 6. Au hasard, le moins essaye d'abord.
   func testFouiner() {
     continueAfterFailure = true
     note("##### au hasard, \(Int(duree)) s")

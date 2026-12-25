@@ -84,12 +84,17 @@ jobs:
           done
           [ $m = 1 ] || { dit "je ne peux pas dire a l'appli de ne pas compter : j'arrete la"; exit 1; }
           sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide
+          # Deux livres d'essai dans l'appli Fichiers, « Sur mon iPhone ».
+          xcrun simctl launch "$id" com.apple.DocumentsApp >/dev/null; sleep 8; xcrun simctl terminate "$id" com.apple.DocumentsApp
+          G=$(xcrun simctl get_app_container "$id" com.apple.DocumentsApp groups | awk -F'\t' '/FileProvider.LocalStorage/{print $2}')
+          F=apps/readest-app/src/__tests__/fixtures/data
+          if [ -n "$G" ]; then mkdir -p "$G/File Provider Storage"; cp $F/sample-alice.epub "$G/File Provider Storage/essai-livre.epub"; cp $F/sample-alice.pdf "$G/File Provider Storage/essai-pdf.pdf"; dit "livres d'essai poses"; else dit "pas de dossier Fichiers"; fi
           touch /tmp/debut
           xcrun simctl spawn "$id" log stream --style compact --predicate 'eventMessage CONTAINS[c] "usage description" OR eventMessage CONTAINS "privacy-sensitive"' > "$S/autorisations.txt" 2>&1 &
           (cd outils-essai/fouineur && xcodegen generate --quiet --spec fouineur-project.yml)
           P="-project outils-essai/fouineur/Fouineur.xcodeproj -scheme FouineurUI -destination id=$id -derivedDataPath /tmp/dd"
           xcodebuild build-for-testing $P > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -5 /tmp/prepare.txt; exit 1; }
-          for t in testFermer testConnexion testAvis testImages testFouiner; do
+          for t in testFermer testConnexion testAvis testImages testImporter testVerrou testFouiner; do
             mkdir -p "$S/$t"
             TEST_RUNNER_ESSAI_SORTIE="$S/$t" TEST_RUNNER_ESSAI_DUREE=480 xcodebuild test-without-building $P -only-testing:FouineurUI/Fouineur/$t > "$S/$t/xcodebuild.txt" 2>&1
             grep -E "error:|\*\* TEST" "$S/$t/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8
