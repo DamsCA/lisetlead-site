@@ -207,19 +207,48 @@ final class Fouineur: XCTestCase {
     }
   }
 
-  // La question du telephone au moment de se connecter. Une fois sur deux on continue (une page web
-  // s'ouvre, on l'annule ensuite), sinon on refuse. Rien n'est jamais tape dans la page de Google.
-  func reponseConnexion(_ i: Int) {
+  // La question du telephone au moment de se connecter : continuer (une page web s'ouvre, on la referme
+  // ensuite) ou refuser. Rien n'est jamais tape dans la page de Google ni dans celle d'Apple.
+  func reponseConnexion(continuer: Bool) {
     let a = sb.alerts.firstMatch
-    guard a.waitForExistence(timeout: 4) else { return }
+    guard a.waitForExistence(timeout: 5) else {
+      note("le telephone ne demande rien")
+      return
+    }
     let l = a.buttons.allElementsBoundByIndex
-    let oui = i % 2 == 0 ? l.first(where: { ["Continue", "Continuer"].contains($0.label) }) : nil
+    let oui = continuer ? l.first(where: { ["Continue", "Continuer"].contains($0.label) }) : nil
     let non = l.first(where: { ["Cancel", "Annuler", "Close", "Fermer", "Not Now", "Plus tard"].contains($0.label) })
+    note("le telephone demande « \(a.label.prefix(110)) » ; boutons : " + l.map { $0.label }.joined(separator: " · "))
+    photo("question")
     guard let b = oui ?? non ?? l.first else { return }
-    note("le telephone demande « \(a.label.prefix(90)) » : \(b.label)")
+    note("je reponds « \(b.label) »")
     faire(b.label) { b.tap() }
     dors(3)
   }
+
+  // La page de Google appartient a Safari, pas a l'appli : le robot ne voit sa croix que la-bas.
+  func fermerFenetre() {
+    for id in ["com.apple.SafariViewService", "com.apple.AuthKitUIService"] {
+      let web = XCUIApplication(bundleIdentifier: id)
+      guard web.state == .runningForeground || web.state == .runningBackground else { continue }
+      let l = web.buttons.allElementsBoundByIndex.prefix(16)
+      note("fenetre de \(id), boutons : " + l.map { $0.label }.joined(separator: " · "))
+      if let b = l.first(where: { ["Cancel", "Close", "Annuler", "Fermer"].contains($0.label) && $0.isHittable }) {
+        note("je touche « \(b.label) »")
+        faire("fermer la fenetre") { b.tap() }
+        dors(2)
+        if surLaPage() { return }
+      }
+    }
+    annuler()
+    if !surLaPage() {
+      note("je touche la croix a l'aveugle, en haut a gauche")
+      faire("croix") { ou(CGPoint(x: 38, y: 110)).tap() }
+      dors(2)
+    }
+  }
+
+  func surLaPage() -> Bool { trouver(["with Google", "avec Google"], 3) != nil }
 
   // La page de connexion se trouve dans le menu (trois traits), en haut a droite de la bibliotheque.
   // Le lien « Sign in to sync your library » est cache sous la barre du bas : le toucher ne fait rien.
@@ -237,7 +266,8 @@ final class Fouineur: XCTestCase {
     toucher(["Sign In", "Se connecter"], 6)
   }
 
-  // 1. L'ecran de connexion : Google, Apple, puis Google clavier ouvert (le cas de Readest).
+  // 1. L'ecran de connexion : la page de Google ouverte puis refermee, celle d'Apple, Google refuse,
+  // puis les deux clavier ouvert (le cas de Readest).
   func testConnexion() {
     continueAfterFailure = true
     note("##### connexion")
@@ -246,19 +276,33 @@ final class Fouineur: XCTestCase {
     dors(3)
     photo("connexion")
     note("page de connexion : " + lire().filter { $0.genre != "texte" }.prefix(12).map { $0.nom }.joined(separator: " · "))
-    for (i, qui) in ["Google", "Apple", "Google"].enumerated() {
-      if i == 2, let champ = lire().first(where: { $0.genre == "champ" }) {
+    let tours: [(String, Bool, Bool)] = [
+      ("Google", true, false), ("Apple", false, false), ("Google", false, false), ("Google", true, true), ("Apple", false, true),
+    ]
+    for (i, (qui, continuer, clavier)) in tours.enumerated() {
+      note("--- \(qui), \(continuer ? "continuer" : "refuser"), clavier \(clavier ? "ouvert" : "ferme")")
+      if !surLaPage() {
+        note("la page de connexion n'est plus la : je rouvre l'appli")
+        app.terminate()
+        dors(1)
+        ouvrir()
+        allerSeConnecter()
+        dors(3)
+      }
+      if clavier, let champ = lire().first(where: { $0.genre == "champ" }) {
         faire("champ") { ou(champ.point).tap() }
         if app.keyboards.count > 0 { app.typeText("a") }
       }
-      if !toucher([qui], 8) { continue }
+      if !toucher(["with \(qui)", "avec \(qui)"], 8) { continue }
       dors(1.5)
-      reponseConnexion(i)
-      photo("connexion-\(qui)-\(i)")
-      note("apres « \(qui) », a l'ecran : " + lire().filter { $0.genre != "texte" }.prefix(10).map { $0.nom }.joined(separator: " · "))
-      annuler()
-      dors(1.5)
+      reponseConnexion(continuer: continuer)
+      dors(continuer ? 8 : 2)
+      photo("fenetre-\(qui)-\(i)")
+      note("apres « \(qui) », etat \(app.state.rawValue), a l'ecran : " + lire().filter { $0.genre != "texte" }.prefix(10).map { $0.nom }.joined(separator: " · "))
+      if !surLaPage() { fermerFenetre() }
       encoreLa("retour de \(qui)")
+      photo("retour-\(qui)-\(i)")
+      note("retour de \(qui) : \(surLaPage() ? "la page de connexion est la" : "la page de connexion n'est PAS la")")
     }
     note("connexion : \(fermetures) fermeture(s)")
   }

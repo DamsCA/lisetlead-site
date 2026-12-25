@@ -24,6 +24,7 @@ jobs:
           - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
           - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad, tests: 'testConnexion testAvis testVerrou' }
           - { v: '1.1.58', run: '51773087863', mac: xcode-27, sur: iPhone, tests: 'testConnexion testAvis testVerrou testFouiner' }
+          - { v: '1.1.58', run: '51773087863', mac: macos-15, sur: iPhone, tests: 'testConnexion' }
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -82,12 +83,15 @@ jobs:
           # Ne pas compter dans l'audience : la meme marque que sur mon navigateur, posee sans reseau.
           vide() { sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1; }
           printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; vide
-          xcrun simctl launch "$id" $B; sleep 25; xcrun simctl terminate "$id" $B; sleep 1
-          D=$(xcrun simctl get_app_container "$id" $B data); m=0
+          # Un Mac lent met parfois plus d'une minute a afficher la premiere page : on attend qu'elle existe.
+          D=$(xcrun simctl get_app_container "$id" $B data); m=0; xcrun simctl launch "$id" $B
+          for t in $(seq 5 5 150); do sleep 5; [ $t -ge 25 ] && [ "$(find "$D/Library/WebKit" -name 'localstorage.sqlite3' 2>/dev/null | wc -l)" -gt 0 ] && break; done
+          dit "premiere ouverture : $t s, l'appli tourne : $(xcrun simctl spawn "$id" launchctl list | grep -c "$B")"
+          xcrun simctl terminate "$id" $B; sleep 1
           for f in $(find "$D/Library/WebKit" -name 'localstorage.sqlite3'); do
             sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');" && m=1
           done
-          [ $m = 1 ] || { dit "je ne peux pas dire a l'appli de ne pas compter : j'arrete la"; exit 1; }
+          [ $m = 1 ] || { dit "je ne peux pas dire a l'appli de ne pas compter : j'arrete la"; mkdir -p "$S/plantages"; cp ~/Library/Logs/DiagnosticReports/*.ips "$S/plantages/" 2>/dev/null; exit 1; }
           sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide
           # Deux livres d'essai dans l'appli Fichiers, « Sur mon iPhone ».
           xcrun simctl launch "$id" com.apple.DocumentsApp >/dev/null; sleep 8; xcrun simctl terminate "$id" com.apple.DocumentsApp
