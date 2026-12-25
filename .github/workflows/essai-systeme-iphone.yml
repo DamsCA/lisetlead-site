@@ -38,10 +38,7 @@ jobs:
       matrix:
         include:
           - { d: 'iPhone8,1', v: '15' }
-          - { d: 'iPhone12,1', v: '18.4' }
-          - { d: 'iPhone12,1', v: '18.5' }
-          - { d: 'iPad11,3', v: '18.7' }
-          - { d: 'iPhone14,6', v: '26' }
+          - { d: 'iPad7,11', v: '18' }
     name: ${{ matrix.d }} iOS ${{ matrix.v }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -56,9 +53,14 @@ jobs:
           v='${{ matrix.v }}'; l=[f for f in json.load(sys.stdin)['firmwares'] if (f['version']+'.').startswith(v+'.')]
           l.sort(key=lambda f:[int(x) for x in f['version'].split('.')]); f=l[-1]; print(f['version'],f['buildid'],f['url'])")
           echo "${{ matrix.d }} : iOS $v ($b)"; echo "$v" > /tmp/v
-          # L'outil ne cree pas lui-meme le dossier ou il ecrit.
-          mkdir -p "/mnt/t/sorti/${b}__${{ matrix.d }}" "/mnt/t/sorti/${b}__${{ matrix.d }}_6"
-          sudo docker run --rm --privileged -v /mnt/t:/data blacktop/ipsw extract --dyld --remote --output /data/sorti "$u" 2>&1 | tail -15
+          # Avant iOS 16, l'outil ne sait pas lire a distance : on telecharge tout le fichier d'Apple.
+          t="$u"; loin=--remote; if [ "${v%%.*}" -lt 16 ]; then curl -sSL -o /mnt/t/tout.ipsw "$u"; ls -la /mnt/t; t=/data/tout.ipsw; loin=; fi
+          # L'outil ne cree pas lui-meme le dossier ou il ecrit : au premier refus, on le cree et on recommence.
+          for essai in 1 2 3; do
+            sudo docker run --rm --privileged -v /mnt/t:/data blacktop/ipsw extract --dyld $loin --output /data/sorti "$t" > /tmp/sortie.txt 2>&1
+            tail -3 /tmp/sortie.txt; [ -n "$(find /mnt/t/sorti -name 'dyld_shared_cache*' -size +1M 2>/dev/null | head -1)" ] && break
+            m=$(grep -o "/data/sorti/[^/ ']*/" /tmp/sortie.txt | head -1); [ -n "$m" ] && sudo mkdir -p "/mnt/t${m#/data}"
+          done
           sudo chmod -R a+rX /mnt/t; find /mnt/t/sorti -name 'dyld_shared_cache*' | head -5; du -sh /mnt/t/sorti
       - name: la recherche que fait le telephone au lancement
         run: |
