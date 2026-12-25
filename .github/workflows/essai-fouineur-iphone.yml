@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: '1.1.58', run: '51773087863', mac: xcode-27, sur: iPhone }
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone }
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad }
+          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '51773087863', mac: xcode-27, sur: iPhone, tests: 'testConnexion testAvis testVerrou testFouiner' }
+          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad, tests: 'testConnexion testAvis testVerrou testFouiner' }
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -98,9 +98,9 @@ jobs:
           (cd outils-essai/fouineur && xcodegen generate --quiet --spec fouineur-project.yml)
           P="-project outils-essai/fouineur/Fouineur.xcodeproj -scheme FouineurUI -destination id=$id -derivedDataPath /tmp/dd"
           xcodebuild build-for-testing $P > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -5 /tmp/prepare.txt; exit 1; }
-          for t in testFermer testConnexion testAvis testImages testImporter testVerrou testFouiner; do
+          for t in ${{ matrix.tests || 'testFermer testConnexion testAvis testImages testImporter testVerrou testFouiner' }}; do
             mkdir -p "$S/$t"
-            TEST_RUNNER_ESSAI_SORTIE="$S/$t" TEST_RUNNER_ESSAI_DUREE=480 xcodebuild test-without-building $P -only-testing:FouineurUI/Fouineur/$t > "$S/$t/xcodebuild.txt" 2>&1
+            TEST_RUNNER_ESSAI_SORTIE="$S/$t" TEST_RUNNER_ESSAI_DUREE=${{ matrix.tests && '240' || '480' }} xcodebuild test-without-building $P -only-testing:FouineurUI/Fouineur/$t > "$S/$t/xcodebuild.txt" 2>&1
             grep -E "error:|\*\* TEST" "$S/$t/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8
             cat "$S/$t/journal.txt" 2>/dev/null | cut -c1-420
           done

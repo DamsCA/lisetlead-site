@@ -10,6 +10,7 @@ final class Fouineur: XCTestCase {
   let sortie = ProcessInfo.processInfo.environment["ESSAI_SORTIE"] ?? "/tmp/fouineur"
   let duree = Double(ProcessInfo.processInfo.environment["ESSAI_DUREE"] ?? "420") ?? 420
   var derniers: [String] = []
+  var sortes = Set<String>()
   var essais: [String: Int] = [:]
   var fermetures = 0
   var clicks = 0
@@ -65,14 +66,19 @@ final class Fouineur: XCTestCase {
     func voir(_ e: XCUIElementSnapshot) {
       var genre = ""
       switch e.elementType {
-      case .button, .menuItem, .tab: genre = "bouton"
+      case .button, .menuItem, .tab, .popUpButton, .menuButton, .disclosureTriangle: genre = "bouton"
       case .link: genre = "lien"
       case .switch, .checkBox, .radioButton, .toggle: genre = "case"
       case .textField, .secureTextField, .textView, .searchField: genre = "champ"
       case .image: genre = "image"
       case .cell: genre = "cellule"
       case .staticText: genre = "texte"
-      default: break
+      default:
+        // Les menus en haut de la bibliotheque : l'iPhone leur donne une sorte a part, on les garde par leur nom.
+        if ["Settings Menu", "Menu des paramètres", "Import Books", "Importer des livres"].contains(e.label) {
+          genre = "bouton"
+          if sortes.insert(e.label).inserted { note("sorte de « \(e.label) » : \(e.elementType.rawValue)") }
+        }
       }
       if !genre.isEmpty {
         let f = e.frame.intersection(ecran)
@@ -204,12 +210,28 @@ final class Fouineur: XCTestCase {
     dors(3)
   }
 
+  // La page de connexion se trouve dans le menu (trois traits), en haut a droite de la bibliotheque.
+  // Le lien « Sign in to sync your library » est cache sous la barre du bas : le toucher ne fait rien.
+  func allerSeConnecter() {
+    let menu = ["Settings Menu", "Menu des paramètres"]
+    if trouver(menu, 4) != nil {
+      toucher(menu, 2)
+    } else if let loupe = lire().first(where: { ["Search", "Rechercher"].contains($0.nom) && $0.genre != "texte" }) {
+      note("le menu n'a pas de nom ici : je touche a droite de la loupe (\(Int(loupe.point.x)), \(Int(loupe.point.y)))")
+      faire("menu") { ou(CGPoint(x: loupe.point.x + 52, y: loupe.point.y)).tap() }
+    }
+    dors(1)
+    photo("menu")
+    note("menu : " + lire().filter { $0.genre != "texte" }.prefix(16).map { $0.nom }.joined(separator: " · "))
+    toucher(["Sign In", "Se connecter"], 6)
+  }
+
   // 1. L'ecran de connexion : Google, Apple, puis Google clavier ouvert (le cas de Readest).
   func testConnexion() {
     continueAfterFailure = true
     note("##### connexion")
     ouvrir()
-    toucher(["Sign in to sync", "Connectez-vous", "Se connecter"], 10)
+    allerSeConnecter()
     dors(3)
     photo("connexion")
     note("page de connexion : " + lire().filter { $0.genre != "texte" }.prefix(12).map { $0.nom }.joined(separator: " · "))
