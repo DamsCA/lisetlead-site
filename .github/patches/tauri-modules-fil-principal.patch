@@ -1,0 +1,28 @@
+diff --git a/crates/tauri/mobile/ios-api/Sources/Tauri/Tauri.swift b/crates/tauri/mobile/ios-api/Sources/Tauri/Tauri.swift
+index 82818c6..24dcae9 100644
+--- a/crates/tauri/mobile/ios-api/Sources/Tauri/Tauri.swift
++++ b/crates/tauri/mobile/ios-api/Sources/Tauri/Tauri.swift
+@@ -22,6 +22,11 @@ public class PluginManager {
+   public var viewController: UIViewController?
+   var plugins: [String: PluginHandle] = [:]
+   var ipcDispatchQueue = DispatchQueue(label: "ipc")
++  // They call UIKit without going to the main thread themselves. On the ipc queue, a
++  // vibration could stop the whole app (plugins-workspace issue 2471).
++  private let mainThreadPlugins: Set<String> = [
++    "haptics", "opener", "sign-in-with-apple", "device-info",
++  ]
+   public var isSimEnvironment: Bool {
+     #if targetEnvironment(simulator)
+       return true
+@@ -58,7 +63,10 @@ public class PluginManager {
+ 
+   func invoke(name: String, invoke: Invoke) {
+     if let plugin = plugins[name] {
+-      ipcDispatchQueue.async {
++      // Who calls from the main thread waits there for the answer: it keeps the ipc queue.
++      let onMain = mainThreadPlugins.contains(name) && !Thread.isMainThread
++      let queue = onMain ? DispatchQueue.main : ipcDispatchQueue
++      queue.async {
+         let selectorWithCompletionHandler = Selector(("\(invoke.command):completionHandler:"))
+         let selectorWithThrows = Selector(("\(invoke.command):error:"))
+ 

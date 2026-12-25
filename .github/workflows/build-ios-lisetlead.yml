@@ -63,6 +63,11 @@ jobs:
       # another (tauri issue 16751): when the reading aloud starts, for instance.
       - name: patch tauri (a listener added while an event is sent)
         run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-ecoutes-iphone.patch"
+      # The page's calls run on a queue of their own, and four plugins touch the screen or
+      # the vibrator from there: Apple wants it from the main thread. A vibration sent from
+      # elsewhere has stopped the whole app on a real iPhone (plugins-workspace issue 2471).
+      - name: patch tauri (vibrations, links and Sign in with Apple on the main thread)
+        run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-modules-fil-principal.patch"
       # The App Store only takes apps built with a recent iOS SDK.
       - name: newest stable Xcode
         run: |

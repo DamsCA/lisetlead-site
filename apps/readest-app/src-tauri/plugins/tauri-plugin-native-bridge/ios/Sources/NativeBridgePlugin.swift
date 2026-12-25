@@ -813,7 +813,15 @@ class NativeBridgePlugin: Plugin {
 
   @objc public func auth_with_safari(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SafariAuthRequestArgs.self)
-    let authUrl = URL(string: args.authUrl)!
+    // The page's calls come on the ipc queue; a window opens from the main thread.
+    DispatchQueue.main.async { self.openAuthSession(args, invoke) }
+  }
+
+  private func openAuthSession(_ args: SafariAuthRequestArgs, _ invoke: Invoke) {
+    guard let authUrl = URL(string: args.authUrl) else {
+      invoke.reject("Invalid sign-in address")
+      return
+    }
     // The callback comes back on the app's own scheme, the one in the
     // OAuth « redirect_to » (lisetlead:// for Lis et Lead, 21 Dec 2026).
     let redirectTo = URLComponents(url: authUrl, resolvingAgainstBaseURL: false)?
