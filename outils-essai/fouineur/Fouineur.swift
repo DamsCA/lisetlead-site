@@ -190,26 +190,42 @@ final class Fouineur: XCTestCase {
     }
   }
 
-  // 1. L'ecran de connexion, clavier ouvert, puis Google et Apple : le cas de Readest.
+  // La question du telephone au moment de se connecter. Une fois sur deux on continue (une page web
+  // s'ouvre, on l'annule ensuite), sinon on refuse. Rien n'est jamais tape dans la page de Google.
+  func reponseConnexion(_ i: Int) {
+    let a = sb.alerts.firstMatch
+    guard a.waitForExistence(timeout: 4) else { return }
+    let l = a.buttons.allElementsBoundByIndex
+    let oui = i % 2 == 0 ? l.first(where: { ["Continue", "Continuer"].contains($0.label) }) : nil
+    let non = l.first(where: { ["Cancel", "Annuler", "Close", "Fermer", "Not Now", "Plus tard"].contains($0.label) })
+    guard let b = oui ?? non ?? l.first else { return }
+    note("le telephone demande « \(a.label.prefix(90)) » : \(b.label)")
+    faire(b.label) { b.tap() }
+    dors(3)
+  }
+
+  // 1. L'ecran de connexion : Google, Apple, puis Google clavier ouvert (le cas de Readest).
   func testConnexion() {
     continueAfterFailure = true
     note("##### connexion")
     ouvrir()
-    toucher(["compte", "account"])
-    dors(2)
+    toucher(["Sign in to sync", "Connectez-vous", "Se connecter"], 10)
+    dors(3)
     photo("connexion")
-    for (i, qui) in ["Google", "Apple", "Google", "Google"].enumerated() {
-      if let champ = lire().first(where: { $0.genre == "champ" }) {
+    note("page de connexion : " + lire().filter { $0.genre != "texte" }.prefix(12).map { $0.nom }.joined(separator: " · "))
+    for (i, qui) in ["Google", "Apple", "Google"].enumerated() {
+      if i == 2, let champ = lire().first(where: { $0.genre == "champ" }) {
         faire("champ") { ou(champ.point).tap() }
         if app.keyboards.count > 0 { app.typeText("a") }
       }
       if !toucher([qui], 8) { continue }
-      dors(2.5)
+      dors(1.5)
+      reponseConnexion(i)
       photo("connexion-\(qui)-\(i)")
-      if !alerte() { annuler() }
+      note("apres « \(qui) », a l'ecran : " + lire().filter { $0.genre != "texte" }.prefix(10).map { $0.nom }.joined(separator: " · "))
+      annuler()
       dors(1.5)
       encoreLa("retour de \(qui)")
-      annuler()
     }
     note("connexion : \(fermetures) fermeture(s)")
   }
@@ -249,11 +265,11 @@ final class Fouineur: XCTestCase {
     note("##### images")
     ouvrir()
     for page in 0..<3 {
-      if page == 1 { toucher(["compte", "account"], 6) }
+      if page == 1 { toucher(["Sign in to sync", "Connectez-vous", "Se connecter"], 6) }
       if page == 2 {
         app.terminate()
         ouvrir()
-        toucher(["temps", "time"], 6)
+        toucher(["30 séances", "pas le temps"], 6)
       }
       dors(2)
       for c in lire().filter({ $0.genre == "image" }).prefix(4) {
@@ -311,15 +327,23 @@ final class Fouineur: XCTestCase {
   }
 
   // 5. La voix qui continue telephone verrouille : l'autre essai que notre note demande.
+  // La premiere seance du mois, lue a voix haute, depuis la carte en haut de la bibliotheque.
+  func ecouterLaSeance() {
+    toucher(["30 séances", "pas le temps"], 10)
+    dors(2)
+    if trouver(["première séance", "Écouter,"], 2) == nil { toucher(["pas le temps"], 3) }
+    dors(1)
+    toucher(["première séance", "Écouter,"], 8)
+    dors(14)
+    photo("voix")
+    note("la voix : " + lire().filter { $0.genre != "texte" }.prefix(10).map { $0.nom }.joined(separator: " · "))
+  }
+
   func testVerrou() {
     continueAfterFailure = true
     note("##### voix et verrou")
     ouvrir()
-    toucher(["temps", "time"], 10)
-    dors(1.5)
-    toucher(["première séance"], 10)
-    dors(14)
-    photo("voix")
+    ecouterLaSeance()
     let verrou = NSSelectorFromString("pressLockButton")
     guard XCUIDevice.shared.responds(to: verrou) else { note("pas de bouton de verrouillage ici"); return }
     for tour in 0..<2 {

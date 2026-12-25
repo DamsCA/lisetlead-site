@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: '1.1.53', run: '51638750638', mac: macos-26, sur: iPhone }
-          - { v: '1.1.53', run: '51638750638', mac: xcode-27, sur: iPhone }
-          - { v: '1.1.53', run: '51638750638', mac: macos-26, sur: iPad }
-    timeout-minutes: 50
+          - { v: '1.1.58', run: '51773087863', mac: xcode-27, sur: iPhone }
+          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone }
+          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad }
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: l'appli de l'App Store, passee au simulateur, et xcodegen
@@ -32,6 +32,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail; mkdir -p sortie
+          # L'appli finit peut-etre de se fabriquer : on l'attend ici, pour garder ce Mac.
+          for i in $(seq 1 90); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name' | grep -cx lisetlead-ios >/dev/null && break; sleep 20
+          done
           gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu
           unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" appli.app; A=appli.app
           rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
