@@ -21,9 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: '1.1.58', run: '51813901754', mac: macos-26-intel, sur: iPhone, tests: 'testConnexion' }
-          - { v: '1.1.58', run: '51813901754', mac: macos-26-intel, sur: iPad, tests: 'testConnexion' }
-          - { v: '1.1.58', run: '51813901754', mac: macos-15-intel, sur: iPhone, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '51822275692', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -33,17 +31,19 @@ jobs:
         run: |
           set -uo pipefail; mkdir -p sortie
           # L'appli finit peut-etre de se fabriquer : on l'attend ici, pour garder ce Mac.
-          # Un Mac Intel ne sait pas ouvrir l'appli de l'App Store : il lui faut celle d'essai-appli-simulee.yml.
-          art=lisetlead-ios; case '${{ matrix.mac }}' in *-intel) art=appli-simulee;; esac
+          # L'appli fabriquee pour ce Mac par essai-appli-simulee.yml si cet essai en a une, sinon celle de l'App Store.
+          art=''
           for i in $(seq 1 90); do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name' | grep -cx $art >/dev/null && break; sleep 20
+            l=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name')
+            for a in "appli-simulee-$(uname -m)" lisetlead-ios; do grep -qx "$a" <<<"$l" && art=$a && break 2; done; sleep 20
           done
-          gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n $art -D recu
+          [ -n "$art" ] || { echo "aucune appli dans l'essai ${{ matrix.run }}"; exit 1; }
+          gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n "$art" -D recu
           curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-          if [ $art = appli-simulee ]; then
+          if [ "$art" != lisetlead-ios ]; then
             ditto -x -k recu/appli-simulee.zip ipa; mv "$(ls -d ipa/*.app | head -1)" appli.app
-            echo "$(plutil -extract CFBundleShortVersionString raw appli.app/Info.plist) ($(plutil -extract CFBundleVersion raw appli.app/Info.plist)), pour Mac Intel" | tee sortie/version.txt
+            echo "$(plutil -extract CFBundleShortVersionString raw appli.app/Info.plist) ($(plutil -extract CFBundleVersion raw appli.app/Info.plist)), fabriquee pour $(uname -m)" | tee sortie/version.txt
             exit 0
           fi
           unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" appli.app; A=appli.app

@@ -231,10 +231,12 @@ final class Fouineur: XCTestCase {
     for id in ["com.apple.SafariViewService", "com.apple.AuthKitUIService"] {
       let web = XCUIApplication(bundleIdentifier: id)
       guard web.state == .runningForeground || web.state == .runningBackground else { continue }
-      let l = web.buttons.allElementsBoundByIndex.prefix(16)
-      note("fenetre de \(id), boutons : " + l.map { $0.label }.joined(separator: " · "))
-      if let b = l.first(where: { ["Cancel", "Close", "Annuler", "Fermer"].contains($0.label) && $0.isHittable }) {
-        note("je touche « \(b.label) »")
+      // On vise la croix par son nom : pendant que le clavier monte, la liste des boutons change sous le
+      // robot, et la lire en entier l'a deja fait echouer (25/12, iPad).
+      let b = web.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Close", "Annuler", "Fermer"])).firstMatch
+      note("fenetre de \(id), croix : \(b.waitForExistence(timeout: 5))")
+      if b.exists && b.isHittable {
+        note("je touche la croix")
         faire("fermer la fenetre") { b.tap() }
         dors(2)
         if surLaPage() { return }
