@@ -15,15 +15,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   fouineur:
-    name: ${{ matrix.v }} ${{ matrix.mac }}
+    name: ${{ matrix.v }} ${{ matrix.mac }} ${{ matrix.sur }}
     runs-on: ${{ matrix.mac }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { v: '1.1.53', run: '51638750638', mac: macos-26 }
-          - { v: '1.1.53', run: '51638750638', mac: xcode-27 }
-          - { v: '1.1.53', run: '51638750638', mac: macos-15 }
+          - { v: '1.1.53', run: '51638750638', mac: macos-26, sur: iPhone }
+          - { v: '1.1.53', run: '51638750638', mac: xcode-27, sur: iPhone }
+          - { v: '1.1.53', run: '51638750638', mac: macos-26, sur: iPad }
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -65,7 +65,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
-          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Duo' not in x['name']]
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('${{ matrix.sur }}') and 'Duo' not in x['name']]
           k=max((t[0] for t in l), key=lambda n:[int(p) for p in n.split('iOS-')[1].split('-')]); l=[x for v,x in l if v==k]
           l.sort(key=lambda x:('Pro' in x['name'], 'Max' in x['name'], x['name']))
           sys.stderr.write(k.split('.')[-1]+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
@@ -119,6 +119,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: fouineur-${{ matrix.v }}-${{ matrix.mac }}
+          name: fouineur-${{ matrix.v }}-${{ matrix.mac }}-${{ matrix.sur }}
           path: sortie
           retention-days: 7
