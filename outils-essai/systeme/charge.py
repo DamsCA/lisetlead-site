@@ -4,7 +4,7 @@ sys.setrecursionlimit(5000)
 fichiers = [f for f in sorted(glob.glob(sys.argv[1] + '/**/dyld_shared_cache_arm64*', recursive=True)) if not f.endswith(('.map', '.symbols', '.a2s', '.atlas'))]
 principal = min(fichiers, key=len); zones = []
 for f in fichiers:
-    m = mmap.mmap(open(f, 'rb').fileno(), 0, access=mmap.ACCESS_READ)
+    with open(f, 'rb') as h: m = mmap.mmap(h.fileno(), 0, access=mmap.ACCESS_READ)
     if m[:7] != b'dyld_v1': continue
     if f == principal: tete = m
     o, n = struct.unpack_from('<2I', m, 0x10); zones += [struct.unpack_from('<3Q', m, o + 32 * i) + (m,) for i in range(n)]
