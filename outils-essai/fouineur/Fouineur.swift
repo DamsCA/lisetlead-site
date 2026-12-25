@@ -11,6 +11,7 @@ final class Fouineur: XCTestCase {
   let duree = Double(ProcessInfo.processInfo.environment["ESSAI_DUREE"] ?? "420") ?? 420
   var derniers: [String] = []
   var sortes = Set<String>()
+  var cadre = false
   var essais: [String: Int] = [:]
   var fermetures = 0
   var clicks = 0
@@ -55,7 +56,16 @@ final class Fouineur: XCTestCase {
   }
 
   func ou(_ p: CGPoint) -> XCUICoordinate {
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: p.x, dy: p.y))
+    let zero = CGVector(dx: 0, dy: 0)
+    // Un iPad montre une appli d'iPhone agrandie, dans une fenetre centree : il faut passer a l'echelle de l'ecran.
+    let a = app.frame, e = sb.frame
+    if UIDevice.current.model.hasPrefix("iPad"), a.width > 0, a.width < e.width {
+      let k = min(e.width / a.width, e.height / a.height)
+      if !cadre { cadre = true; note("cadres : appli \(a), ecran \(e), echelle \(k)") }
+      return sb.coordinate(withNormalizedOffset: zero).withOffset(
+        CGVector(dx: (e.width - a.width * k) / 2 + p.x * k, dy: (e.height - a.height * k) / 2 + p.y * k))
+    }
+    return app.coordinate(withNormalizedOffset: zero).withOffset(CGVector(dx: p.x, dy: p.y))
   }
 
   // Tout ce qui se touche a l'ecran, lu en une seule fois.
