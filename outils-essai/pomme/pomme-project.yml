@@ -1,0 +1,33 @@
+name: Pomme
+options: { deploymentTarget: { iOS: "15.0" } }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  Pomme:
+    type: application
+    platform: iOS
+    sources: [sources]
+    settings:
+      base:
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.app
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Pomme.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        AD_HOC_CODE_SIGNING_ALLOWED: YES
+  PommeUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PommeUI.swift]
+    dependencies: [{ target: Pomme }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.pommeui
+        TEST_TARGET_NAME: Pomme
+schemes:
+  PommeUI:
+    build: { targets: { Pomme: all, PommeUI: [test] } }
+    test: { targets: [PommeUI] }

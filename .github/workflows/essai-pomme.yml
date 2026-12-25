@@ -1,0 +1,74 @@
+name: Essai de la fenetre « Se connecter avec Apple »
+
+# ESSAI seulement : le vrai module de l'appli et la vraie partie Swift de Tauri (avec sa reparation),
+# dans une toute petite appli compilee pour le simulateur. Contrairement a l'appli de l'App Store passee
+# au simulateur, elle garde le droit « Se connecter avec Apple », donc la fenetre d'Apple s'ouvre ;
+# et elle tourne sur les Mac Intel, presque toujours libres.
+on:
+  push:
+    branches: [appli-mois-essai-reel]
+    paths: ['.github/workflows/essai-pomme.yml', 'outils-essai/pomme/**']
+permissions:
+  contents: read
+jobs:
+  pomme:
+    name: fenetre d'Apple ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26-intel, macos-15-intel]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          sparse-checkout: outils-essai/pomme
+      - name: xcodegen et un Xcode qui a son simulateur
+        run: |
+          set -uo pipefail
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          choix=''
+          for x in $(readlink -f /Applications/Xcode.app) $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"; sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          echo "choix : $choix"; xcodebuild -version; xcrun simctl list runtimes available
+      - name: la petite appli et le robot
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; mkdir -p "$S"; dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          sdk='iOS-'+'$(xcrun --sdk iphonesimulator --show-sdk-version)'.replace('.','-'); l=[t for t in l if t[0].endswith(sdk)] or l
+          l.sort(key=lambda t:('Pro' in t[1]['name'],'Max' in t[1]['name'],t[1]['name'])); sys.stderr.write(l[0][0].split('.')[-1]+' '+l[0][1]['name']+chr(10)); print(l[0][1]['udid'])" 2>"$S/appareil.txt")
+          dit "$(cat "$S/appareil.txt")"; xcrun simctl bootstatus "$id" -b | tail -1; dit "demarre"
+          cd outils-essai/pomme && xcodegen generate --quiet --spec pomme-project.yml
+          P="-project Pomme.xcodeproj -scheme PommeUI -destination id=$id -derivedDataPath /tmp/dd"
+          xcodebuild build-for-testing $P > "$S/prepare.txt" 2>&1 || { grep -E 'error' "$S/prepare.txt" | sort -u | head -20; tail -5 "$S/prepare.txt"; exit 1; }
+          A=/tmp/dd/Build/Products/Debug-iphonesimulator/Pomme.app; dit "fabriquee"
+          for f in "$A/Pomme" "$A/Pomme.debug.dylib"; do [ -f "$f" ] && { echo "$f"; otool -s __TEXT __entitlements "$f" | head -3; }; done
+          touch /tmp/debut
+          for t in testNouvelle testAncienne; do
+            mkdir -p "$S/$t"
+            xcrun simctl spawn "$id" log stream --style compact --predicate 'process == "Pomme" OR process == "AuthKitUIService" OR process == "akd"' > "$S/$t/telephone.txt" 2>&1 & l=$!
+            TEST_RUNNER_ESSAI_SORTIE="$S/$t" xcodebuild test-without-building $P -only-testing:PommeUI/PommeUI/$t > "$S/$t/xcodebuild.txt" 2>&1
+            kill $l 2>/dev/null; grep -E "error:|\*\* TEST" "$S/$t/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8
+            cat "$S/$t/journal.txt" 2>/dev/null | cut -c1-900
+          done
+          # Et une fois sans robot, pour lire ce que l'appli elle-meme en dit.
+          for t in nouvelle ancien; do
+            xcrun simctl launch --console-pty "$id" com.lisetlead.app $t > "$S/console-$t.txt" 2>&1 & l=$!
+            for s in 12 45; do sleep $s; xcrun simctl io "$id" screenshot "$S/seule-$t-$s.png" >/dev/null 2>&1; done
+            sleep 35; dit "$t : l'appli tourne encore : $(xcrun simctl spawn "$id" launchctl list | grep -c com.lisetlead.app)"
+            xcrun simctl terminate "$id" com.lisetlead.app; kill $l 2>/dev/null; grep ESSAI "$S/console-$t.txt" | cut -c1-300
+          done
+          sleep 5; mkdir -p "$S/plantages"; find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*.ips' -exec cp {} "$S/plantages/" \; 2>/dev/null; ls "$S/plantages"
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pomme-${{ matrix.mac }}
+          path: sortie
+          retention-days: 7
