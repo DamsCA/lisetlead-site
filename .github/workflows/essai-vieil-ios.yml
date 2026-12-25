@@ -1,0 +1,92 @@
+name: Essai du demarrage sous un iOS plus ancien
+
+# ESSAI seulement : les applis exactes envoyees a l'App Store, passees au simulateur, ouvertes sous
+# iOS 17 et 18. Si l'une se ferme, le rapport de panne d'iOS est imprime. lisetlead.com est coupe :
+# rien n'est compte dans l'audience.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-vieil-ios.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-vieil-ios-${{ github.run_id }}
+env:
+  APPLIS: '158=51773087863 152=51516867819 153=51638750638'
+jobs:
+  ouvrir:
+    name: ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-14]
+    timeout-minutes: 40
+    steps:
+      - name: les applis, passees au simulateur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail; mkdir -p sortie
+          for c in $APPLIS; do
+            v=${c%%=*}; gh run download "${c##*=}" -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu$v
+            unzip -q "$(find recu$v -name '*.ipa' | head -1)" -d ipa$v; mv "$(ls -d ipa$v/Payload/*.app | head -1)" $v.app; A=$v.app
+            rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
+            echo "$v : $(plutil -extract CFBundleShortVersionString raw $A/Info.plist) ($(plutil -extract CFBundleVersion raw $A/Info.plist))"
+            plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' $A/Info.plist
+            plutil -replace DTPlatformName -string iphonesimulator $A/Info.plist
+            find $A -type f | while IFS= read -r f; do
+              file -b "$f" | grep -q Mach-O || continue
+              min=$(vtool -show-build "$f" | awk '/minos/{print $2; exit}'); sdk=$(vtool -show-build "$f" | awk '/ sdk/{print $2; exit}')
+              vtool -set-build-version 7 "$min" "$sdk" -replace -output /tmp/un "$f" && cp /tmp/un "$f" && chmod +x "$f"
+            done
+            codesign -f -s - $A
+          done
+      - name: les ouvertures
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; B=com.lisetlead.app; dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
+          sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; xcrun simctl list runtimes available | grep iOS
+          # Le plus recent iPhone de chaque iOS 17 et 18 present, un seul par version majeure.
+          xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)['devices']; vus={}
+          for k,l in d.items():
+              m=re.search(r'iOS-(\d+)-(\d+)',k); p=[x for x in l if x['name'].startswith('iPhone')]
+              if m and p and int(m[1])<26: vus[int(m[1])]=max(vus.get(int(m[1]),(0,'','')),(int(m[2]),p[0]['udid'],p[0]['name']))
+          for M,(n,u,nom) in sorted(vus.items(),reverse=True): print(f'{M}.{n}|{u}|{nom}')" > telephones.txt; cat telephones.txt
+          touch /tmp/debut; vus=/tmp/vus; : > $vus
+          while IFS='|' read -r ios id nom; do
+            xcrun simctl bootstatus "$id" -b < /dev/null | tail -1; dit "iOS $ios, $nom : pret"
+            for c in $APPLIS; do v=${c%%=*}
+              xcrun simctl uninstall "$id" $B < /dev/null 2>/dev/null; xcrun simctl install "$id" $v.app < /dev/null
+              (xcrun simctl launch --console-pty "$id" $B > "$S/$ios-$v-console.txt" 2>&1 < /dev/null &) ; sleep 40
+              if xcrun simctl spawn "$id" launchctl list < /dev/null | grep -c "$B" | grep -qx 0; then e=FERMEE; else e=ouverte; fi
+              dit "iOS $ios, $v : $e apres 40 s"; xcrun simctl io "$id" screenshot "$S/$ios-$v.png" >/dev/null 2>&1 < /dev/null
+              tail -c 1500 "$S/$ios-$v-console.txt" | tail -12 | cut -c1-300
+              xcrun simctl terminate "$id" $B < /dev/null 2>/dev/null; sleep 4
+              find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*.ips' 2>/dev/null | grep -vxFf $vus | while IFS= read -r f; do
+                echo "$f" >> $vus; cp "$f" "$S/"; python3 - "$f" <<'PY'
+          import json,sys
+          t=open(sys.argv[1],errors='replace').read().split('\n',1); a=json.loads(t[0]); d=json.loads(t[1])
+          print('### rapport',a.get('app_name'),a.get('app_version'),a.get('build_version'),a.get('os_version'))
+          print('  ',d.get('exception'),json.dumps(d.get('termination'),ensure_ascii=False)[:1500]); print('   asi',str(d.get('asi'))[:900])
+          im=d.get('usedImages',[])
+          def pile(l):
+              for x in l[:34]:
+                  i=im[x['imageIndex']] if x.get('imageIndex',-1)<len(im) else {}; print('     ',i.get('name'),hex(x.get('imageOffset',0)),x.get('symbol',''),x.get('symbolLocation',''))
+          if d.get('lastExceptionBacktrace'): print('   derniere exception'); pile(d['lastExceptionBacktrace'])
+          print('   fil fautif',d.get('faultingThread')); pile(d['threads'][d.get('faultingThread',0)].get('frames',[]))
+          PY
+              done
+            done
+            xcrun simctl shutdown "$id" < /dev/null
+          done < telephones.txt
+          cat "$S/resume.txt"; exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vieil-ios-${{ matrix.mac }}
+          path: sortie
