@@ -1,21 +1,23 @@
-name: Essai, l'appli entiere pour l'iPhone simule des Mac Intel
+name: Essai, l'appli entiere sur un iPhone simule
 
-# ESSAI seulement : le code exact d'une version de l'App Store, fabrique pour le simulateur des Mac Intel,
-# presque toujours libres. L'appli garde le droit « Se connecter avec Apple », que perd l'appli de
-# l'App Store passee au simulateur. Rien ne part chez Apple. Le robot : essai-fouineur-iphone.yml.
+# ESSAI seulement : le code exact d'une version de l'App Store, fabrique pour le simulateur, sur un Mac
+# Intel et sur un Mac Apple a la fois : le premier libre commence. L'appli garde le droit « Se connecter
+# avec Apple », que perd l'appli de l'App Store passee au simulateur. Rien ne part chez Apple. Le robot
+# (les etapes d'essai-fouineur-iphone.yml) suit tout seul des que l'appli est prete.
 on:
   push:
     branches: [appli-mois-essai-reel]
     paths: ['.github/workflows/essai-appli-simulee.yml', 'outils-essai/simulee/**']
 permissions:
   contents: read
+  actions: read
 env:
   CODE: '10e12df788611d9d982217d3e583a3ec8ec72558'
   NUMERO: '58'
   APPLE_TEAM: R6L44K62WH
 jobs:
-  simulee:
-    name: appli 1.1.58 pour Mac Intel
+  appli_x86_64:
+    name: appli 1.1.58, macos-26-intel
     runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
@@ -61,7 +63,13 @@ jobs:
           pnpm install --frozen-lockfile --prefer-offline
           pnpm --filter @readest/readest-app setup-vendors
           (cd apps/readest-app && bash scripts/ecrans/env.sh ios)
-          command -v xcodegen || brew install xcodegen
+          # Par brew, xcodegen prend plus de huit minutes sur un Mac Intel.
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          # L'archive que Tauri demande apres coup ne sert pas ici.
+          mkdir -p "$RUNNER_TEMP/devant"
+          printf '%s\n' '#!/bin/bash' 'for a in "$@"; do [ "$a" = archive ] && exit 1; done' 'exec /usr/bin/xcodebuild "$@"' > "$RUNNER_TEMP/devant/xcodebuild"
+          chmod +x "$RUNNER_TEMP/devant/xcodebuild"; echo "$RUNNER_TEMP/devant" >> "$GITHUB_PATH"
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           toolchain: 1.100.1
@@ -78,16 +86,15 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '64'
         run: |
           set -euo pipefail
-          python3 ../outils/outils-essai/simulee/recette.py "$NUMERO"
+          python3 ../outils/outils-essai/simulee/recette.py "$NUMERO" x86_64
           bash recette.sh
       - name: emballer
         if: ${{ !cancelled() }}
         working-directory: code
         run: |
-          set -uo pipefail; mkdir -p "$GITHUB_WORKSPACE/simulee"
-          a=$(find apps/readest-app/src-tauri/gen/apple/build -maxdepth 4 -name '*.app' -type d | head -1)
-          [ -n "$a" ] || a=$(find ~/Library/Developer/Xcode/DerivedData -path '*iphonesimulator*' -name '*.app' -type d | head -1)
-          [ -n "$a" ] || { echo "pas d'appli"; exit 1; }
+          set +e -uo pipefail; mkdir -p "$GITHUB_WORKSPACE/simulee"
+          a=$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 5 -path '*/Build/Products/release-iphonesimulator/*' -name '*.app' -type d 2>/dev/null | head -1)
+          [ -n "$a" ] || { echo "pas d'appli"; ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/* 2>/dev/null; exit 1; }
           echo "$a"; x="$a/$(plutil -extract CFBundleExecutable raw -o - "$a/Info.plist")"; file "$x"; vtool -show-build "$x" | head -8
           echo "$(plutil -extract CFBundleShortVersionString raw "$a/Info.plist") ($(plutil -extract CFBundleVersion raw "$a/Info.plist"))"
           echo "droits dans l'appli :"; otool -X -s __TEXT __entitlements "$x" | head -3; codesign -d --entitlements - "$a" 2>&1 | head -12
@@ -95,7 +102,351 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
         with:
-          name: appli-simulee
+          name: appli-simulee-x86_64
           path: simulee
           compression-level: 0
+          retention-days: 7
+  robot_x86_64:
+    needs: appli_x86_64
+    name: robot ${{ matrix.v }} ${{ matrix.mac }} ${{ matrix.sur }}
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: '1.1.58', run: '${{ github.run_id }}', mac: macos-26-intel, sur: iPhone, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '${{ github.run_id }}', mac: macos-26-intel, sur: iPad, tests: 'testConnexion' }
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: l'appli de l'App Store, passee au simulateur, et xcodegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail; mkdir -p sortie
+          # L'appli finit peut-etre de se fabriquer : on l'attend ici, pour garder ce Mac.
+          # L'appli fabriquee pour ce Mac par essai-appli-simulee.yml si cet essai en a une, sinon celle de l'App Store.
+          art=''
+          for i in $(seq 1 90); do
+            l=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name')
+            for a in "appli-simulee-$(uname -m)" lisetlead-ios; do grep -qx "$a" <<<"$l" && art=$a && break 2; done; sleep 20
+          done
+          [ -n "$art" ] || { echo "aucune appli dans l'essai ${{ matrix.run }}"; exit 1; }
+          gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n "$art" -D recu
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ "$art" != lisetlead-ios ]; then
+            ditto -x -k recu/appli-simulee.zip ipa; mv "$(ls -d ipa/*.app | head -1)" appli.app
+            echo "$(plutil -extract CFBundleShortVersionString raw appli.app/Info.plist) ($(plutil -extract CFBundleVersion raw appli.app/Info.plist)), fabriquee pour $(uname -m)" | tee sortie/version.txt
+            exit 0
+          fi
+          unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" appli.app; A=appli.app
+          rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
+          echo "$(plutil -extract CFBundleShortVersionString raw $A/Info.plist) ($(plutil -extract CFBundleVersion raw $A/Info.plist))" | tee sortie/version.txt
+          for k in NSCameraUsageDescription NSPhotoLibraryAddUsageDescription NSFaceIDUsageDescription; do echo "$k : $(plutil -extract $k raw $A/Info.plist 2>&1 | head -1)"; done | tee -a sortie/version.txt
+          plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' $A/Info.plist
+          plutil -replace DTPlatformName -string iphonesimulator $A/Info.plist
+          find $A -type f | while IFS= read -r f; do
+            file -b "$f" | grep -q Mach-O || continue
+            min=$(vtool -show-build "$f" | awk '/minos/{print $2; exit}'); sdk=$(vtool -show-build "$f" | awk '/ sdk/{print $2; exit}')
+            vtool -set-build-version 7 "$min" "$sdk" -replace -output /tmp/un "$f" && cp /tmp/un "$f" && chmod +x "$f"
+          done
+          [ -d $A/Frameworks ] && find $A/Frameworks -maxdepth 1 -mindepth 1 -exec codesign -f -s - {} \;
+          codesign -f -s - $A
+      - name: un Xcode qui a son simulateur
+        run: |
+          choix=''
+          # Sur macos-15, l'Xcode d'office n'a qu'iOS 18.5, ou l'appli ne s'ouvre pas (libswiftWebKit) : le plus recent d'abord.
+          premier=$(readlink -f /Applications/Xcode.app); [[ "${{ matrix.mac }}" = macos-15* ]] && premier=''
+          for x in $premier $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: le robot
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; B=com.lisetlead.app; dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('${{ matrix.sur }}') and 'Duo' not in x['name']]
+          sdk='iOS-'+'$(xcrun --sdk iphonesimulator --show-sdk-version)'.replace('.','-'); l=[t for t in l if t[0].endswith(sdk)] or l
+          k=max((t[0] for t in l), key=lambda n:[int(p) for p in n.split('iOS-')[1].split('-')]); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k.split('.')[-1]+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
+          dit "$(cat "$S/appareil.txt")"; xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array en-US
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string en_US
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl install "$id" appli.app || exit 1
+          # Ne pas compter dans l'audience : la meme marque que sur mon navigateur, posee sans reseau.
+          vide() { sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1; }
+          printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; vide
+          # Un Mac lent met parfois plus d'une minute a afficher la premiere page : on attend qu'elle existe.
+          D=$(xcrun simctl get_app_container "$id" $B data); m=0; xcrun simctl launch "$id" $B
+          for t in $(seq 5 5 150); do sleep 5; [ $t -ge 25 ] && [ "$(find "$D/Library/WebKit" -name 'localstorage.sqlite3' 2>/dev/null | wc -l)" -gt 0 ] && break; done
+          dit "premiere ouverture : $t s, l'appli tourne : $(xcrun simctl spawn "$id" launchctl list | grep -c "$B")"
+          xcrun simctl terminate "$id" $B; sleep 1
+          for f in $(find "$D/Library/WebKit" -name 'localstorage.sqlite3'); do
+            sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');" && m=1
+          done
+          [ $m = 1 ] || { dit "je ne peux pas dire a l'appli de ne pas compter : j'arrete la"; mkdir -p "$S/plantages"; cp ~/Library/Logs/DiagnosticReports/*.ips "$S/plantages/" 2>/dev/null; exit 1; }
+          sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide
+          # Deux livres d'essai dans l'appli Fichiers, « Sur mon iPhone ».
+          xcrun simctl launch "$id" com.apple.DocumentsApp >/dev/null; sleep 8; xcrun simctl terminate "$id" com.apple.DocumentsApp
+          G=$(xcrun simctl get_app_container "$id" com.apple.DocumentsApp groups | awk -F'\t' '/FileProvider.LocalStorage/{print $2}')
+          F=apps/readest-app/src/__tests__/fixtures/data
+          if [ -n "$G" ]; then mkdir -p "$G/File Provider Storage"; cp $F/sample-alice.epub "$G/File Provider Storage/essai-livre.epub"; cp $F/sample-alice.pdf "$G/File Provider Storage/essai-pdf.pdf"; dit "livres d'essai poses"; else dit "pas de dossier Fichiers"; fi
+          touch /tmp/debut
+          xcrun simctl spawn "$id" log stream --style compact --predicate 'eventMessage CONTAINS[c] "usage description" OR eventMessage CONTAINS "privacy-sensitive"' > "$S/autorisations.txt" 2>&1 &
+          (cd outils-essai/fouineur && xcodegen generate --quiet --spec fouineur-project.yml)
+          P="-project outils-essai/fouineur/Fouineur.xcodeproj -scheme FouineurUI -destination id=$id -derivedDataPath /tmp/dd"
+          xcodebuild build-for-testing $P > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -5 /tmp/prepare.txt; exit 1; }
+          for t in ${{ matrix.tests || 'testFermer testConnexion testAvis testImages testImporter testVerrou testFouiner' }}; do
+            mkdir -p "$S/$t"
+            TEST_RUNNER_ESSAI_SORTIE="$S/$t" TEST_RUNNER_ESSAI_DUREE=${{ matrix.tests && '240' || '480' }} xcodebuild test-without-building $P -only-testing:FouineurUI/Fouineur/$t > "$S/$t/xcodebuild.txt" 2>&1
+            grep -E "error:|\*\* TEST" "$S/$t/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8
+            cat "$S/$t/journal.txt" 2>/dev/null | cut -c1-420
+          done
+          kill $(jobs -p) 2>/dev/null
+          f=$(find "$D/Library/WebKit" -name 'localstorage.sqlite3' | head -1); dit "la marque est encore la : $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"
+          sleep 5; mkdir -p "$S/plantages"; find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*.ips' -exec cp {} "$S/plantages/" \; 2>/dev/null
+          sort -u "$S/autorisations.txt" | cut -c1-400 | head -8
+          python3 - "$S/plantages" <<'PY'
+          import json,sys,pathlib
+          for f in sorted(pathlib.Path(sys.argv[1]).glob('*.ips')):
+              t=f.read_text(errors='replace').split('\n',1)
+              try: a=json.loads(t[0]); d=json.loads(t[1])
+              except Exception as e: print(f.name,e); continue
+              print('###',f.name,a.get('app_version'),a.get('build_version'),a.get('os_version')); print('  ',d.get('exception'),d.get('termination')); print('  ',str(d.get('asi'))[:600])
+              im=d.get('usedImages',[]); th=d['threads'][d.get('faultingThread',0)]
+              for x in th.get('frames',[])[:28]:
+                  i=im[x['imageIndex']] if x.get('imageIndex',-1)<len(im) else {}; print('    ',i.get('name'),hex(x.get('imageOffset',0)),x.get('symbol',''),x.get('symbolLocation',''))
+          PY
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fouineur-${{ matrix.v }}-${{ matrix.mac }}-${{ matrix.sur }}
+          path: sortie
+          retention-days: 7
+  appli_arm64:
+    name: appli 1.1.58, macos-26
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          path: outils
+          sparse-checkout: outils-essai/simulee
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.CODE }}
+          path: code
+          submodules: recursive
+      - name: les reparations de tao et de Tauri, comme pour l'App Store
+        working-directory: code
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/tao"
+          git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
+          test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
+          git -C "$t" apply "$PWD/.github/patches/tao-iphone-fermetures.patch"
+          TAO="$t" perl -0pi -e 's|^\[patch\.crates-io\]$|[patch.crates-io]\ntao = { path = "$ENV{TAO}" }|m' Cargo.toml
+          grep -qxF "tao = { path = \"$t\" }" Cargo.toml
+          git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-ecoutes-iphone.patch"
+          git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-modules-fil-principal.patch"
+          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$XC"; xcodebuild -version
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+        with:
+          package_json_file: code/package.json
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: code/pnpm-lock.yaml
+      - name: les dependances et les reglages de l'appli
+        working-directory: code
+        env:
+          OUIREAD_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          OUIREAD_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          OUIREAD_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm --filter @readest/readest-app setup-vendors
+          (cd apps/readest-app && bash scripts/ecrans/env.sh ios)
+          # Par brew, xcodegen prend plus de huit minutes sur un Mac Intel.
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          # L'archive que Tauri demande apres coup ne sert pas ici.
+          mkdir -p "$RUNNER_TEMP/devant"
+          printf '%s\n' '#!/bin/bash' 'for a in "$@"; do [ "$a" = archive ] && exit 1; done' 'exec /usr/bin/xcodebuild "$@"' > "$RUNNER_TEMP/devant/xcodebuild"
+          chmod +x "$RUNNER_TEMP/devant/xcodebuild"; echo "$RUNNER_TEMP/devant" >> "$GITHUB_PATH"
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-apple-ios-sim
+      - name: fabriquer
+        working-directory: code
+        shell: bash
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ env.APPLE_TEAM }}
+          NODE_OPTIONS: --max-old-space-size=5120
+          # Meme code, fabrique plus vite : seulement moins optimise.
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '64'
+        run: |
+          set -euo pipefail
+          python3 ../outils/outils-essai/simulee/recette.py "$NUMERO" arm64
+          bash recette.sh
+      - name: emballer
+        if: ${{ !cancelled() }}
+        working-directory: code
+        run: |
+          set +e -uo pipefail; mkdir -p "$GITHUB_WORKSPACE/simulee"
+          a=$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 5 -path '*/Build/Products/release-iphonesimulator/*' -name '*.app' -type d 2>/dev/null | head -1)
+          [ -n "$a" ] || { echo "pas d'appli"; ls -d ~/Library/Developer/Xcode/DerivedData/*/Build/Products/* 2>/dev/null; exit 1; }
+          echo "$a"; x="$a/$(plutil -extract CFBundleExecutable raw -o - "$a/Info.plist")"; file "$x"; vtool -show-build "$x" | head -8
+          echo "$(plutil -extract CFBundleShortVersionString raw "$a/Info.plist") ($(plutil -extract CFBundleVersion raw "$a/Info.plist"))"
+          echo "droits dans l'appli :"; otool -X -s __TEXT __entitlements "$x" | head -3; codesign -d --entitlements - "$a" 2>&1 | head -12
+          ditto -c -k --keepParent "$a" "$GITHUB_WORKSPACE/simulee/appli-simulee.zip"; ls -la "$GITHUB_WORKSPACE/simulee"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: appli-simulee-arm64
+          path: simulee
+          compression-level: 0
+          retention-days: 7
+  robot_arm64:
+    needs: appli_arm64
+    name: robot ${{ matrix.v }} ${{ matrix.mac }} ${{ matrix.sur }}
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: '1.1.58', run: '${{ github.run_id }}', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '${{ github.run_id }}', mac: macos-26, sur: iPad, tests: 'testConnexion' }
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: l'appli de l'App Store, passee au simulateur, et xcodegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail; mkdir -p sortie
+          # L'appli finit peut-etre de se fabriquer : on l'attend ici, pour garder ce Mac.
+          # L'appli fabriquee pour ce Mac par essai-appli-simulee.yml si cet essai en a une, sinon celle de l'App Store.
+          art=''
+          for i in $(seq 1 90); do
+            l=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name')
+            for a in "appli-simulee-$(uname -m)" lisetlead-ios; do grep -qx "$a" <<<"$l" && art=$a && break 2; done; sleep 20
+          done
+          [ -n "$art" ] || { echo "aucune appli dans l'essai ${{ matrix.run }}"; exit 1; }
+          gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n "$art" -D recu
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ "$art" != lisetlead-ios ]; then
+            ditto -x -k recu/appli-simulee.zip ipa; mv "$(ls -d ipa/*.app | head -1)" appli.app
+            echo "$(plutil -extract CFBundleShortVersionString raw appli.app/Info.plist) ($(plutil -extract CFBundleVersion raw appli.app/Info.plist)), fabriquee pour $(uname -m)" | tee sortie/version.txt
+            exit 0
+          fi
+          unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" appli.app; A=appli.app
+          rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
+          echo "$(plutil -extract CFBundleShortVersionString raw $A/Info.plist) ($(plutil -extract CFBundleVersion raw $A/Info.plist))" | tee sortie/version.txt
+          for k in NSCameraUsageDescription NSPhotoLibraryAddUsageDescription NSFaceIDUsageDescription; do echo "$k : $(plutil -extract $k raw $A/Info.plist 2>&1 | head -1)"; done | tee -a sortie/version.txt
+          plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' $A/Info.plist
+          plutil -replace DTPlatformName -string iphonesimulator $A/Info.plist
+          find $A -type f | while IFS= read -r f; do
+            file -b "$f" | grep -q Mach-O || continue
+            min=$(vtool -show-build "$f" | awk '/minos/{print $2; exit}'); sdk=$(vtool -show-build "$f" | awk '/ sdk/{print $2; exit}')
+            vtool -set-build-version 7 "$min" "$sdk" -replace -output /tmp/un "$f" && cp /tmp/un "$f" && chmod +x "$f"
+          done
+          [ -d $A/Frameworks ] && find $A/Frameworks -maxdepth 1 -mindepth 1 -exec codesign -f -s - {} \;
+          codesign -f -s - $A
+      - name: un Xcode qui a son simulateur
+        run: |
+          choix=''
+          # Sur macos-15, l'Xcode d'office n'a qu'iOS 18.5, ou l'appli ne s'ouvre pas (libswiftWebKit) : le plus recent d'abord.
+          premier=$(readlink -f /Applications/Xcode.app); [[ "${{ matrix.mac }}" = macos-15* ]] && premier=''
+          for x in $premier $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -q "iOS $sdk "; then choix=$x; break; fi
+          done
+          if [ -z "$choix" ]; then xcodebuild -downloadPlatform iOS; fi
+          xcodebuild -version
+      - name: le robot
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; B=com.lisetlead.app; dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('${{ matrix.sur }}') and 'Duo' not in x['name']]
+          sdk='iOS-'+'$(xcrun --sdk iphonesimulator --show-sdk-version)'.replace('.','-'); l=[t for t in l if t[0].endswith(sdk)] or l
+          k=max((t[0] for t in l), key=lambda n:[int(p) for p in n.split('iOS-')[1].split('-')]); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('Pro' in x['name'], 'Max' in x['name'], x['name']))
+          sys.stderr.write(k.split('.')[-1]+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
+          dit "$(cat "$S/appareil.txt")"; xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write -g AppleLanguages -array en-US
+          xcrun simctl spawn "$id" defaults write -g AppleLocale -string en_US
+          xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl install "$id" appli.app || exit 1
+          # Ne pas compter dans l'audience : la meme marque que sur mon navigateur, posee sans reseau.
+          vide() { sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1; }
+          printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; vide
+          # Un Mac lent met parfois plus d'une minute a afficher la premiere page : on attend qu'elle existe.
+          D=$(xcrun simctl get_app_container "$id" $B data); m=0; xcrun simctl launch "$id" $B
+          for t in $(seq 5 5 150); do sleep 5; [ $t -ge 25 ] && [ "$(find "$D/Library/WebKit" -name 'localstorage.sqlite3' 2>/dev/null | wc -l)" -gt 0 ] && break; done
+          dit "premiere ouverture : $t s, l'appli tourne : $(xcrun simctl spawn "$id" launchctl list | grep -c "$B")"
+          xcrun simctl terminate "$id" $B; sleep 1
+          for f in $(find "$D/Library/WebKit" -name 'localstorage.sqlite3'); do
+            sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');" && m=1
+          done
+          [ $m = 1 ] || { dit "je ne peux pas dire a l'appli de ne pas compter : j'arrete la"; mkdir -p "$S/plantages"; cp ~/Library/Logs/DiagnosticReports/*.ips "$S/plantages/" 2>/dev/null; exit 1; }
+          sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide
+          # Deux livres d'essai dans l'appli Fichiers, « Sur mon iPhone ».
+          xcrun simctl launch "$id" com.apple.DocumentsApp >/dev/null; sleep 8; xcrun simctl terminate "$id" com.apple.DocumentsApp
+          G=$(xcrun simctl get_app_container "$id" com.apple.DocumentsApp groups | awk -F'\t' '/FileProvider.LocalStorage/{print $2}')
+          F=apps/readest-app/src/__tests__/fixtures/data
+          if [ -n "$G" ]; then mkdir -p "$G/File Provider Storage"; cp $F/sample-alice.epub "$G/File Provider Storage/essai-livre.epub"; cp $F/sample-alice.pdf "$G/File Provider Storage/essai-pdf.pdf"; dit "livres d'essai poses"; else dit "pas de dossier Fichiers"; fi
+          touch /tmp/debut
+          xcrun simctl spawn "$id" log stream --style compact --predicate 'eventMessage CONTAINS[c] "usage description" OR eventMessage CONTAINS "privacy-sensitive"' > "$S/autorisations.txt" 2>&1 &
+          (cd outils-essai/fouineur && xcodegen generate --quiet --spec fouineur-project.yml)
+          P="-project outils-essai/fouineur/Fouineur.xcodeproj -scheme FouineurUI -destination id=$id -derivedDataPath /tmp/dd"
+          xcodebuild build-for-testing $P > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -5 /tmp/prepare.txt; exit 1; }
+          for t in ${{ matrix.tests || 'testFermer testConnexion testAvis testImages testImporter testVerrou testFouiner' }}; do
+            mkdir -p "$S/$t"
+            TEST_RUNNER_ESSAI_SORTIE="$S/$t" TEST_RUNNER_ESSAI_DUREE=${{ matrix.tests && '240' || '480' }} xcodebuild test-without-building $P -only-testing:FouineurUI/Fouineur/$t > "$S/$t/xcodebuild.txt" 2>&1
+            grep -E "error:|\*\* TEST" "$S/$t/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8
+            cat "$S/$t/journal.txt" 2>/dev/null | cut -c1-420
+          done
+          kill $(jobs -p) 2>/dev/null
+          f=$(find "$D/Library/WebKit" -name 'localstorage.sqlite3' | head -1); dit "la marque est encore la : $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"
+          sleep 5; mkdir -p "$S/plantages"; find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*.ips' -exec cp {} "$S/plantages/" \; 2>/dev/null
+          sort -u "$S/autorisations.txt" | cut -c1-400 | head -8
+          python3 - "$S/plantages" <<'PY'
+          import json,sys,pathlib
+          for f in sorted(pathlib.Path(sys.argv[1]).glob('*.ips')):
+              t=f.read_text(errors='replace').split('\n',1)
+              try: a=json.loads(t[0]); d=json.loads(t[1])
+              except Exception as e: print(f.name,e); continue
+              print('###',f.name,a.get('app_version'),a.get('build_version'),a.get('os_version')); print('  ',d.get('exception'),d.get('termination')); print('  ',str(d.get('asi'))[:600])
+              im=d.get('usedImages',[]); th=d['threads'][d.get('faultingThread',0)]
+              for x in th.get('frames',[])[:28]:
+                  i=im[x['imageIndex']] if x.get('imageIndex',-1)<len(im) else {}; print('    ',i.get('name'),hex(x.get('imageOffset',0)),x.get('symbol',''),x.get('symbolLocation',''))
+          PY
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fouineur-${{ matrix.v }}-${{ matrix.mac }}-${{ matrix.sur }}
+          path: sortie
           retention-days: 7
