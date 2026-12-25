@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   outils:
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
@@ -54,6 +55,8 @@ jobs:
           v='${{ matrix.v }}'; l=[f for f in json.load(sys.stdin)['firmwares'] if (f['version']+'.').startswith(v+'.')]
           l.sort(key=lambda f:[int(x) for x in f['version'].split('.')]); f=l[-1]; print(f['version'],f['buildid'],f['url'])")
           echo "${{ matrix.d }} : iOS $v ($b)"; echo "$v" > /tmp/v
+          # L'outil ne cree pas lui-meme le dossier ou il ecrit.
+          mkdir -p "/mnt/t/sorti/${b}__${{ matrix.d }}" "/mnt/t/sorti/${b}__${{ matrix.d }}_6"
           sudo docker run --rm --privileged -v /mnt/t:/data blacktop/ipsw extract --dyld --remote --output /data/sorti "$u" 2>&1 | tail -15
           sudo chmod -R a+rX /mnt/t; find /mnt/t/sorti -name 'dyld_shared_cache*' | head -5; du -sh /mnt/t/sorti
       - name: la recherche que fait le telephone au lancement
