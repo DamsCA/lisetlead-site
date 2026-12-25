@@ -46,7 +46,7 @@ jobs:
           sparse-checkout: outils-essai/systeme
       - name: le systeme du telephone
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           sudo mkdir -p /mnt/t; sudo chmod 777 /mnt/t; df -h / /mnt | cat
           read -r v b u < <(curl -s "https://api.ipsw.me/v4/device/${{ matrix.d }}?type=ipsw" | python3 -c "
           import json,sys
