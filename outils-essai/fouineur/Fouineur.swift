@@ -211,7 +211,7 @@ final class Fouineur: XCTestCase {
   // ensuite) ou refuser. Rien n'est jamais tape dans la page de Google ni dans celle d'Apple.
   func reponseConnexion(continuer: Bool) {
     let a = sb.alerts.firstMatch
-    guard a.waitForExistence(timeout: 5) else {
+    guard a.waitForExistence(timeout: 20) else {
       note("le telephone ne demande rien")
       return
     }

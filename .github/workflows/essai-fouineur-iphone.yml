@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
-          - { v: '1.1.58', run: '51773087863', mac: macos-15, sur: iPhone, tests: 'testConnexion' }
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '51813901754', mac: macos-26-intel, sur: iPhone, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '51813901754', mac: macos-26-intel, sur: iPad, tests: 'testConnexion' }
+          - { v: '1.1.58', run: '51813901754', mac: macos-15-intel, sur: iPhone, tests: 'testConnexion' }
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -33,10 +33,19 @@ jobs:
         run: |
           set -uo pipefail; mkdir -p sortie
           # L'appli finit peut-etre de se fabriquer : on l'attend ici, pour garder ce Mac.
+          # Un Mac Intel ne sait pas ouvrir l'appli de l'App Store : il lui faut celle d'essai-appli-simulee.yml.
+          art=lisetlead-ios; case '${{ matrix.mac }}' in *-intel) art=appli-simulee;; esac
           for i in $(seq 1 90); do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name' | grep -cx lisetlead-ios >/dev/null && break; sleep 20
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ matrix.run }}/artifacts" --jq '.artifacts[].name' | grep -cx $art >/dev/null && break; sleep 20
           done
-          gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu
+          gh run download "${{ matrix.run }}" -R "$GITHUB_REPOSITORY" -n $art -D recu
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ $art = appli-simulee ]; then
+            ditto -x -k recu/appli-simulee.zip ipa; mv "$(ls -d ipa/*.app | head -1)" appli.app
+            echo "$(plutil -extract CFBundleShortVersionString raw appli.app/Info.plist) ($(plutil -extract CFBundleVersion raw appli.app/Info.plist)), pour Mac Intel" | tee sortie/version.txt
+            exit 0
+          fi
           unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" appli.app; A=appli.app
           rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
           echo "$(plutil -extract CFBundleShortVersionString raw $A/Info.plist) ($(plutil -extract CFBundleVersion raw $A/Info.plist))" | tee sortie/version.txt
@@ -50,13 +59,11 @@ jobs:
           done
           [ -d $A/Frameworks ] && find $A/Frameworks -maxdepth 1 -mindepth 1 -exec codesign -f -s - {} \;
           codesign -f -s - $A
-          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: un Xcode qui a son simulateur
         run: |
           choix=''
           # Sur macos-15, l'Xcode d'office n'a qu'iOS 18.5, ou l'appli ne s'ouvre pas (libswiftWebKit) : le plus recent d'abord.
-          premier=$(readlink -f /Applications/Xcode.app); [ "${{ matrix.mac }}" = macos-15 ] && premier=''
+          premier=$(readlink -f /Applications/Xcode.app); [[ "${{ matrix.mac }}" = macos-15* ]] && premier=''
           for x in $premier $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
             sudo xcode-select -s "$x"
             sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
