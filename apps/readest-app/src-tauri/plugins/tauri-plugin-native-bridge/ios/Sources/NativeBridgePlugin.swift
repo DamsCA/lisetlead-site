@@ -109,6 +109,9 @@ class VolumeKeyHandler: NSObject {
   private var previousVolume: Float = 0.5
   private var volumeView: MPVolumeView?
   private(set) var isIntercepting = false
+  // Goes away with this object. The hand-made observer was added twice and
+  // removed once: the one left behind closed the app at the next volume press.
+  private var volumeObservation: NSKeyValueObservation?
   private var webView: WKWebView?
   private var volumeSlider: UISlider?
 
@@ -130,7 +133,7 @@ class VolumeKeyHandler: NSObject {
     }
 
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-      guard let self = self else { return }
+      guard let self = self, self.isIntercepting else { return }
       self.originalVolume = self.audioSession?.outputVolume ?? 0.1
       if self.originalVolume > 0.9 {
         self.referenceVolume = 0.9
@@ -143,11 +146,10 @@ class VolumeKeyHandler: NSObject {
       self.previousVolume = self.referenceVolume
       self.setSessionVolume(self.referenceVolume)
       self.setupHiddenVolumeView()
-      self.audioSession?.addObserver(
-        self, forKeyPath: "outputVolume", options: [.new], context: nil)
+      self.volumeObservation = self.audioSession?.observe(\.outputVolume) { [weak self] _, _ in
+        self?.volumeChanged()
+      }
     }
-
-    audioSession?.addObserver(self, forKeyPath: "outputVolume", options: [.new], context: nil)
   }
 
   func stopInterception() {
@@ -157,8 +159,8 @@ class VolumeKeyHandler: NSObject {
 
     logger.log("Stopping volume key interception")
     isIntercepting = false
-    audioSession?.removeObserver(self, forKeyPath: "outputVolume")
     DispatchQueue.main.async { [weak self] in
+      self?.volumeObservation = nil
       self?.setSessionVolume(self?.originalVolume ?? 0.1)
       self?.volumeView?.removeFromSuperview()
       self?.volumeView = nil
@@ -175,6 +177,7 @@ class VolumeKeyHandler: NSObject {
   private func setupHiddenVolumeView() {
     assert(Thread.isMainThread, "setupHiddenVolumeView must be called on main thread")
     let frame = CGRect(x: -1000, y: -1000, width: 1, height: 1)
+    volumeView?.removeFromSuperview()
     volumeView = MPVolumeView(frame: frame)
     volumeSlider = volumeView?.subviews.first(where: { $0 is UISlider }) as? UISlider
     if let window = UIApplication.shared.windows.first {
@@ -182,11 +185,8 @@ class VolumeKeyHandler: NSObject {
     }
   }
 
-  override func observeValue(
-    forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
-    context: UnsafeMutableRawPointer?
-  ) {
-    if keyPath == "outputVolume", let audioSession = self.audioSession, isIntercepting {
+  private func volumeChanged() {
+    if let audioSession = self.audioSession, isIntercepting {
       let currentVolume = audioSession.outputVolume
       if currentVolume > self.previousVolume {
         DispatchQueue.main.async { [weak self] in
@@ -899,7 +899,10 @@ class NativeBridgePlugin: Plugin {
         } else {
           self.volumeKeyHandler?.stopInterception()
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.volumeKeyHandler = nil
+            // Asked for again in the meantime: it is in use.
+            if self?.volumeKeyHandler?.isIntercepting == false {
+              self?.volumeKeyHandler = nil
+            }
           }
         }
       }

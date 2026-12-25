@@ -642,7 +642,7 @@ pub struct Resume {
     prete: Option<u64>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ecrans_etat(etat: State<'_, Arc<Etat>>) -> Option<Resume> {
     let integree = etat.rangement.get()?.integre.version;
     Some(Resume {
