@@ -225,15 +225,16 @@ final class Reel: XCTestCase {
     note("photo : \(fermetures) fermeture(s)")
   }
 
-  // 2. Une feuille tiree vers le bas fait vibrer le telephone : quinze fois de suite.
+  // 2. La feuille des reglages lachee par sa poignee : a chaque fois l'appli fait vibrer le telephone.
   func test2Vibrations() {
     continueAfterFailure = true
     note("##### vibrations")
     ouvrir()
-    toucher(["mes livres", "bibliothèque", "library"], 8)
+    if trouver(["mes livres"], 2) != nil { toucher(["mes livres"], 2) }
     dors(2)
     var gestes = 0
-    for tour in 0..<15 {
+    var parties = 0
+    for tour in 0..<14 {
       guard let r = lire().last(where: { ["Settings", "Réglages", "Paramètres"].contains($0.nom) && $0.genre != "texte" }) else {
         note("pas de bouton Reglages ; a l'ecran : " + ecran())
         photo("sans-reglages")
@@ -249,8 +250,10 @@ final class Reel: XCTestCase {
         continue
       }
       let f = app.frame
-      let haut = CGPoint(x: f.midX, y: max(6, c.point.y - 42))
-      let bas = CGPoint(x: f.midX, y: f.height * 0.94)
+      // La poignee : 24 points de haut, juste au-dessus de la ligne du bouton « fermer ».
+      let haut = CGPoint(x: f.midX, y: max(6, c.point.y - 24))
+      // Une fois sur quatre on la lache presque sur place : la feuille reste, le telephone vibre aussi.
+      let bas = CGPoint(x: f.midX, y: tour % 4 == 3 ? haut.y + 18 : f.height * 0.94)
       if tour == 0 {
         photo("feuille")
         note("feuille : fermer en y=\(Int(c.point.y)), poignee en y=\(Int(haut.y)), ecran \(Int(f.width))x\(Int(f.height))")
@@ -261,16 +264,86 @@ final class Reel: XCTestCase {
       gestes += 1
       dors(0.5)
       if let encore = lire().first(where: { ["Close", "Fermer"].contains($0.nom) }) {
-        if tour < 2 { note("la feuille est restee ouverte"); photo("feuille-restee") }
+        if tour < 4 { note("tour \(tour) : la feuille est restee ouverte"); photo("feuille-restee") }
         faire("Close") { ou(encore.point).tap() }
-      }
+      } else { parties += 1 }
     }
     photo("fin-vibrations")
-    note("vibrations : \(gestes) gestes, \(fermetures) fermeture(s)")
+    note("vibrations : \(gestes) gestes, \(parties) feuilles parties, \(fermetures) fermeture(s)")
   }
 
-  // 3. Au hasard, le moins essaye d'abord.
-  func test3Hasard() {
+  // La question du telephone au moment de se connecter. Une fois sur deux on continue (une page web
+  // s'ouvre, on l'annule ensuite), sinon on refuse. Rien n'est jamais tape dans la page de Google.
+  func reponseConnexion(_ i: Int) {
+    let a = sb.alerts.firstMatch
+    guard a.waitForExistence(timeout: 4) else { return }
+    let l = a.buttons.allElementsBoundByIndex
+    let oui = i % 2 == 0 ? l.first(where: { ["Continue", "Continuer"].contains($0.label) }) : nil
+    let non = l.first(where: { ["Cancel", "Annuler", "Close", "Fermer", "Not Now", "Plus tard"].contains($0.label) })
+    guard let b = oui ?? non ?? l.first else { return }
+    note("le telephone demande « \(a.label.prefix(90)) » : \(b.label)")
+    faire(b.label) { b.tap() }
+    dors(3)
+  }
+
+  // 3. L'ecran de connexion : Google, Apple, puis Google clavier ouvert (le cas de Readest).
+  func test3Connexion() {
+    continueAfterFailure = true
+    note("##### connexion")
+    ouvrir()
+    toucher(["Sign in to sync", "Connectez-vous", "Se connecter"], 10)
+    dors(3)
+    photo("connexion")
+    note("page de connexion : " + lire().filter { $0.genre != "texte" }.prefix(12).map { $0.nom }.joined(separator: " · "))
+    for (i, qui) in ["Google", "Apple", "Google"].enumerated() {
+      if i == 2, let champ = lire().first(where: { $0.genre == "champ" }) {
+        faire("champ") { ou(champ.point).tap() }
+        if app.keyboards.count > 0 { app.typeText("a") }
+      }
+      if !toucher([qui], 8) { continue }
+      dors(1.5)
+      reponseConnexion(i)
+      photo("connexion-\(qui)-\(i)")
+      note("apres « \(qui) », a l'ecran : " + lire().filter { $0.genre != "texte" }.prefix(10).map { $0.nom }.joined(separator: " · "))
+      annuler()
+      dors(1.5)
+      encoreLa("retour de \(qui)")
+    }
+    note("connexion : \(fermetures) fermeture(s)")
+  }
+
+  // La premiere seance du mois, lue a voix haute, depuis la carte en haut de la bibliotheque.
+  func ecouterLaSeance() {
+    toucher(["30 séances", "pas le temps"], 10)
+    dors(2)
+    if trouver(["première séance", "Écouter,"], 2) == nil { toucher(["pas le temps"], 3) }
+    dors(1)
+    toucher(["première séance", "Écouter,"], 8)
+    dors(14)
+    photo("voix")
+    note("la voix : " + lire().filter { $0.genre != "texte" }.prefix(10).map { $0.nom }.joined(separator: " · "))
+  }
+
+  // 4. La voix : les boutons de volume, puis l'appli laissee en arriere-plan.
+  func test4Voix() {
+    continueAfterFailure = true
+    note("##### voix")
+    ouvrir()
+    ecouterLaSeance()
+    for b in [XCUIDevice.Button.volumeDown, .volumeUp, .volumeDown, .volumeUp] {
+      faire("volume") { XCUIDevice.shared.press(b) }
+    }
+    faire("accueil, dix secondes") { XCUIDevice.shared.press(.home); dors(10) }
+    note("dix secondes en arriere-plan, etat \(app.state.rawValue) (1 = fermee)")
+    app.activate()
+    dors(2)
+    photo("voix-retour")
+    encoreLa("retour de l'accueil")
+    note("voix : \(fermetures) fermeture(s)")
+  }
+
+  // 5. Au hasard, le moins essaye d'abord.
+  func test5Hasard() {
     continueAfterFailure = true
     note("##### au hasard, \(Int(duree)) s")
     ouvrir()
@@ -345,26 +418,5 @@ final class Reel: XCTestCase {
       if pas % 25 == 0 { note("pas \(pas), dernier « \(derniers.last ?? "") »"); photo("pas-\(pas)") }
     }
     note("au hasard : \(pas) pas, \(essais.count) boutons differents, \(fermetures) fermeture(s)")
-  }
-
-  // 4. Le bouton rond deux fois, puis la carte de l'appli jetee vers le haut.
-  func test4Fermer() {
-    continueAfterFailure = true
-    note("##### fermer d'un glissement")
-    for tour in 0..<3 {
-      ouvrir()
-      XCUIDevice.shared.press(.home)
-      XCUIDevice.shared.press(.home)
-      dors(1.5)
-      photo("selecteur-\(tour)")
-      let milieu = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      let haut = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
-      milieu.press(forDuration: 0.05, thenDragTo: haut, withVelocity: .fast, thenHoldForDuration: 0)
-      dors(3)
-      note("tour \(tour) : apres le glissement, etat \(app.state.rawValue) (1 = fermee)")
-      photo("glissee-\(tour)")
-      XCUIDevice.shared.press(.home)
-      dors(1)
-    }
   }
 }
