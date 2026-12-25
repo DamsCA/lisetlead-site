@@ -11,8 +11,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: essai-fouineur-iphone
-  cancel-in-progress: true
+  # Un groupe par essai : un nouvel envoi n'arrete pas celui qui attend deja un Mac.
+  group: essai-fouineur-iphone-${{ github.run_id }}
 jobs:
   fouineur:
     name: ${{ matrix.v }} ${{ matrix.mac }} ${{ matrix.sur }}
@@ -21,9 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPhone, tests: 'testConnexion' }
-          - { v: '1.1.58', run: '51773087863', mac: xcode-27, sur: iPhone, tests: 'testConnexion testAvis testVerrou testFouiner' }
-          - { v: '1.1.58', run: '51773087863', mac: macos-26, sur: iPad, tests: 'testConnexion testAvis testVerrou testFouiner' }
+          - { v: '1.1.58', run: '51773087863', mac: macos-15, sur: iPhone, tests: 'testConnexion testAvis' }
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -70,6 +68,7 @@ jobs:
           import json,sys
           d=json.load(sys.stdin)['devices']
           l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('${{ matrix.sur }}') and 'Duo' not in x['name']]
+          sdk='iOS-'+'$(xcrun --sdk iphonesimulator --show-sdk-version)'.replace('.','-'); l=[t for t in l if t[0].endswith(sdk)] or l
           k=max((t[0] for t in l), key=lambda n:[int(p) for p in n.split('iOS-')[1].split('-')]); l=[x for v,x in l if v==k]
           l.sort(key=lambda x:('Pro' in x['name'], 'Max' in x['name'], x['name']))
           sys.stderr.write(k.split('.')[-1]+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
