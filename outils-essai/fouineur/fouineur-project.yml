@@ -1,0 +1,16 @@
+name: Fouineur
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  FouineurUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Fouineur.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.fouineur
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  FouineurUI:
+    build: { targets: { FouineurUI: [test] } }
+    test: { targets: [FouineurUI] }

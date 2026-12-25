@@ -1,0 +1,326 @@
+import XCTest
+
+// Un robot qui touche a tout, comme celui d'Apple. A chaque pas il lit l'ecran en une fois,
+// choisit le bouton le moins essaye, le touche, et regarde si l'appli est encore la.
+// Il ne compte pas dans l'audience (marque « lel-moi » posee avant) et n'envoie rien :
+// les boutons qui ecrivent chez nous ou qui paient lui sont interdits.
+final class Fouineur: XCTestCase {
+  let app = XCUIApplication(bundleIdentifier: "com.lisetlead.app")
+  let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  let sortie = ProcessInfo.processInfo.environment["ESSAI_SORTIE"] ?? "/tmp/fouineur"
+  let duree = Double(ProcessInfo.processInfo.environment["ESSAI_DUREE"] ?? "420") ?? 420
+  var derniers: [String] = []
+  var essais: [String: Int] = [:]
+  var fermetures = 0
+  var clicks = 0
+
+  struct Cible {
+    let nom: String
+    let genre: String
+    let point: CGPoint
+  }
+
+  let interdits = [
+    "Envoyer", "Send", "Créer mon compte", "S’inscrire", "S'inscrire", "Sign up", "Sign Up", "Acheter", "Buy",
+    "Essayer 7 jours", "Commencer mes", "Supprimer", "Delete", "Restaurer mes achats", "Emergency", "SOS",
+  ]
+
+  override func setUp() {
+    try? FileManager.default.createDirectory(atPath: sortie, withIntermediateDirectories: true)
+  }
+
+  func note(_ t: String) {
+    let h = DateFormatter()
+    h.dateFormat = "HH:mm:ss"
+    h.timeZone = TimeZone(identifier: "UTC")
+    let l = "\(h.string(from: Date())) \(t)\n"
+    print("ESSAI \(l)", terminator: "")
+    let f = URL(fileURLWithPath: "\(sortie)/journal.txt")
+    if let p = try? FileHandle(forWritingTo: f) {
+      p.seekToEndOfFile()
+      p.write(l.data(using: .utf8)!)
+      try? p.close()
+    } else {
+      try? l.write(to: f, atomically: true, encoding: .utf8)
+    }
+  }
+
+  func dors(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
+
+  func photo(_ nom: String) {
+    clicks += 1
+    let n = String(format: "%03d", clicks)
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(sortie)/\(n)-\(nom).png"))
+  }
+
+  func ou(_ p: CGPoint) -> XCUICoordinate {
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: p.x, dy: p.y))
+  }
+
+  // Tout ce qui se touche a l'ecran, lu en une seule fois.
+  func lire() -> [Cible] {
+    guard let racine = try? app.snapshot() else { return [] }
+    let ecran = racine.frame
+    var l: [Cible] = []
+    func voir(_ e: XCUIElementSnapshot) {
+      var genre = ""
+      switch e.elementType {
+      case .button, .menuItem, .tab: genre = "bouton"
+      case .link: genre = "lien"
+      case .switch, .checkBox, .radioButton, .toggle: genre = "case"
+      case .textField, .secureTextField, .textView, .searchField: genre = "champ"
+      case .image: genre = "image"
+      case .cell: genre = "cellule"
+      case .staticText: genre = "texte"
+      default: break
+      }
+      if !genre.isEmpty {
+        let f = e.frame.intersection(ecran)
+        if !f.isNull && f.width > 8 && f.height > 8 {
+          let nom = e.label.isEmpty ? (e.identifier.isEmpty ? "sans nom" : e.identifier) : e.label
+          let court = String(nom.replacingOccurrences(of: "\n", with: " ").prefix(60))
+          l.append(Cible(nom: court, genre: genre, point: CGPoint(x: f.midX, y: f.midY)))
+        }
+      }
+      for c in e.children { voir(c) }
+    }
+    voir(racine)
+    return l
+  }
+
+  // Vrai si l'appli est encore la ; sinon on le note et on la rouvre.
+  @discardableResult
+  func encoreLa(_ quoi: String) -> Bool {
+    dors(0.25)
+    if app.state != .notRunning { return true }
+    fermetures += 1
+    note("FERMEE TOUTE SEULE, n° \(fermetures), apres : " + (derniers.suffix(7) + [quoi]).joined(separator: " > "))
+    dors(3)
+    app.launch()
+    dors(5)
+    return false
+  }
+
+  func faire(_ quoi: String, _ geste: () -> Void) {
+    geste()
+    dors(0.9)
+    encoreLa(quoi)
+    derniers.append(quoi)
+    if derniers.count > 30 { derniers.removeFirst(10) }
+  }
+
+  // Une fenetre du telephone lui-meme (autorisation, connexion) : on repond au hasard.
+  func alerte() -> Bool {
+    let a = sb.alerts.firstMatch
+    guard a.exists else { return false }
+    let boutons = a.buttons.allElementsBoundByIndex
+    let refus = a.label.lowercased().contains("notification") ? boutons.first(where: { $0.label.contains("Don") || $0.label.contains("Ne pas") }) : nil
+    guard let b = refus ?? boutons.randomElement() else { return false }
+    let quoi = "alerte « \(a.label.prefix(70)) » : \(b.label)"
+    note(quoi)
+    photo("alerte")
+    faire(quoi) { b.tap() }
+    return true
+  }
+
+  func trouver(_ noms: [String], _ secondes: Double = 12) -> Cible? {
+    let fin = Date(timeIntervalSinceNow: secondes)
+    repeat {
+      let l = lire()
+      for n in noms {
+        let bons = l.filter { $0.nom.contains(n) && $0.genre != "image" }
+        if let c = bons.first(where: { $0.genre != "texte" }) ?? bons.first { return c }
+      }
+      dors(0.6)
+    } while Date() < fin
+    return nil
+  }
+
+  @discardableResult
+  func toucher(_ noms: [String], _ secondes: Double = 12) -> Bool {
+    guard let c = trouver(noms, secondes) else {
+      note("pas vu : \(noms.joined(separator: " / ")) ; a l'ecran : " + lire().filter { $0.genre != "texte" }.prefix(18).map { $0.nom }.joined(separator: " · "))
+      photo("pas-vu")
+      return false
+    }
+    note("touche « \(c.nom) »")
+    faire(c.nom) { ou(c.point).tap() }
+    return true
+  }
+
+  func ouvrir() {
+    app.launch()
+    dors(7)
+    note("ouverte, etat \(app.state.rawValue) : " + lire().prefix(10).map { $0.nom }.joined(separator: " · "))
+  }
+
+  func annuler() {
+    for _ in 0..<3 {
+      if alerte() { continue }
+      if let c = lire().first(where: { ["Annuler", "Cancel", "Fermer", "Close", "Done", "OK"].contains($0.nom) }) {
+        faire(c.nom) { ou(c.point).tap() }
+      } else { return }
+    }
+  }
+
+  // 1. L'ecran de connexion, clavier ouvert, puis Google et Apple : le cas de Readest.
+  func testConnexion() {
+    continueAfterFailure = true
+    note("##### connexion")
+    ouvrir()
+    toucher(["compte", "account"])
+    dors(2)
+    photo("connexion")
+    for (i, qui) in ["Google", "Apple", "Google", "Google"].enumerated() {
+      if let champ = lire().first(where: { $0.genre == "champ" }) {
+        faire("champ") { ou(champ.point).tap() }
+        if app.keyboards.count > 0 { app.typeText("a") }
+      }
+      if !toucher([qui], 8) { continue }
+      dors(2.5)
+      photo("connexion-\(qui)-\(i)")
+      if !alerte() { annuler() }
+      dors(1.5)
+      encoreLa("retour de \(qui)")
+      annuler()
+    }
+    note("connexion : \(fermetures) fermeture(s)")
+  }
+
+  // 2. La fenetre « avis », et chaque choix de son ajout d'image.
+  func testAvis() {
+    continueAfterFailure = true
+    note("##### avis")
+    ouvrir()
+    toucher(["bibliothèque", "livres", "library"], 10)
+    dors(3)
+    for tour in 0..<3 {
+      if !toucher(["Votre avis"], 10) { break }
+      dors(1)
+      if !toucher(["Ajouter une capture"], 8) { break }
+      dors(1.2)
+      photo("menu-image")
+      let choix = lire().filter { $0.genre == "bouton" || $0.genre == "cellule" }.map { $0.nom }
+      note("menu : " + choix.suffix(8).joined(separator: " · "))
+      let noms = tour == 0 ? ["Photo Library", "Photothèque"] : tour == 1 ? ["Take Photo", "Prendre"] : ["Choose File", "Choisir"]
+      toucher(noms, 5)
+      dors(3)
+      photo("apres-\(tour)")
+      annuler()
+      encoreLa("choix \(tour)")
+      app.terminate()
+      dors(1)
+      ouvrir()
+      toucher(["bibliothèque", "livres", "library"], 6)
+    }
+    note("avis : \(fermetures) fermeture(s)")
+  }
+
+  // 3. Le doigt pose sur chaque image, puis « Enregistrer dans Photos ».
+  func testImages() {
+    continueAfterFailure = true
+    note("##### images")
+    ouvrir()
+    for page in 0..<3 {
+      if page == 1 { toucher(["compte", "account"], 6) }
+      if page == 2 {
+        app.terminate()
+        ouvrir()
+        toucher(["temps", "time"], 6)
+      }
+      dors(2)
+      for c in lire().filter({ $0.genre == "image" }).prefix(4) {
+        faire("doigt sur l'image « \(c.nom) »") { ou(c.point).press(forDuration: 1.4) }
+        photo("image")
+        let garder = ["Save to Photos", "Add to Photos", "Enregistrer dans", "Ajouter à Photos", "Save Image"]
+        if let e = lire().first(where: { c in garder.contains { c.nom.contains($0) } }) {
+          note("touche « \(e.nom) »")
+          faire(e.nom) { ou(e.point).tap() }
+          dors(2)
+          photo("image-enregistree")
+          if alerte() { dors(1) }
+          encoreLa(e.nom)
+        }
+      }
+    }
+    note("images : \(fermetures) fermeture(s)")
+  }
+
+  // 4. Au hasard, le moins essaye d'abord.
+  func testFouiner() {
+    continueAfterFailure = true
+    note("##### au hasard, \(Int(duree)) s")
+    ouvrir()
+    let fin = Date().addingTimeInterval(duree)
+    var pas = 0
+    var vides = 0
+    while Date() < fin {
+      pas += 1
+      if !encoreLa("rien") { continue }
+      if app.state != .runningForeground {
+        note("une autre appli est passee devant, apres « \(derniers.last ?? "")»")
+        app.activate()
+        dors(2)
+        continue
+      }
+      if alerte() { continue }
+      let tout = lire().filter { c in c.genre != "texte" && !interdits.contains(where: { c.nom.contains($0) }) }
+      if tout.isEmpty {
+        vides += 1
+        if vides >= 3 {
+          vides = 0
+          note("ecran sans rien a toucher, apres « \(derniers.last ?? "") »")
+          photo("vide")
+          faire("rouverte") {
+            app.terminate()
+            dors(1)
+            app.launch()
+            dors(4)
+          }
+        } else { dors(1.5) }
+        continue
+      }
+      vides = 0
+      let de = Int.random(in: 0..<100)
+      let cle: (Cible) -> String = { c in c.genre + "|" + c.nom.replacingOccurrences(of: "[0-9]+", with: "#", options: .regularExpression) }
+      if de < 74 {
+        let mini = tout.map { essais[cle($0)] ?? 0 }.min() ?? 0
+        let c = tout.filter { (essais[cle($0)] ?? 0) <= mini + (de < 60 ? 0 : 2) }.randomElement()!
+        essais[cle(c), default: 0] += 1
+        faire(c.nom) { ou(c.point).tap() }
+        if c.genre == "champ" && app.keyboards.count > 0 && de % 3 == 0 { app.typeText("essai") }
+      } else if de < 82 {
+        let c = (tout.filter { $0.genre == "image" } + tout).randomElement()!
+        faire("doigt sur « \(c.nom) »") { ou(c.point).press(forDuration: 1.3) }
+      } else if de < 91 {
+        let f = app.frame
+        let a = CGPoint(x: f.midX, y: f.height * (de % 2 == 0 ? 0.72 : 0.35))
+        let b = CGPoint(x: f.midX, y: f.height * (de % 2 == 0 ? 0.30 : 0.75))
+        faire("defile") { ou(a).press(forDuration: 0.05, thenDragTo: ou(b)) }
+      } else if de < 94 {
+        faire("accueil puis retour") {
+          XCUIDevice.shared.press(.home)
+          dors(2)
+          app.activate()
+          dors(1)
+        }
+      } else if de < 97 {
+        faire("telephone couche") {
+          XCUIDevice.shared.orientation = .landscapeLeft
+          dors(1.5)
+          XCUIDevice.shared.orientation = .portrait
+          dors(1)
+        }
+      } else {
+        faire("rouverte") {
+          app.terminate()
+          dors(1)
+          app.launch()
+          dors(4)
+        }
+      }
+      if pas % 25 == 0 { note("pas \(pas), dernier « \(derniers.last ?? "") »"); photo("pas-\(pas)") }
+    }
+    note("au hasard : \(pas) pas, \(essais.count) boutons differents, \(fermetures) fermeture(s)")
+  }
+}
