@@ -1,7 +1,7 @@
 name: Essai du systeme des vrais iPhone, sans telephone
 
-# ESSAI seulement. 1. Deux facons d'ecrire SoundKeeper.swift, compilees avec les outils d'Apple : laquelle exige
-# libswiftWebKit ? 2. Le systeme d'un vrai iPhone (fichier public d'Apple) connait-il cette bibliotheque ?
+# ESSAI seulement : le systeme d'un vrai iPhone (fichier public d'Apple) a-t-il tout ce que l'appli exige pour
+# s'ouvrir ? systeme/besoins.py lit l'appli sur le PC ; systeme/charge.py cherche comme le fait dyld. Une minute, sur Linux.
 on:
   push:
     branches: [appli-mois-essai]
@@ -13,23 +13,6 @@ permissions:
   contents: read
 
 jobs:
-  outils:
-    if: false
-    runs-on: macos-26-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          sparse-checkout: outils-essai/systeme
-      - run: |
-          set +e -uo pipefail
-          xcodebuild -version; k=$(xcrun --sdk iphoneos --show-sdk-path); echo "$k"
-          for f in avant apres; do
-            echo "##### $f"
-            xcrun --sdk iphoneos swiftc -swift-version 5 -O -target arm64-apple-ios15.0 -sdk "$k" -emit-library -module-name Essai "outils-essai/systeme/$f.swift" -o "/tmp/$f.dylib" 2>&1 | grep -E "error|warning" | head -12
-            otool -L "/tmp/$f.dylib" | grep -E "WebKit|UIKit|AVF"
-            nm -u "/tmp/$f.dylib" | grep -i "WKWebView" | head -5
-          done
   telephone:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -38,7 +21,13 @@ jobs:
       matrix:
         include:
           - { d: 'iPhone8,1', v: '15' }
-          - { d: 'iPad7,11', v: '18' }
+          - { d: 'iPhone10,3', v: '16' }
+          - { d: 'iPhone12,1', v: '17.7' }
+          - { d: 'iPhone12,1', v: '18.5' }
+          - { d: 'iPhone11,8', v: '18' }
+          - { d: 'iPhone14,6', v: '26' }
+          - { d: 'iPhone14,6', v: '27' }
+          - { d: 'iPad14,3', v: '27' }
     name: ${{ matrix.d }} iOS ${{ matrix.v }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -65,4 +54,4 @@ jobs:
       - name: la recherche que fait le telephone au lancement
         run: |
           echo "##### ${{ matrix.d }} iOS $(cat /tmp/v)"
-          python3 outils-essai/systeme/cache.py /mnt/t/sorti /usr/lib/swift/libswiftWebKit.dylib /usr/lib/swift/libswift_Concurrency.dylib /usr/lib/swift/libPasExistante.dylib -- '_$sSo9WKWebViewC6WebKitE19callAsyncJavaScript_9arguments2inAF17completionHandlerySS_SDySSypGSo11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF' '_$sSo9WKWebViewC6WebKitE18evaluateJavaScript_2inAE17completionHandlerySS_So11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF' '_$sFonctionQuiNExistePas'
+          python3 outils-essai/systeme/charge.py /mnt/t/sorti outils-essai/systeme/besoins-*.json
