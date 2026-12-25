@@ -109,6 +109,9 @@ class VolumeKeyHandler: NSObject {
   private var previousVolume: Float = 0.5
   private var volumeView: MPVolumeView?
   private(set) var isIntercepting = false
+  // Goes away with this object. The hand-made observer was added twice and
+  // removed once: the one left behind closed the app at the next volume press.
+  private var volumeObservation: NSKeyValueObservation?
   private var webView: WKWebView?
   private var volumeSlider: UISlider?
 
@@ -130,7 +133,7 @@ class VolumeKeyHandler: NSObject {
     }
 
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-      guard let self = self else { return }
+      guard let self = self, self.isIntercepting else { return }
       self.originalVolume = self.audioSession?.outputVolume ?? 0.1
       if self.originalVolume > 0.9 {
         self.referenceVolume = 0.9
@@ -143,11 +146,10 @@ class VolumeKeyHandler: NSObject {
       self.previousVolume = self.referenceVolume
       self.setSessionVolume(self.referenceVolume)
       self.setupHiddenVolumeView()
-      self.audioSession?.addObserver(
-        self, forKeyPath: "outputVolume", options: [.new], context: nil)
+      self.volumeObservation = self.audioSession?.observe(\.outputVolume) { [weak self] _, _ in
+        self?.volumeChanged()
+      }
     }
-
-    audioSession?.addObserver(self, forKeyPath: "outputVolume", options: [.new], context: nil)
   }
 
   func stopInterception() {
@@ -157,8 +159,8 @@ class VolumeKeyHandler: NSObject {
 
     logger.log("Stopping volume key interception")
     isIntercepting = false
-    audioSession?.removeObserver(self, forKeyPath: "outputVolume")
     DispatchQueue.main.async { [weak self] in
+      self?.volumeObservation = nil
       self?.setSessionVolume(self?.originalVolume ?? 0.1)
       self?.volumeView?.removeFromSuperview()
       self?.volumeView = nil
@@ -175,6 +177,7 @@ class VolumeKeyHandler: NSObject {
   private func setupHiddenVolumeView() {
     assert(Thread.isMainThread, "setupHiddenVolumeView must be called on main thread")
     let frame = CGRect(x: -1000, y: -1000, width: 1, height: 1)
+    volumeView?.removeFromSuperview()
     volumeView = MPVolumeView(frame: frame)
     volumeSlider = volumeView?.subviews.first(where: { $0 is UISlider }) as? UISlider
     if let window = UIApplication.shared.windows.first {
@@ -182,11 +185,8 @@ class VolumeKeyHandler: NSObject {
     }
   }
 
-  override func observeValue(
-    forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
-    context: UnsafeMutableRawPointer?
-  ) {
-    if keyPath == "outputVolume", let audioSession = self.audioSession, isIntercepting {
+  private func volumeChanged() {
+    if let audioSession = self.audioSession, isIntercepting {
       let currentVolume = audioSession.outputVolume
       if currentVolume > self.previousVolume {
         DispatchQueue.main.async { [weak self] in
@@ -813,7 +813,15 @@ class NativeBridgePlugin: Plugin {
 
   @objc public func auth_with_safari(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(SafariAuthRequestArgs.self)
-    let authUrl = URL(string: args.authUrl)!
+    // The page's calls come on the ipc queue; a window opens from the main thread.
+    DispatchQueue.main.async { self.openAuthSession(args, invoke) }
+  }
+
+  private func openAuthSession(_ args: SafariAuthRequestArgs, _ invoke: Invoke) {
+    guard let authUrl = URL(string: args.authUrl) else {
+      invoke.reject("Invalid sign-in address")
+      return
+    }
     // The callback comes back on the app's own scheme, the one in the
     // OAuth « redirect_to » (lisetlead:// for Lis et Lead, 21 Dec 2026).
     let redirectTo = URLComponents(url: authUrl, resolvingAgainstBaseURL: false)?
@@ -899,7 +907,10 @@ class NativeBridgePlugin: Plugin {
         } else {
           self.volumeKeyHandler?.stopInterception()
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.volumeKeyHandler = nil
+            // Asked for again in the meantime: it is in use.
+            if self?.volumeKeyHandler?.isIntercepting == false {
+              self?.volumeKeyHandler = nil
+            }
           }
         }
       }
@@ -1756,7 +1767,19 @@ private final class ShareBridgeMessageHandler: NSObject, WKScriptMessageHandler 
 @available(iOS 13.0, *)
 extension NativeBridgePlugin: ASWebAuthenticationPresentationContextProviding {
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-    return UIApplication.shared.windows.first ?? UIWindow()
+    // `UIApplication.shared.windows` lists the windows of every scene in no set
+    // order, the keyboard's own ones included. A sign-in sheet hung on one of
+    // those closes the app (Readest was refused by App Review for it in August
+    // 2026, readest/readest#5590): only a normal window of our scene will do.
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    let windows = (scene?.windows ?? []).filter { $0.windowLevel == .normal }
+    if let anchor = windows.first(where: { $0.isKeyWindow }) ?? windows.first {
+      return anchor
+    }
+    // Never seen while the page is on screen; a window without a scene cannot
+    // show another program's sheet.
+    return scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
   }
 }
 

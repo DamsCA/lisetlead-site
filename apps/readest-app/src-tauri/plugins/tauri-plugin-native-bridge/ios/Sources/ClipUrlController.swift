@@ -20,9 +20,9 @@ class ClipUrlArgs: Decodable {
   let foreground: String?
 
   // Resolved getters with the same fallbacks the Rust impl uses.
-  var resolvedOverlayTitle: String { overlayTitle ?? "Saving to Readest" }
-  var resolvedLoadingStatus: String { loadingStatus ?? "Loading article…" }
-  var resolvedCapturingStatus: String { capturingStatus ?? "Capturing article…" }
+  var resolvedOverlayTitle: String { overlayTitle ?? "Enregistrement dans Lis et Lead" }
+  var resolvedLoadingStatus: String { loadingStatus ?? "Chargement de l’article…" }
+  var resolvedCapturingStatus: String { capturingStatus ?? "Enregistrement de l’article…" }
   var resolvedBackground: String { background ?? "#1f2024" }
   var resolvedForeground: String { foreground ?? "#f5f5f7" }
 }

@@ -44,19 +44,30 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: initialize git submodules
         run: git submodule update --init --recursive
-      # tao, the event loop under Tauri, stopped the whole app when iOS laid out its view
-      # while that view is off its window: on a rotation, or a change of screen. Its
-      # authors' own fix (tao pull request 1270, issue 1269), on the version this Tauri
-      # asks for.
-      - name: patch tao (a view off its window no longer stops the app)
+      # tao, the event loop under Tauri, stopped the whole app
+      # - when iOS laid out its view while that view is off its window: on a rotation, or
+      #   a change of screen (its authors' own fix, tao pull request 1270);
+      # - when a touch was cancelled, or a redraw asked, at such a moment;
+      # - each time the app was quit on a Mac, where iPhone apps run too (tao issue 1314).
+      # On the version this Tauri asks for.
+      - name: patch tao (what iOS says late no longer stops the app)
         run: |
           set -euo pipefail
           t="$RUNNER_TEMP/tao"
           git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
           test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
-          git -C "$t" apply --verbose "$PWD/.github/patches/tao-iphone-vue-detachee.patch"
+          git -C "$t" apply --verbose "$PWD/.github/patches/tao-iphone-fermetures.patch"
           TAO="$t" perl -0pi -e 's|^\[patch\.crates-io\]$|[patch.crates-io]\ntao = { path = "$ENV{TAO}" }|m' Cargo.toml
           grep -qxF "tao = { path = \"$t\" }" Cargo.toml
+      # Tauri read its list of listeners on one thread while the page was adding one from
+      # another (tauri issue 16751): when the reading aloud starts, for instance.
+      - name: patch tauri (a listener added while an event is sent)
+        run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-ecoutes-iphone.patch"
+      # The page's calls run on a queue of their own, and four plugins touch the screen or
+      # the vibrator from there: Apple wants it from the main thread. A vibration sent from
+      # elsewhere has stopped the whole app on a real iPhone (plugins-workspace issue 2471).
+      - name: patch tauri (vibrations, links and Sign in with Apple on the main thread)
+        run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-modules-fil-principal.patch"
       # The App Store only takes apps built with a recent iOS SDK.
       - name: newest stable Xcode
         run: |
@@ -83,9 +94,12 @@ jobs:
         run: cd apps/readest-app && bash scripts/ecrans/env.sh ios
       - name: typecheck
         run: pnpm --filter @readest/readest-app exec tsgo --noEmit
-      - name: install Rust stable
+      # Always this one, never « the latest »: the compiler that came out on 24 Dec 2026 at
+      # 14:03 UTC (1.101.0) was taken by itself three hours later, for iPhone 1.1.53.
+      - name: install Rust 1.100.1
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
+          toolchain: 1.100.1
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
         with:
@@ -172,6 +186,18 @@ jobs:
           # The voice goes on with the iPhone locked. Readest says it in a file it
           # keeps out of git: 1.1.4 to 1.1.8 went out without it.
           info['UIBackgroundModes'] = ['audio']
+          # An iPhone closes at once an app that opens the camera, or saves a picture,
+          # without saying why. App Review refused 1.1.53 for a crash (25 Dec 2026):
+          # its « Ajouter une capture d’écran » offers « Prendre une photo », and these
+          # sentences were missing. That menu is the web view's own, like the one a
+          # finger held on a picture opens.
+          info['NSCameraUsageDescription'] = (
+              'Lis et Lead ouvre l’appareil photo pour ajouter une photo à votre profil'
+              ' ou à un message que vous nous envoyez.')
+          info['NSPhotoLibraryAddUsageDescription'] = (
+              'Lis et Lead enregistre dans vos photos l’image que vous avez choisie.')
+          info['NSFaceIDUsageDescription'] = (
+              'Lis et Lead utilise Face ID pour ouvrir l’appli quand vous l’avez verrouillée.')
           p.write_bytes(plistlib.dumps(info))
           print(y[-400:])
           PY
@@ -183,6 +209,12 @@ jobs:
           test -n "$ipa"
           unzip -p "$ipa" 'Payload/*.app/Info.plist' > "$RUNNER_TEMP/Info.plist"
           plutil -extract UIBackgroundModes xml1 -o - "$RUNNER_TEMP/Info.plist" | grep '<string>audio</string>'
+          # What the iPhone shows when it asks for something: there, and in our name.
+          for k in NSCameraUsageDescription NSPhotoLibraryAddUsageDescription NSFaceIDUsageDescription; do
+            v=$(plutil -extract "$k" raw -o - "$RUNNER_TEMP/Info.plist")
+            echo "$k : $v"
+            [[ "$v" == 'Lis et Lead '* ]]
+          done
           mkdir -p ../../dist-ios
           cp "$ipa" "../../dist-ios/lisetlead-${version}-${build}.ipa"
           echo "${version} ${build}" > ../../dist-ios/version.txt
