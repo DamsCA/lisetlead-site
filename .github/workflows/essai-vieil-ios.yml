@@ -13,7 +13,7 @@ permissions:
 concurrency:
   group: essai-vieil-ios-${{ github.run_id }}
 env:
-  APPLIS: '158=51773087863 152=51516867819 153=51638750638'
+  APPLIS: '158=51773087863 152=51516867819'
 jobs:
   ouvrir:
     name: ${{ matrix.mac }}
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-14]
+        mac: [macos-15]
     timeout-minutes: 40
     steps:
       - name: les applis, passees au simulateur
@@ -49,19 +49,23 @@ jobs:
           S=$PWD/sortie; B=com.lisetlead.app; dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
           printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
           sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; xcrun simctl list runtimes available | grep iOS
-          # Le plus recent iPhone de chaque iOS 17 et 18 present, un seul par version majeure.
+          # Un iPhone par iOS plus ancien que 26. Un iPhone simule sous iOS 18.4 ou 18.5 ne trouve pas
+          # libswiftWebKit, qu'un vrai telephone connait (essai-systeme-iphone.yml) : la seconde fois, on la lui montre.
           xcrun simctl list devices available -j | python3 -c "
           import json,sys,re
           d=json.load(sys.stdin)['devices']; vus={}
           for k,l in d.items():
               m=re.search(r'iOS-(\d+)-(\d+)',k); p=[x for x in l if x['name'].startswith('iPhone')]
-              if m and p and int(m[1])<26: vus[int(m[1])]=max(vus.get(int(m[1]),(0,'','')),(int(m[2]),p[0]['udid'],p[0]['name']))
-          for M,(n,u,nom) in sorted(vus.items(),reverse=True): print(f'{M}.{n}|{u}|{nom}')" > telephones.txt; cat telephones.txt
+              if m and p and int(m[1])<26: vus[(int(m[1]),int(m[2]))]=(p[0]['udid'],p[0]['name'])
+          for (M,n),(u,nom) in sorted(vus.items(),reverse=True): print(f'{M}.{n}|{u}|{nom}')" > telephones.txt; cat telephones.txt
           touch /tmp/debut; vus=/tmp/vus; : > $vus
           while IFS='|' read -r ios id nom; do
             xcrun simctl bootstatus "$id" -b < /dev/null | tail -1; dit "iOS $ios, $nom : pret"
-            for c in $APPLIS; do v=${c%%=*}
-              xcrun simctl uninstall "$id" $B < /dev/null 2>/dev/null; xcrun simctl install "$id" $v.app < /dev/null
+            L="$(xcrun simctl list runtimes -j < /dev/null | python3 -c "import json,sys; print([x['runtimeRoot'] for x in json.load(sys.stdin)['runtimes'] if x['version'].startswith('$ios')][0])")/System/Cryptexes/OS/usr/lib/swift"
+            ls "$L" | grep -i webkit; ls "${L%/System/Cryptexes*}/usr/lib/swift" | grep -i webkit
+            for c in $APPLIS; do for avec in non oui; do v=${c%%=*}-$avec
+              unset SIMCTL_CHILD_DYLD_FALLBACK_LIBRARY_PATH; [ $avec = oui ] && export SIMCTL_CHILD_DYLD_FALLBACK_LIBRARY_PATH="$L"
+              xcrun simctl uninstall "$id" $B < /dev/null 2>/dev/null; xcrun simctl install "$id" ${c%%=*}.app < /dev/null
               (xcrun simctl launch --console-pty "$id" $B > "$S/$ios-$v-console.txt" 2>&1 < /dev/null &) ; sleep 40
               if xcrun simctl spawn "$id" launchctl list < /dev/null | grep -c "$B" | grep -qx 0; then e=FERMEE; else e=ouverte; fi
               dit "iOS $ios, $v : $e apres 40 s"; xcrun simctl io "$id" screenshot "$S/$ios-$v.png" >/dev/null 2>&1 < /dev/null
@@ -81,7 +85,7 @@ jobs:
           print('   fil fautif',d.get('faultingThread')); pile(d['threads'][d.get('faultingThread',0)].get('frames',[]))
           PY
               done
-            done
+            done; done
             xcrun simctl shutdown "$id" < /dev/null
           done < telephones.txt
           cat "$S/resume.txt"; exit 0

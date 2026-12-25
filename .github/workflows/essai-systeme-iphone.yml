@@ -37,10 +37,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { d: 'iPhone8,1', v: '15' }
+          - { d: 'iPhone12,1', v: '18.4' }
           - { d: 'iPhone12,1', v: '18.5' }
-          - { d: 'iPhone11,8', v: '18' }
-          - { d: 'iPhone12,1', v: '17.7' }
-          - { d: 'iPhone10,3', v: '16' }
+          - { d: 'iPad11,3', v: '18.7' }
+          - { d: 'iPhone14,6', v: '26' }
     name: ${{ matrix.d }} iOS ${{ matrix.v }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -62,8 +63,4 @@ jobs:
       - name: la recherche que fait le telephone au lancement
         run: |
           echo "##### ${{ matrix.d }} iOS $(cat /tmp/v)"
-          python3 outils-essai/systeme/cache.py /mnt/t/sorti /usr/lib/swift/libswiftWebKit.dylib /usr/lib/swift/libswiftPhotosUI.dylib /usr/lib/swift/libswiftNetwork.dylib /usr/lib/swift/libswiftUniformTypeIdentifiers.dylib /usr/lib/swift/libswift_Concurrency.dylib /usr/lib/swift/libswiftUIKit.dylib /usr/lib/swift/libswiftFoundation.dylib /usr/lib/swift/libswiftCoreGraphics.dylib /usr/lib/swift/libPasExistante.dylib
-          c=$(find /mnt/t/sorti -name 'dyld_shared_cache_arm64*' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)
-          for s in '_$sSo9WKWebViewC6WebKitE19callAsyncJavaScript_9arguments2inAF17completionHandlerySS_SDySSypGSo11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF' '_$sSo9WKWebViewC6WebKitE18evaluateJavaScript_2inAE17completionHandlerySS_So11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF'; do
-            sudo docker run --rm -v /mnt/t:/data blacktop/ipsw dyld symaddr "/data/${c#/mnt/t/}" "$s" 2>&1 | tail -4
-          done
+          python3 outils-essai/systeme/cache.py /mnt/t/sorti /usr/lib/swift/libswiftWebKit.dylib /usr/lib/swift/libswift_Concurrency.dylib /usr/lib/swift/libPasExistante.dylib -- '_$sSo9WKWebViewC6WebKitE19callAsyncJavaScript_9arguments2inAF17completionHandlerySS_SDySSypGSo11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF' '_$sSo9WKWebViewC6WebKitE18evaluateJavaScript_2inAE17completionHandlerySS_So11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF' '_$sFonctionQuiNExistePas'
