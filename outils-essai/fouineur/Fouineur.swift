@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // Un robot qui touche a tout, comme celui d'Apple. A chaque pas il lit l'ecran en une fois,
