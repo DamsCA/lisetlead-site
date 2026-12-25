@@ -1,0 +1,101 @@
+name: Essai, l'appli entiere pour l'iPhone simule des Mac Intel
+
+# ESSAI seulement : le code exact d'une version de l'App Store, fabrique pour le simulateur des Mac Intel,
+# presque toujours libres. L'appli garde le droit « Se connecter avec Apple », que perd l'appli de
+# l'App Store passee au simulateur. Rien ne part chez Apple. Le robot : essai-fouineur-iphone.yml.
+on:
+  push:
+    branches: [appli-mois-essai-reel]
+    paths: ['.github/workflows/essai-appli-simulee.yml', 'outils-essai/simulee/**']
+permissions:
+  contents: read
+env:
+  CODE: '10e12df788611d9d982217d3e583a3ec8ec72558'
+  NUMERO: '58'
+  APPLE_TEAM: R6L44K62WH
+jobs:
+  simulee:
+    name: appli 1.1.58 pour Mac Intel
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          path: outils
+          sparse-checkout: outils-essai/simulee
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.CODE }}
+          path: code
+          submodules: recursive
+      - name: les reparations de tao et de Tauri, comme pour l'App Store
+        working-directory: code
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/tao"
+          git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
+          test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
+          git -C "$t" apply "$PWD/.github/patches/tao-iphone-fermetures.patch"
+          TAO="$t" perl -0pi -e 's|^\[patch\.crates-io\]$|[patch.crates-io]\ntao = { path = "$ENV{TAO}" }|m' Cargo.toml
+          grep -qxF "tao = { path = \"$t\" }" Cargo.toml
+          git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-ecoutes-iphone.patch"
+          git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-modules-fil-principal.patch"
+          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$XC"; xcodebuild -version
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+        with:
+          package_json_file: code/package.json
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: code/pnpm-lock.yaml
+      - name: les dependances et les reglages de l'appli
+        working-directory: code
+        env:
+          OUIREAD_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          OUIREAD_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          OUIREAD_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm --filter @readest/readest-app setup-vendors
+          (cd apps/readest-app && bash scripts/ecrans/env.sh ios)
+          command -v xcodegen || brew install xcodegen
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          toolchain: 1.100.1
+          targets: x86_64-apple-ios
+      - name: fabriquer
+        working-directory: code
+        shell: bash
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ env.APPLE_TEAM }}
+          NODE_OPTIONS: --max-old-space-size=5120
+          # Meme code, fabrique plus vite : seulement moins optimise.
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '64'
+        run: |
+          set -euo pipefail
+          python3 ../outils/outils-essai/simulee/recette.py "$NUMERO"
+          bash recette.sh
+      - name: emballer
+        if: ${{ !cancelled() }}
+        working-directory: code
+        run: |
+          set -uo pipefail; mkdir -p "$GITHUB_WORKSPACE/simulee"
+          a=$(find apps/readest-app/src-tauri/gen/apple/build -maxdepth 4 -name '*.app' -type d | head -1)
+          [ -n "$a" ] || a=$(find ~/Library/Developer/Xcode/DerivedData -path '*iphonesimulator*' -name '*.app' -type d | head -1)
+          [ -n "$a" ] || { echo "pas d'appli"; exit 1; }
+          echo "$a"; x="$a/$(plutil -extract CFBundleExecutable raw -o - "$a/Info.plist")"; file "$x"; vtool -show-build "$x" | head -8
+          echo "$(plutil -extract CFBundleShortVersionString raw "$a/Info.plist") ($(plutil -extract CFBundleVersion raw "$a/Info.plist"))"
+          echo "droits dans l'appli :"; otool -X -s __TEXT __entitlements "$x" | head -3; codesign -d --entitlements - "$a" 2>&1 | head -12
+          ditto -c -k --keepParent "$a" "$GITHUB_WORKSPACE/simulee/appli-simulee.zip"; ls -la "$GITHUB_WORKSPACE/simulee"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: appli-simulee
+          path: simulee
+          compression-level: 0
+          retention-days: 7
