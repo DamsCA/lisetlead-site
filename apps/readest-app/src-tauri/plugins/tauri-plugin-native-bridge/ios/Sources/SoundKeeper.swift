@@ -26,6 +26,10 @@ private let log = Logger(
 /// app the answer to a script, so the page is asked for one that only comes with the end of
 /// the voice.
 ///
+/// Both scripts go through the Objective-C calls. The Swift ones made the app need a library,
+/// libswiftWebKit, before it could open, and a simulated iPhone on iOS 18.5 does not have it:
+/// the app closed at once (25 Dec 2026).
+///
 /// Everything here runs on the main thread, save for the words to the sound system. It answers
 /// when it can, and iOS closes an app whose main thread waits ten seconds while the screen
 /// locks (a slow simulated iPhone, 23 Dec 2026).
@@ -81,8 +85,10 @@ final class SoundKeeper: NSObject {
     pausedAt = nil
     NotificationCenter.default.removeObserver(self)
     rest()
-    page?.evaluateJavaScript(
-      "globalThis.voiceDone?.splice(0).forEach((done) => done())", in: nil, in: .defaultClient)
+    page?.__evaluateJavaScript(
+      "globalThis.voiceDone?.splice(0).forEach((done) => done())",
+      inFrame: nil, in: .defaultClient
+    ) { _, _ in }
   }
 
   @objc private func watch() {
@@ -106,12 +112,12 @@ final class SoundKeeper: NSObject {
   private func hold() {
     asked += 1
     let mine = asked
-    page?.callAsyncJavaScript(
+    page?.__callAsyncJavaScript(
       "await new Promise((done) => (globalThis.voiceDone ??= []).push(done))",
-      in: nil, in: .defaultClient
-    ) { [weak self] answer in
+      arguments: [:], inFrame: nil, in: .defaultClient
+    ) { [weak self] _, error in
       // The page is gone, and its voice with it.
-      if case .failure = answer, let self = self, mine == self.asked { self.end() }
+      if error != nil, let self = self, mine == self.asked { self.end() }
     }
   }
 
