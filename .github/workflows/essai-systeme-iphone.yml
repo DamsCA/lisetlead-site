@@ -1,0 +1,66 @@
+name: Essai du systeme des vrais iPhone, sans telephone
+
+# ESSAI seulement. 1. Deux facons d'ecrire SoundKeeper.swift, compilees avec les outils d'Apple : laquelle exige
+# libswiftWebKit ? 2. Le systeme d'un vrai iPhone (fichier public d'Apple) connait-il cette bibliotheque ?
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths:
+      - 'outils-essai/systeme/**'
+      - '.github/workflows/essai-systeme-iphone.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  outils:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          sparse-checkout: outils-essai/systeme
+      - run: |
+          set +e -uo pipefail
+          xcodebuild -version; k=$(xcrun --sdk iphoneos --show-sdk-path); echo "$k"
+          for f in avant apres; do
+            echo "##### $f"
+            xcrun --sdk iphoneos swiftc -swift-version 5 -O -target arm64-apple-ios15.0 -sdk "$k" -emit-library -module-name Essai "outils-essai/systeme/$f.swift" -o "/tmp/$f.dylib" 2>&1 | grep -E "error|warning" | head -12
+            otool -L "/tmp/$f.dylib" | grep -E "WebKit|UIKit|AVF"
+            nm -u "/tmp/$f.dylib" | grep -i "WKWebView" | head -5
+          done
+  telephone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { d: 'iPhone12,1', v: '18.5' }
+          - { d: 'iPhone11,8', v: '18' }
+          - { d: 'iPhone12,1', v: '17.7' }
+          - { d: 'iPhone10,3', v: '16' }
+    name: ${{ matrix.d }} iOS ${{ matrix.v }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          sparse-checkout: outils-essai/systeme
+      - name: le systeme du telephone
+        run: |
+          set -uo pipefail
+          sudo mkdir -p /mnt/t; sudo chmod 777 /mnt/t; df -h / /mnt | cat
+          read -r v b u < <(curl -s "https://api.ipsw.me/v4/device/${{ matrix.d }}?type=ipsw" | python3 -c "
+          import json,sys
+          v='${{ matrix.v }}'; l=[f for f in json.load(sys.stdin)['firmwares'] if (f['version']+'.').startswith(v+'.')]
+          l.sort(key=lambda f:[int(x) for x in f['version'].split('.')]); f=l[-1]; print(f['version'],f['buildid'],f['url'])")
+          echo "${{ matrix.d }} : iOS $v ($b)"; echo "$v" > /tmp/v
+          sudo docker run --rm --privileged -v /mnt/t:/data blacktop/ipsw extract --dyld --remote --output /data/sorti "$u" 2>&1 | tail -15
+          sudo chmod -R a+rX /mnt/t; find /mnt/t/sorti -name 'dyld_shared_cache*' | head -5; du -sh /mnt/t/sorti
+      - name: la recherche que fait le telephone au lancement
+        run: |
+          echo "##### ${{ matrix.d }} iOS $(cat /tmp/v)"
+          python3 outils-essai/systeme/cache.py /mnt/t/sorti /usr/lib/swift/libswiftWebKit.dylib /usr/lib/swift/libswiftPhotosUI.dylib /usr/lib/swift/libswiftNetwork.dylib /usr/lib/swift/libswiftUniformTypeIdentifiers.dylib /usr/lib/swift/libswift_Concurrency.dylib /usr/lib/swift/libswiftUIKit.dylib /usr/lib/swift/libswiftFoundation.dylib /usr/lib/swift/libswiftCoreGraphics.dylib /usr/lib/swift/libPasExistante.dylib
+          c=$(find /mnt/t/sorti -name 'dyld_shared_cache_arm64*' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)
+          for s in '_$sSo9WKWebViewC6WebKitE19callAsyncJavaScript_9arguments2inAF17completionHandlerySS_SDySSypGSo11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF' '_$sSo9WKWebViewC6WebKitE18evaluateJavaScript_2inAE17completionHandlerySS_So11WKFrameInfoCSgSo14WKContentWorldCys6ResultOyyps5Error_pGcSgtF'; do
+            sudo docker run --rm -v /mnt/t:/data blacktop/ipsw dyld symaddr "/data/${c#/mnt/t/}" "$s" 2>&1 | tail -4
+          done
