@@ -70,7 +70,7 @@ final class Reel: XCTestCase {
     func voir(_ e: XCUIElementSnapshot) {
       var genre = ""
       switch e.elementType {
-      case .button, .menuItem, .tab: genre = "bouton"
+      case .button, .menuItem, .tab, .popUpButton, .menuButton, .disclosureTriangle: genre = "bouton"
       case .link: genre = "lien"
       case .switch, .checkBox, .radioButton, .toggle: genre = "case"
       case .textField, .secureTextField, .textView, .searchField: genre = "champ"
@@ -286,12 +286,22 @@ final class Reel: XCTestCase {
     dors(3)
   }
 
+  // La page de connexion se trouve dans le menu, en haut a droite de la bibliotheque.
+  func allerSeConnecter() {
+    if trouver(["Sign in to sync", "Connectez-vous pour"], 2) != nil, toucher(["Sign in to sync", "Connectez-vous pour"], 2) { return }
+    toucher(["Settings Menu", "Menu des paramètres"], 8)
+    dors(1)
+    photo("menu")
+    note("menu : " + lire().filter { $0.genre != "texte" }.prefix(16).map { $0.nom }.joined(separator: " · "))
+    toucher(["Sign In", "Se connecter"], 6)
+  }
+
   // 3. L'ecran de connexion : Google, Apple, puis Google clavier ouvert (le cas de Readest).
   func test3Connexion() {
     continueAfterFailure = true
     note("##### connexion")
     ouvrir()
-    toucher(["Sign in to sync", "Connectez-vous", "Se connecter"], 10)
+    allerSeConnecter()
     dors(3)
     photo("connexion")
     note("page de connexion : " + lire().filter { $0.genre != "texte" }.prefix(12).map { $0.nom }.joined(separator: " · "))
