@@ -1,0 +1,111 @@
+name: Essai du demarrage, les applis envoyees a Apple
+
+# ESSAI seulement : les deux applis exactes envoyees a l'App Store, l'acceptee et la refusee,
+# passees au simulateur (memes instructions machine), ouvertes sur iPhone et iPad, iOS 26 et 27.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-demarrage-iphone.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-demarrage-iphone
+  cancel-in-progress: true
+env:
+  # version=construction ; la premiere est celle qu'on soupconne, la seconde le temoin.
+  SUSPECTE: '153=51638750638'
+  TEMOIN: '152=51516867819'
+jobs:
+  demarrage:
+    name: ${{ matrix.mac }} ${{ matrix.appareil }}
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [xcode-27, macos-26]
+        appareil: [iPhone, iPad]
+    timeout-minutes: 25
+    steps:
+      - name: les applis de l'App Store, passees au simulateur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail; mkdir -p sortie
+          for c in "$SUSPECTE" "$TEMOIN"; do
+            v=${c%%=*}; gh run download "${c##*=}" -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu$v
+            unzip -q "$(find recu$v -name '*.ipa' | head -1)" -d ipa$v; mv "$(ls -d ipa$v/Payload/*.app | head -1)" $v.app; A=$v.app
+            rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
+            echo "$v : $(plutil -extract CFBundleShortVersionString raw $A/Info.plist) ($(plutil -extract CFBundleVersion raw $A/Info.plist))"
+            plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' $A/Info.plist
+            plutil -replace DTPlatformName -string iphonesimulator $A/Info.plist
+            find $A -type f | while IFS= read -r f; do
+              file -b "$f" | grep -q Mach-O || continue
+              min=$(vtool -show-build "$f" | awk '/minos/{print $2; exit}'); sdk=$(vtool -show-build "$f" | awk '/ sdk/{print $2; exit}')
+              vtool -set-build-version 7 "$min" "$sdk" -replace -output /tmp/un "$f" && cp /tmp/un "$f" && chmod +x "$f"
+            done
+            [ -d $A/Frameworks ] && find $A/Frameworks -maxdepth 1 -mindepth 1 -exec codesign -f -s - {} \;
+            codesign -f -s - $A
+          done
+      - name: les ouvertures
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          n=${SUSPECTE%%=*}; t=${TEMOIN%%=*}; B=$(plutil -extract CFBundleIdentifier raw $n.app/Info.plist)
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          l=[(k,x) for k in d if 'iOS' in k for x in d[k] if x['name'].startswith('${{ matrix.appareil }}') and 'Duo' not in x['name']]
+          k=max((t[0] for t in l), key=lambda n:[int(p) for p in n.split('iOS-')[1].split('-')]); l=[x for v,x in l if v==k]
+          l.sort(key=lambda x:('Pro' in x['name'], 'Max' in x['name'], '13-inch' in x['name'], x['name']))
+          sys.stderr.write(k.split('.')[-1]+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
+          dit "$(cat "$S/appareil.txt")"; xcrun simctl bootstatus "$id" -b | tail -1
+          touch /tmp/debut
+          vide() { sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1; }
+          coupe() { printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; vide; }
+          remet() { sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide; }
+          # ouvre <nom> <secondes>
+          ouvre() {
+            r=$(xcrun simctl launch --terminate-running-process --stdout="$S/$1.sortie.txt" --stderr="$S/$1.erreurs.txt" "$id" "$B" 2>&1); p=${r##*: }; s=0; e=ouverte
+            while [ $s -lt "$2" ]; do sleep 1; s=$((s+1)); kill -0 "$p" 2>/dev/null || { e="FERMEE TOUTE SEULE apres $s s"; break; }; done
+            dit "$1 : $e"; [ "$e" = ouverte ] || { grep -a -A3 -i "panicked\|fatal\|terminating" "$S/$1.erreurs.txt" "$S/$1.sortie.txt" | cut -c1-600 | head -12; }
+            xcrun simctl io "$id" screenshot "$S/$1.png" >/dev/null 2>&1
+          }
+          bac() { xcrun simctl get_app_container "$id" "$B" data; }
+          pose() { xcrun simctl uninstall "$id" "$B"; xcrun simctl install "$id" $1.app || dit "$1 : installation refusee"; }
+          for v in $n $t; do
+            pose $v; coupe; ouvre $v-neuve-sans-reseau 12
+            D=$(bac); xcrun simctl terminate "$id" "$B" 2>/dev/null; sleep 1
+            # Ne pas compter dans l'audience : la meme marque que sur mon navigateur.
+            f=$(find "$D/Library/WebKit" -name 'localstorage.sqlite3' 2>/dev/null | head -1)
+            if [ -n "$f" ]; then sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');"; rm -rf /tmp/toile; cp -R "$D/Library/WebKit" /tmp/toile; else dit "$v : pas de memoire de page, donc pas de reseau"; continue; fi
+            remet; for k in 1 2 3; do ouvre $v-reseau-$k 10; done
+            for k in 1 2; do pose $v; D=$(bac); mkdir -p "$D/Library"; cp -R /tmp/toile "$D/Library/WebKit"; ouvre $v-neuve-reseau-$k 12; done
+          done
+          # La mise a jour : l'ancienne, avec les ecrans pris en ligne, puis la nouvelle par-dessus.
+          if [ -d /tmp/toile ]; then
+            pose $t; D=$(bac); mkdir -p "$D/Library"; cp -R /tmp/toile "$D/Library/WebKit"; ouvre maj-1-ancienne 40; ouvre maj-2-ancienne-ecrans-en-ligne 15
+            find "$D/Library" -name '*.log' -exec grep -ah "screens" {} + | tail -5
+            xcrun simctl terminate "$id" "$B"; xcrun simctl install "$id" $n.app; for k in 1 2 3; do ouvre maj-3-nouvelle-$k 12; done
+            find "$(bac)/Library" -name '*.log' -exec grep -ah "screens" {} + | tail -5
+          fi
+          sleep 5; mkdir -p "$S/plantages"; find ~/Library/Logs/DiagnosticReports -newer /tmp/debut -name '*.ips' -exec cp {} "$S/plantages/" \; 2>/dev/null
+          python3 - "$S/plantages" <<'PY'
+          import json,sys,pathlib
+          for f in sorted(pathlib.Path(sys.argv[1]).glob('*.ips')):
+              t=f.read_text(errors='replace').split('\n',1)
+              try: a=json.loads(t[0]); d=json.loads(t[1])
+              except Exception as e: print(f.name,e); continue
+              if 'lisetlead' not in str(a.get('bundleID','')) and 'Lis et Lead' not in str(a.get('app_name','')): continue
+              print('###',f.name,a.get('app_version'),a.get('build_version'),a.get('os_version')); print('  ',d.get('exception'),d.get('termination')); print('  ',str(d.get('asi'))[:600])
+              im=d.get('usedImages',[]); th=d['threads'][d.get('faultingThread',0)]
+              for x in th.get('frames',[])[:28]:
+                  i=im[x['imageIndex']] if x.get('imageIndex',-1)<len(im) else {}; print('    ',i.get('name'),hex(x.get('imageOffset',0)),x.get('symbol',''),x.get('symbolLocation',''))
+          PY
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: demarrage-${{ matrix.mac }}-${{ matrix.appareil }}
+          path: sortie
+          retention-days: 7
