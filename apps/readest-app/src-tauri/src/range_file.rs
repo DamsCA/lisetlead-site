@@ -84,9 +84,15 @@ pub fn handle<R: Runtime>(
     request: Request<Vec<u8>>,
     responder: UriSchemeResponder,
 ) {
-    // The handler runs off the UI thread (Android `shouldInterceptRequest` is
-    // called on a WebView worker thread), so blocking file I/O here is fine.
-    responder.respond(build_response(ctx.app_handle(), &request));
+    // Only Android calls this off the UI thread (`shouldInterceptRequest` runs
+    // on a WebView worker). An iPhone calls it on the main one: the scope check
+    // and the file read froze the screen there on a large book
+    // (readest/readest#5590). The responder may answer later, so the work goes
+    // to the runtime's blocking pool.
+    let app = ctx.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        responder.respond(build_response(&app, &request));
+    });
 }
 
 fn cors_origin(request: &Request<Vec<u8>>) -> String {

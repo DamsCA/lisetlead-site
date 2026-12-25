@@ -1756,7 +1756,19 @@ private final class ShareBridgeMessageHandler: NSObject, WKScriptMessageHandler 
 @available(iOS 13.0, *)
 extension NativeBridgePlugin: ASWebAuthenticationPresentationContextProviding {
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-    return UIApplication.shared.windows.first ?? UIWindow()
+    // `UIApplication.shared.windows` lists the windows of every scene in no set
+    // order, the keyboard's own ones included. A sign-in sheet hung on one of
+    // those closes the app (Readest was refused by App Review for it in August
+    // 2026, readest/readest#5590): only a normal window of our scene will do.
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    let windows = (scene?.windows ?? []).filter { $0.windowLevel == .normal }
+    if let anchor = windows.first(where: { $0.isKeyWindow }) ?? windows.first {
+      return anchor
+    }
+    // Never seen while the page is on screen; a window without a scene cannot
+    // show another program's sheet.
+    return scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
   }
 }
 
