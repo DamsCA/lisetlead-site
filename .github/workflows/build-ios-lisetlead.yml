@@ -44,19 +44,25 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: initialize git submodules
         run: git submodule update --init --recursive
-      # tao, the event loop under Tauri, stopped the whole app when iOS laid out its view
-      # while that view is off its window: on a rotation, or a change of screen. Its
-      # authors' own fix (tao pull request 1270, issue 1269), on the version this Tauri
-      # asks for.
-      - name: patch tao (a view off its window no longer stops the app)
+      # tao, the event loop under Tauri, stopped the whole app
+      # - when iOS laid out its view while that view is off its window: on a rotation, or
+      #   a change of screen (its authors' own fix, tao pull request 1270);
+      # - when a touch was cancelled, or a redraw asked, at such a moment;
+      # - each time the app was quit on a Mac, where iPhone apps run too (tao issue 1314).
+      # On the version this Tauri asks for.
+      - name: patch tao (what iOS says late no longer stops the app)
         run: |
           set -euo pipefail
           t="$RUNNER_TEMP/tao"
           git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
           test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
-          git -C "$t" apply --verbose "$PWD/.github/patches/tao-iphone-vue-detachee.patch"
+          git -C "$t" apply --verbose "$PWD/.github/patches/tao-iphone-fermetures.patch"
           TAO="$t" perl -0pi -e 's|^\[patch\.crates-io\]$|[patch.crates-io]\ntao = { path = "$ENV{TAO}" }|m' Cargo.toml
           grep -qxF "tao = { path = \"$t\" }" Cargo.toml
+      # Tauri read its list of listeners on one thread while the page was adding one from
+      # another (tauri issue 16751): when the reading aloud starts, for instance.
+      - name: patch tauri (a listener added while an event is sent)
+        run: git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-ecoutes-iphone.patch"
       # The App Store only takes apps built with a recent iOS SDK.
       - name: newest stable Xcode
         run: |

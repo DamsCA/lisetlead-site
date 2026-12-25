@@ -1,0 +1,72 @@
+diff --git a/crates/tauri/mobile/ios-api/Sources/Tauri/Plugin/Plugin.swift b/crates/tauri/mobile/ios-api/Sources/Tauri/Plugin/Plugin.swift
+index 673e09d..3fd3b71 100644
+--- a/crates/tauri/mobile/ios-api/Sources/Tauri/Plugin/Plugin.swift
++++ b/crates/tauri/mobile/ios-api/Sources/Tauri/Plugin/Plugin.swift
+@@ -19,6 +19,15 @@ open class Plugin: NSObject {
+   public let manager: PluginManager = PluginManager.shared
+   var config: String = "{}"
+   private var listeners = [String: [Channel]]()
++  // The page adds and removes listeners on the ipc queue, while events are sent
++  // from the main thread.
++  private let listenersLock = NSLock()
++
++  private func channels(for event: String) -> [Channel] {
++    listenersLock.lock()
++    defer { listenersLock.unlock() }
++    return listeners[event] ?? []
++  }
+ 
+   internal func setConfig(_ config: String) {
+     self.config = config
+@@ -41,30 +50,23 @@ open class Plugin: NSObject {
+   }
+ 
+   public func trigger(_ event: String, data: JSObject) {
+-    if let eventListeners = listeners[event] {
+-      for channel in eventListeners {
+-        channel.send(data)
+-      }
++    for channel in channels(for: event) {
++      channel.send(data)
+     }
+   }
+ 
+   public func trigger<T: Encodable>(_ event: String, data: T) throws {
+-    if let eventListeners = listeners[event] {
+-      for channel in eventListeners {
+-        try channel.send(data)
+-      }
++    for channel in channels(for: event) {
++      try channel.send(data)
+     }
+   }
+ 
+   @objc func registerListener(_ invoke: Invoke) throws {
+     let args = try invoke.parseArgs(RegisterListenerArgs.self)
+ 
+-    if var eventListeners = listeners[args.event] {
+-      eventListeners.append(args.handler)
+-      listeners[args.event] = eventListeners
+-    } else {
+-      listeners[args.event] = [args.handler]
+-    }
++    listenersLock.lock()
++    listeners[args.event] = (listeners[args.event] ?? []) + [args.handler]
++    listenersLock.unlock()
+ 
+     invoke.resolve()
+   }
+@@ -72,10 +74,9 @@ open class Plugin: NSObject {
+   @objc func removeListener(_ invoke: Invoke) throws {
+     let args = try invoke.parseArgs(RemoveListenerArgs.self)
+ 
+-    if let eventListeners = listeners[args.event] {
+-
+-      listeners[args.event] = eventListeners.filter { $0.id != args.channelId }
+-    }
++    listenersLock.lock()
++    listeners[args.event] = listeners[args.event]?.filter { $0.id != args.channelId }
++    listenersLock.unlock()
+ 
+     invoke.resolve()
+   }
