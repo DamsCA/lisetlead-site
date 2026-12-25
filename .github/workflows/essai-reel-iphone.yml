@@ -1,0 +1,82 @@
+name: Essai du robot sur un vrai iPhone, la fabrication
+
+# ESSAI seulement : fabrique le robot pour un vrai iPhone et l'emballe avec l'appli exacte envoyee a
+# l'App Store. Le paquet se donne ensuite a la main a Firebase Test Lab, qui prete les iPhone et
+# re-signe tout lui-meme.
+on:
+  push:
+    branches: [appli-mois-essai-reel]
+    paths: ['.github/workflows/essai-reel-iphone.yml', 'outils-essai/reel/**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-reel-iphone
+  cancel-in-progress: true
+jobs:
+  reel:
+    name: robot ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26-intel, macos-15, macos-26]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          sparse-checkout: outils-essai/reel
+      - name: xcodegen et la version d'Xcode que Google connait
+        run: |
+          set -uo pipefail
+          ls -d /Applications/Xcode_*.app; xcodebuild -version
+          for v in 26.2 26.2.0 26.1.1 26.1; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then sudo xcode-select -s "/Applications/Xcode_$v.app"; break; fi
+          done
+          xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: fabriquer le robot
+        run: |
+          set -uo pipefail
+          cd outils-essai/reel && xcodegen generate --quiet --spec reel-project.yml
+          xcodebuild build-for-testing -project Reel.xcodeproj -scheme ReelUI -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -15 /tmp/prepare.txt; exit 1; }
+          ls -la /tmp/dd/Build/Products /tmp/dd/Build/Products/Debug-iphoneos
+          plutil -p /tmp/dd/Build/Products/*.xctestrun
+      - name: signer sans compte et emballer avec la vraie appli
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          P=/tmp/dd/Build/Products; R=$P/Debug-iphoneos/ReelUI-Runner.app
+          cat > /tmp/droits.plist <<'PL'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>application-identifier</key><string>ESSAI00000.com.lisetlead.reel.xctrunner</string>
+          <key>com.apple.developer.team-identifier</key><string>ESSAI00000</string>
+          <key>get-task-allow</key><true/>
+          </dict></plist>
+          PL
+          find "$R/Frameworks" -mindepth 1 -maxdepth 1 -exec codesign -f -s - {} \;
+          codesign -f -s - "$R/PlugIns/ReelUI.xctest"
+          codesign -f -s - --entitlements /tmp/droits.plist "$R"
+          codesign --verify --deep --verbose "$R"
+          mkdir -p paquet/Debug-iphoneos robot/Debug-iphoneos
+          cp -R "$R" robot/Debug-iphoneos/; cp $P/*.xctestrun robot/
+          cp -R robot/. paquet/
+          gh run download 51638750638 -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu
+          unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa; mv "$(ls -d ipa/Payload/*.app | head -1)" paquet/Debug-iphoneos/app.app
+          plutil -extract CFBundleShortVersionString raw paquet/Debug-iphoneos/app.app/Info.plist
+          codesign --verify --deep --verbose paquet/Debug-iphoneos/app.app || true
+          (cd robot && zip -qry ../robot-seul.zip .); (cd paquet && zip -qry ../reel-1.1.53.zip .)
+          ls -la *.zip; unzip -l reel-1.1.53.zip | awk '{print $4}' | awk -F/ 'NF<=4' | head -30
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: reel-${{ matrix.mac }}
+          path: |
+            robot-seul.zip
+            reel-1.1.53.zip
+          compression-level: 0
+          retention-days: 7

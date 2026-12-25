@@ -1,0 +1,27 @@
+name: Reel
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  app:
+    type: application
+    platform: iOS
+    sources: [Vide.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.app
+        CODE_SIGNING_ALLOWED: NO
+  ReelUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Reel.swift]
+    dependencies: [{ target: app }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.reel
+        TEST_TARGET_NAME: app
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  ReelUI:
+    build: { targets: { app: [test], ReelUI: [test] } }
+    test: { config: Debug, targets: [ReelUI] }
