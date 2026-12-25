@@ -23,6 +23,7 @@ jobs:
         include:
           - { v: '1.1.53', run: '51638750638', mac: macos-26 }
           - { v: '1.1.53', run: '51638750638', mac: xcode-27 }
+          - { v: '1.1.53', run: '51638750638', mac: macos-15 }
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -88,7 +89,7 @@ jobs:
           (cd outils-essai/fouineur && xcodegen generate --quiet --spec fouineur-project.yml)
           P="-project outils-essai/fouineur/Fouineur.xcodeproj -scheme FouineurUI -destination id=$id -derivedDataPath /tmp/dd"
           xcodebuild build-for-testing $P > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -5 /tmp/prepare.txt; exit 1; }
-          for t in testConnexion testAvis testImages testFouiner; do
+          for t in testFermer testConnexion testAvis testImages testFouiner; do
             mkdir -p "$S/$t"
             TEST_RUNNER_ESSAI_SORTIE="$S/$t" TEST_RUNNER_ESSAI_DUREE=480 xcodebuild test-without-building $P -only-testing:FouineurUI/Fouineur/$t > "$S/$t/xcodebuild.txt" 2>&1
             grep -E "error:|\*\* TEST" "$S/$t/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8

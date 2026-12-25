@@ -163,6 +163,33 @@ final class Fouineur: XCTestCase {
     }
   }
 
+  // 0. Fermer l'appli d'un glissement vers le haut, comme on le fait sur son telephone. L'appli en est
+  // prevenue (« applicationWillTerminate »), ce que « terminate() » ne fait pas : si elle tombe a ce
+  // moment-la, personne ne le voit, mais le telephone ecrit un rapport de plantage.
+  func testFermer() {
+    continueAfterFailure = true
+    note("##### fermer d'un glissement")
+    for tour in 0..<4 {
+      ouvrir()
+      if tour % 2 == 1 {
+        toucher(["bibliothèque", "livres", "library"], 8)
+        dors(4)
+      }
+      let bas = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998))
+      let milieu = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      let haut = sb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
+      bas.press(forDuration: 0.05, thenDragTo: milieu, withVelocity: .slow, thenHoldForDuration: 1.2)
+      dors(1.5)
+      photo("selecteur-\(tour)")
+      milieu.press(forDuration: 0.05, thenDragTo: haut, withVelocity: .fast, thenHoldForDuration: 0)
+      dors(4)
+      photo("glissee-\(tour)")
+      note("tour \(tour) : apres le glissement, etat \(app.state.rawValue) (1 = fermee)")
+      XCUIDevice.shared.press(.home)
+      dors(1)
+    }
+  }
+
   // 1. L'ecran de connexion, clavier ouvert, puis Google et Apple : le cas de Readest.
   func testConnexion() {
     continueAfterFailure = true
