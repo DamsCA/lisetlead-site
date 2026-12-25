@@ -1,0 +1,102 @@
+# Compiles the two iPhone patches without waiting for a Mac: tao for iPhone with cargo
+# check, and Tauri's Swift file against stand-ins for what only a Mac has.
+name: Verification des reparations de la base iPhone
+on:
+  push:
+    branches: [appli-verif-base]
+permissions:
+  contents: read
+jobs:
+  tao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: tao, checked for iPhone
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/tao"
+          git clone --quiet --depth 1 --branch tao-v0.34.8 https://github.com/tauri-apps/tao.git "$t"
+          test "$(git -C "$t" rev-parse HEAD)" = 10b26c8712033af65c0721461590a57ec9549bbc
+          git -C "$t" apply --verbose "$PWD/.github/patches/tao-iphone-fermetures.patch"
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target aarch64-apple-ios
+          cd "$t"
+          cargo +1.100.1 check --target aarch64-apple-ios 2>&1 | tail -40
+          cargo +1.100.1 fmt -- --check src/platform_impl/ios/view.rs src/platform_impl/ios/app_state.rs && echo "FORME OK" || echo "FORME A REVOIR"
+  swift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Plugin.swift, checked against stand-ins
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 packages/tauri
+          git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-ecoutes-iphone.patch"
+          mkdir -p /tmp/s && cd /tmp/s
+          sed -e 's/^import WebKit$/import Foundation/' -e '/^import os.log$/d' -e 's/@objc //' \
+            "$GITHUB_WORKSPACE/packages/tauri/crates/tauri/mobile/ios-api/Sources/Tauri/Plugin/Plugin.swift" > Plugin.swift
+          cat > Stand.swift <<'SWIFT'
+          import Foundation
+          public typealias JSObject = [String: String]
+          public class WKWebView {}
+          public class PluginManager { static let shared = PluginManager() }
+          public class Channel: Decodable {
+            public let id: UInt64
+            public func send(_ data: JSObject) {}
+            public func send<T: Encodable>(_ data: T) throws {}
+          }
+          public class Invoke {
+            public func resolve() {}
+            public func parseArgs<T: Decodable>(_ type: T.Type) throws -> T { throw NSError(domain: "x", code: 1) }
+          }
+          SWIFT
+          which swiftc || { ls /usr/share/swift/usr/bin | head; export PATH="/usr/share/swift/usr/bin:$PATH"; }
+          swiftc --version
+          swiftc -swift-version 5 -typecheck Plugin.swift Stand.swift && echo "SWIFT OK"
+      - name: the main thread part of Tauri.swift, and the sign-in window
+        run: |
+          set -euo pipefail
+          git -C packages/tauri apply --verbose "$PWD/.github/patches/tauri-modules-fil-principal.patch"
+          mkdir -p /tmp/f && cd /tmp/f
+          T="$GITHUB_WORKSPACE/packages/tauri/crates/tauri/mobile/ios-api/Sources/Tauri/Tauri.swift"
+          B="$GITHUB_WORKSPACE/apps/readest-app/src-tauri/plugins/tauri-plugin-native-bridge/ios/Sources/NativeBridgePlugin.swift"
+          {
+            echo 'import Foundation'
+            echo 'class PluginHandle {}'
+            echo 'public class PluginManager {'
+            echo '  var plugins: [String: PluginHandle] = [:]'
+            sed -n '/var ipcDispatchQueue/,/^  \]/p' "$T"
+            sed -n '/func invoke(name: String, invoke: Invoke) {/,/queue.async {/p' "$T"
+            echo '        _ = plugin; invoke.resolve()'
+            echo '      }'
+            echo '    } else { invoke.reject("x") }'
+            echo '  }'
+            echo '}'
+          } > Fil.swift
+          {
+            echo 'import Foundation'
+            echo 'class Plugin {}'
+            echo 'struct Journal { func log(_ s: String) {}; func error(_ s: String) {} }'
+            echo 'let logger = Journal()'
+            echo 'public class Invoke {'
+            echo '  func resolve() {}'
+            echo '  func resolve(_ d: [String: Any]) {}'
+            echo '  func reject(_ m: String) {}'
+            echo '  func parseArgs<T: Decodable>(_ t: T.Type) throws -> T { throw NSError(domain: "x", code: 1) }'
+            echo '}'
+            echo 'class ASWebAuthenticationSession {'
+            echo '  init(url: URL, callbackURLScheme: String?, completionHandler: @escaping (URL?, Error?) -> Void) {}'
+            echo '  var presentationContextProvider: AnyObject?'
+            echo '  func start() -> Bool { true }'
+            echo '  func cancel() {}'
+            echo '}'
+            sed -n '/^class SafariAuthRequestArgs/,/^}/p' "$B"
+            echo 'class NativeBridgePlugin: Plugin {'
+            echo '  private var authSession: ASWebAuthenticationSession?'
+            sed -n '/func auth_with_safari/,/func set_system_ui_visibility/p' "$B" | sed -e '$d' -e 's/@objc //'
+            echo '}'
+          } > Connexion.swift
+          cat Fil.swift; sed -n '/func auth_with_safari/,$p' Connexion.swift
+          export PATH="/usr/share/swift/usr/bin:$PATH"
+          swiftc -swift-version 5 -typecheck Fil.swift Connexion.swift && echo "FIL PRINCIPAL OK"
