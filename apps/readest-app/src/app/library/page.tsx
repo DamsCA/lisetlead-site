@@ -1602,7 +1602,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             </div>
           </div>
         ) : (
-          <div className='hero drop-zone min-h-0 flex-grow items-center justify-center overflow-y-auto'>
+          <div className='hero drop-zone min-h-0 flex-grow overflow-y-auto'>
             <DropIndicator />
             <LibraryEmptyState onImport={handleImportBooksFromFiles} />
           </div>
