@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import LibraryEmptyState from '@/app/library/components/LibraryEmptyState';
+import { LIBRARY_TAB_BAR_HEIGHT } from '@/app/library/components/LibraryTabBar';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, options?: Record<string, string | number>) => {
@@ -22,6 +23,10 @@ vi.mock('@/hooks/useAppRouter', () => ({
 }));
 vi.mock('@/utils/nav', () => ({
   navigateToLogin: (...args: unknown[]) => navigateToLoginMock(...args),
+}));
+
+vi.mock('@/store/themeStore', () => ({
+  useThemeStore: () => ({ safeAreaInsets: { top: 62, right: 0, bottom: 34, left: 0 } }),
 }));
 
 const useEnvMock = vi.fn();
@@ -56,6 +61,21 @@ describe('LibraryEmptyState', () => {
 
     expect(screen.getByText(/pick a book from your device/i)).toBeTruthy();
     expect(screen.queryByText(/drop a book anywhere on this window/i)).toBeNull();
+  });
+
+  // 27 Dec 2026: on an iPhone the bottom bar was over « Import Books ».
+  it("leaves room for the phone's bottom bar, and only on a phone", () => {
+    useAuthMock.mockReturnValue({ user: null });
+    useEnvMock.mockReturnValue({ appService: { isMobile: true } });
+    const phone = render(<LibraryEmptyState onImport={vi.fn()} />);
+    expect((phone.container.firstElementChild as HTMLElement).style.paddingBottom).toBe(
+      `${LIBRARY_TAB_BAR_HEIGHT + 34}px`,
+    );
+    phone.unmount();
+
+    useEnvMock.mockReturnValue({ appService: { isMobile: false } });
+    const desktop = render(<LibraryEmptyState onImport={vi.fn()} />);
+    expect((desktop.container.firstElementChild as HTMLElement).style.paddingBottom).toBe('');
   });
 
   it('hides the sync button when the user is logged in', () => {
