@@ -1,0 +1,31 @@
+name: Un ecran, dans les moteurs de Safari et de Chrome
+
+# ESSAI seulement : des pages figees, photographiees. Rien n'est construit, rien n'est mis en ligne.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/ecran/**', '.github/workflows/essai-ecran.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-ecran
+  cancel-in-progress: true
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - working-directory: outils-essai/ecran
+        run: |
+          set -uo pipefail; mkdir -p sortie; chmod 777 sortie
+          (cd pages && python3 -m http.server 8099 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          passe() { docker run --rm --network host --ipc host -e BASE=http://127.0.0.1:8099 -e NOM="pw-$1" -e MOTEURS="$3" -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai "mcr.microsoft.com/playwright:v$1-$2" \
+            bash -c "mkdir -p /tmp/t && cp -r photo.mjs pages /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright@$1 >/dev/null 2>&1 && ln -s /essai/sortie sortie && timeout 300 node photo.mjs" > "sortie/recit-$1.txt" 2>&1; }
+          passe 1.60.0 noble 'webkit chromium' &
+          passe 1.20.2 focal webkit &
+          wait
+          grep -hvE '^(Unable|Digest|Status|v?[0-9.]+-|[0-9a-f]{12}:)' sortie/recit-*.txt
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: ecran, path: outils-essai/ecran/sortie, retention-days: 5 }
