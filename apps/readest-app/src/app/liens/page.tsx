@@ -77,6 +77,31 @@ const GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=com.lisetlead
 const FORMATION_KEVIN = 'https://freecallwithkevin.com/exclusive?ref=dv8x7b&utm_source=tiktok';
 const FORMATION_FIN = Date.parse('2026-12-31T20:00:00Z');
 
+// Kevin Trudeau's monthly live call. It sits under the free training until that one
+// closes, then takes its gold place at the top.
+const MENTORAT_KEVIN = 'https://mentor.kevintrudeaufanclub.com/?ref=dv8x7b&utm_source=tiktok';
+
+const EnDirect = () => (
+  <svg viewBox='0 0 24 24' width='26' height='26' aria-hidden='true' fill='none'>
+    <rect
+      x='2.8'
+      y='6.2'
+      width='12.6'
+      height='11.6'
+      rx='2.6'
+      stroke='currentColor'
+      strokeWidth='1.8'
+    />
+    <path
+      d='M15.4 10.6l5.8-3.2v9.2l-5.8-3.2'
+      stroke='currentColor'
+      strokeWidth='1.8'
+      strokeLinejoin='round'
+    />
+    <circle cx='7.4' cy='10.4' r='1.6' fill='currentColor' />
+  </svg>
+);
+
 const Lecture = () => (
   <svg viewBox='0 0 24 24' width='26' height='26' aria-hidden='true' fill='none'>
     <circle cx='12' cy='12' r='9.2' stroke='currentColor' strokeWidth='1.8' />
@@ -183,6 +208,27 @@ export default function LiensPage() {
             </span>
           </a>
         )}
+
+        <a
+          href={MENTORAT_KEVIN}
+          rel='noopener'
+          data-lel='liens_mentorat_kevin'
+          className={`${bouton} mt-3.5 ${
+            Date.now() < FORMATION_FIN
+              ? 'bg-white/[0.07] text-[#f3ecdd] ring-1 ring-[#e8c06a]/60'
+              : 'bg-gradient-to-r from-[#f3d48d] via-[#e8c06a] to-[#f3d48d] text-[#101728] shadow-[0_12px_28px_-12px_rgba(232,192,106,0.9)]'
+          }`}
+        >
+          <EnDirect />
+          <span>
+            <span className='block text-[17px] font-bold leading-snug'>
+              Kevin Trudeau en direct, chaque mois
+            </span>
+            <span className='block text-[13px] font-medium opacity-75'>
+              Il enseigne sur Zoom, puis il répond aux questions
+            </span>
+          </span>
+        </a>
 
         <div className='lel-liens-scene w-full'>
           <span className='lel-liens-halo' aria-hidden='true' />
