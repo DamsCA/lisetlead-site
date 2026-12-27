@@ -10,7 +10,7 @@ concurrency:
   group: essai-suite
   cancel-in-progress: true
 env:
-  CODE: ca9777808937fbbd9422297e6fa2e9a9d19002c1
+  CODE: 3ed674e6ccb11a6311f09acf2ed2963c8108ddbb
 jobs:
   essais:
     runs-on: ubuntu-latest
