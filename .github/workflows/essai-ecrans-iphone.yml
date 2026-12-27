@@ -12,8 +12,8 @@ concurrency:
   group: essai-ecrans-iphone
   cancel-in-progress: true
 env:
-  RUN: '51516867819'
-  VERSION: '2612240847'
+  RUN: '51773087863'
+  VERSION: '2612271700'
 jobs:
   iphone:
     runs-on: ${{ matrix.mac }}
@@ -47,6 +47,8 @@ jobs:
           set +e -uo pipefail
           S=$PWD/sortie; A=appli.app
           B=$(plutil -extract CFBundleIdentifier raw $A/Info.plist); X=$(plutil -extract CFBundleExecutable raw $A/Info.plist)
+          # « grep -q » s'arrete au premier mot trouve et casse le tuyau : avec pipefail, l'appli passait pour fermee (24/12).
+          contient() { [ "$(grep -c -- "$1")" -gt 0 ]; }
           dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
           id=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
@@ -57,6 +59,7 @@ jobs:
           sys.stderr.write(k+' '+l[0]['name']+chr(10)); print(l[0]['udid'])" 2>"$S/appareil.txt")
           dit "$(cat "$S/appareil.txt")"
           xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write "Apple Global Domain" AppleLanguages -array fr-FR; xcrun simctl spawn "$id" defaults write "Apple Global Domain" AppleLocale fr_FR
           xcrun simctl install "$id" $A; dit "installation : $?"
           coupe() { printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; vide; }
           remet() { sudo sed -i '' '/lisetlead.com/d' /etc/hosts; vide; }
@@ -65,9 +68,9 @@ jobs:
           ouvre() {
             xcrun simctl spawn "$id" log stream --level info --style compact --predicate "process == \"$X\"" > "$S/$1.txt" 2>&1 & J=$!
             sleep 2; xcrun simctl launch --terminate-running-process "$id" "$B" >> "$S/$1.txt" 2>&1; dit "$1 : lancee, code $?"
-            t=0; while [ $t -lt "$3" ]; do sleep 1; t=$((t+1)); [ -n "$2" ] && journal | grep -q "$2" && break; [ $t = 6 ] && xcrun simctl io "$id" screenshot "$S/$1-6s.png" >/dev/null 2>&1; done
+            t=0; while [ $t -lt "$3" ]; do sleep 1; t=$((t+1)); [ -n "$2" ] && journal | contient "$2" && break; [ $t = 6 ] && xcrun simctl io "$id" screenshot "$S/$1-6s.png" >/dev/null 2>&1; done
             sleep "$4"; xcrun simctl io "$id" screenshot "$S/$1-fin.png" >/dev/null 2>&1
-            xcrun simctl spawn "$id" launchctl list | grep -q "$B" && dit "$1 : toujours ouverte apres $((t+$4)) s" || dit "$1 : NON, fermee"
+            xcrun simctl spawn "$id" launchctl list | contient "$B" && dit "$1 : toujours ouverte apres $((t+$4)) s" || dit "$1 : NON, fermee"
             journal | grep -a "screens:" > "$S/$1-ecrans.txt"; tail -n +$((vus+1)) "$S/$1-ecrans.txt" | while IFS= read -r l; do dit "    $l"; done; vus=$(wc -l < "$S/$1-ecrans.txt")
             xcrun simctl terminate "$id" "$B"; kill $J 2>/dev/null; sleep 2
           }
@@ -75,15 +78,15 @@ jobs:
           journal() { find "$D/Library" -name '*.log' -exec cat {} + 2>/dev/null; }
           range() { find "$D" -path '*/ecrans/*' -maxdepth 7 2>/dev/null | sed "s|$D/||" | head -${1:-12}; }
           coupe; ouvre 1-sans-reseau "" 25 5
-          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');"; dit "ne pas compter : $? $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"; done
+          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100'); INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-mois', X'7B002200760022003A0031002C0022006900640022003A0022006500730073006100690022007D00');"; dit "ne pas compter : $? $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"; done
           [ -n "$(find "$D/Library/WebKit" -name 'localstorage.sqlite3')" ] || { dit "NON : je ne peux pas dire a l'appli de ne pas compter, j'arrete la"; exit 1; }
           remet; ouvre 2-le-paquet-arrive "$VERSION is here" 70 3; dit "rangé : $(range 6 | tr '\n' ' ')"
           ouvre 3-ecrans-corriges "screens: $VERSION" 20 45
           coupe; ouvre 4-sans-reseau "screens: $VERSION" 20 20; remet
           journal > "$S/journal.txt"; ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i "$X" | tee -a "$S/resume.txt"
           cp "$HOME/Library/Logs/DiagnosticReports/$X"*.ips "$S/" 2>/dev/null
-          journal | grep -q "did not come up\|never came up\|set aside" && dit "NON : un paquet a ete abandonne"
-          [ "$(journal | grep -c "screens: $VERSION\$")" -ge 2 ] && ! journal | grep -q "did not come up\|never came up\|set aside" && dit "OK : les ecrans corriges servent, deux ouvertures de suite" || { dit "NON"; exit 1; }
+          journal | contient "did not come up\|never came up\|set aside" && dit "NON : un paquet a ete abandonne"
+          [ "$(journal | grep -c "screens: $VERSION\$")" -ge 2 ] && ! journal | contient "did not come up\|never came up\|set aside" && dit "OK : les ecrans corriges servent, deux ouvertures de suite" || { dit "NON"; exit 1; }
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
