@@ -87,7 +87,9 @@ try {
   photo('boutique'); note('boutique, bibliothèque vide', await mesure());
 
   // 2. Avec le réseau, les écrans corrigés arrivent, et sont là à l'ouverture suivante.
-  reseau(true); await calme(); await ouvrir(); note('les écrans corrigés arrivent', String(await jusqua(async () => (await etat())?.prete === VERSION, 60000)));
+  // L'appli ne cherche la mise à jour que quatre secondes après son ouverture : attendre d'abord que le réseau soit revenu.
+  reseau(true); note('réseau revenu', String(!!(await jusqua(async () => /VALIDATED/.test(sh('dumpsys connectivity | grep NetworkAgentInfo')), 90000)))); await calme();
+  await ouvrir(); note('les écrans corrigés arrivent', String(await jusqua(async () => (await etat())?.prete === VERSION, 60000)));
   await ouvrir(); note('ils sont là', await etat(), (await etat())?.version === VERSION); await passer();
   const m = await jusqua(async () => { const x = await mesure(); return x?.bouton ? x : null; }, 20000); await dors(1500);
   photo('corrige'); note('corrigé, bibliothèque vide', m, bon(m));
