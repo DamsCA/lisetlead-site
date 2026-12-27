@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import LibraryEmptyState from '@/app/library/components/LibraryEmptyState';
+import { LIBRARY_TAB_BAR_HEIGHT } from '@/app/library/components/LibraryTabBar';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, options?: Record<string, string | number>) => {
@@ -24,9 +25,21 @@ vi.mock('@/utils/nav', () => ({
   navigateToLogin: (...args: unknown[]) => navigateToLoginMock(...args),
 }));
 
+vi.mock('@/store/themeStore', () => ({
+  useThemeStore: () => ({ safeAreaInsets: { top: 62, right: 0, bottom: 34, left: 0 } }),
+}));
+
 const useEnvMock = vi.fn();
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => useEnvMock(),
+}));
+
+// The guided month is in the store apps only.
+const mois = vi.hoisted(() => ({ carte: null as null | (() => React.ReactNode) }));
+vi.mock('@/app/library/components/moisEnTete', () => ({
+  get CarteMois() {
+    return mois.carte;
+  },
 }));
 
 afterEach(() => {
@@ -34,6 +47,7 @@ afterEach(() => {
   useAuthMock.mockReset();
   navigateToLoginMock.mockReset();
   useEnvMock.mockReset();
+  mois.carte = null;
 });
 
 describe('LibraryEmptyState', () => {
@@ -56,6 +70,36 @@ describe('LibraryEmptyState', () => {
 
     expect(screen.getByText(/pick a book from your device/i)).toBeTruthy();
     expect(screen.queryByText(/drop a book anywhere on this window/i)).toBeNull();
+  });
+
+  // 27 Dec 2026: on an iPhone the bottom bar was over « Import Books ».
+  it("leaves room for the phone's bottom bar, and only on a phone", () => {
+    useAuthMock.mockReturnValue({ user: null });
+    useEnvMock.mockReturnValue({ appService: { isMobile: true } });
+    const phone = render(<LibraryEmptyState onImport={vi.fn()} />);
+    expect((phone.container.firstElementChild as HTMLElement).style.paddingBottom).toBe(
+      `${LIBRARY_TAB_BAR_HEIGHT + 34}px`,
+    );
+    phone.unmount();
+
+    useEnvMock.mockReturnValue({ appService: { isMobile: false } });
+    const desktop = render(<LibraryEmptyState onImport={vi.fn()} />);
+    expect((desktop.container.firstElementChild as HTMLElement).style.paddingBottom).toBe('');
+  });
+
+  // 27 Dec 2026: on an iPhone the month was floating in the middle, a hole above it.
+  it('has the guided month right under the header, outside of the message', () => {
+    useEnvMock.mockReturnValue({ appService: { isMobile: true } });
+    useAuthMock.mockReturnValue({ user: null });
+    mois.carte = () => <button type='button'>A book in 30 sessions</button>;
+    const { container } = render(<LibraryEmptyState onImport={vi.fn()} />);
+
+    const page = container.firstElementChild as HTMLElement;
+    expect(page.firstElementChild).toBe(
+      screen.getByRole('button', { name: 'A book in 30 sessions' }),
+    );
+    expect(page.className).toContain('justify-start');
+    expect(page.className).toContain('self-stretch');
   });
 
   it('hides the sync button when the user is logged in', () => {
