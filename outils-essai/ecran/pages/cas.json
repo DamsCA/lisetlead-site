@@ -1,4 +1,28 @@
 {
+"iphone12-fr-avant": [
+390,
+844
+],
+"iphone12-fr-apres": [
+390,
+844
+],
+"iphone12-fr-centre": [
+390,
+844
+],
+"iphone11-fr-avant": [
+414,
+896
+],
+"iphone11-fr-apres": [
+414,
+896
+],
+"iphone11-fr-centre": [
+414,
+896
+],
 "iphone17-fr-avant": [
 402,
 874
@@ -7,11 +31,43 @@
 402,
 874
 ],
+"iphone17-fr-centre": [
+402,
+874
+],
+"promax-fr-avant": [
+440,
+956
+],
+"promax-fr-apres": [
+440,
+956
+],
+"promax-fr-centre": [
+440,
+956
+],
+"13mini-fr-avant": [
+375,
+812
+],
+"13mini-fr-apres": [
+375,
+812
+],
+"13mini-fr-centre": [
+375,
+812
+],
 "se-fr-avant": [
 375,
 667
 ],
 "se-fr-apres": [
+375,
+667
+],
+"se-fr-centre": [
 375,
 667
 ],
@@ -23,44 +79,20 @@
 412,
 892
 ],
-"13mini-fr-avant": [
-375,
-812
-],
-"13mini-fr-apres": [
-375,
-812
-],
-"iphone17-en-avant": [
-402,
-874
-],
-"iphone17-en-apres": [
-402,
-874
-],
-"se-en-avant": [
-375,
-667
-],
-"se-en-apres": [
-375,
-667
-],
-"s24-en-avant": [
+"s24-fr-centre": [
 412,
 892
 ],
-"s24-en-apres": [
-412,
-892
+"ipad-fr-avant": [
+820,
+1180
 ],
-"13mini-en-avant": [
-375,
-812
+"ipad-fr-apres": [
+820,
+1180
 ],
-"13mini-en-apres": [
-375,
-812
+"ipad-fr-centre": [
+820,
+1180
 ]
 }
