@@ -11,7 +11,8 @@ for (const moteur of (process.env.MOTEURS || 'webkit').split(' ')) {
     // direct : { url, appareil } = une page en ligne, ouverte comme par ce telephone, sans compter dans l'audience.
     const c = await b.newContext({ ...(direct && { ...pw.devices[direct.appareil], locale: 'fr-FR' }), viewport: { width: w, height: h }, deviceScaleFactor: 2 });
     if (direct) {
-      await c.addInitScript(() => localStorage.setItem('lel-moi', '1'));
+      // La fenetre des cadeaux et la visite guidee sont deja fermees : on voit la page elle-meme.
+      await c.addInitScript(() => { localStorage.setItem('lel-moi', '1'); localStorage.setItem('lel-tutoriel-vu:visiteur', '1'); sessionStorage.setItem('lel-invitation-fermee', '1'); });
       await c.route(/\/api\/stats\//, (r) => r.abort());
     }
     const p = await c.newPage();
@@ -34,11 +35,11 @@ for (const moteur of (process.env.MOTEURS || 'webkit').split(' ')) {
       const trouve = (t) => [...document.querySelectorAll('button')].find((e) => t.test(e.textContent));
       const e = trouve(/^Import/);
       const a = e.getBoundingClientRect();
-      const n = document.querySelector('nav').getBoundingClientRect();
+      const n = document.querySelector('nav')?.getBoundingClientRect() ?? { top: innerHeight, bottom: innerHeight };
       const l = trouve(/^(Connectez|Sign in)/)?.getBoundingClientRect();
       const c = document.querySelector('.hero.drop-zone') ?? document.querySelector('.hero');
       const carte = trouve(/^Un livre en/)?.getBoundingClientRect();
-      const titre = document.querySelector('[role=banner]').getBoundingClientRect();
+      const titre = document.querySelector('[role=banner]')?.getBoundingClientRect() ?? { bottom: 0 };
       const vu = [0.15, 0.5, 0.85].filter((k) => {
         const s = document.elementFromPoint(a.left + a.width / 2, a.top + a.height * k);
         return s && (s === e || e.contains(s));
