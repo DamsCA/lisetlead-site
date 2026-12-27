@@ -7,19 +7,11 @@
 390,
 844
 ],
-"iphone12-fr-centre": [
-390,
-844
-],
 "iphone11-fr-avant": [
 414,
 896
 ],
 "iphone11-fr-apres": [
-414,
-896
-],
-"iphone11-fr-centre": [
 414,
 896
 ],
@@ -31,19 +23,11 @@
 402,
 874
 ],
-"iphone17-fr-centre": [
-402,
-874
-],
 "promax-fr-avant": [
 440,
 956
 ],
 "promax-fr-apres": [
-440,
-956
-],
-"promax-fr-centre": [
 440,
 956
 ],
@@ -55,19 +39,11 @@
 375,
 812
 ],
-"13mini-fr-centre": [
-375,
-812
-],
 "se-fr-avant": [
 375,
 667
 ],
 "se-fr-apres": [
-375,
-667
-],
-"se-fr-centre": [
 375,
 667
 ],
@@ -79,10 +55,6 @@
 412,
 892
 ],
-"s24-fr-centre": [
-412,
-892
-],
 "ipad-fr-avant": [
 820,
 1180
@@ -91,8 +63,28 @@
 820,
 1180
 ],
-"ipad-fr-centre": [
-820,
-1180
+"siteiphone12-fr-avant": [
+390,
+664
+],
+"siteiphone12-fr-apres": [
+390,
+664
+],
+"sitese-fr-avant": [
+375,
+547
+],
+"sitese-fr-apres": [
+375,
+547
+],
+"sites24-fr-avant": [
+412,
+780
+],
+"sites24-fr-apres": [
+412,
+780
 ]
 }
