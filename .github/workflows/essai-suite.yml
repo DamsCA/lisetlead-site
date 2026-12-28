@@ -7,10 +7,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: essai-suite
-  cancel-in-progress: true
+  group: essai-suite-${{ github.sha }}
 env:
-  CODE: dd7cefef53c721168bd2158cdc66a9fd0f2b92c8
+  CODE: 68ddb1f9dfc4a2ae3330e0561af7835e6f4edc42
 jobs:
   essais:
     runs-on: ubuntu-latest
@@ -18,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, navigateur]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -36,7 +35,11 @@ jobs:
         if: matrix.part == 1
         working-directory: apps/readest-app
         run: pnpm lint
+      - name: les essais dans un vrai navigateur
+        if: matrix.part == 'navigateur'
+        working-directory: apps/readest-app
+        run: npx playwright install --with-deps chromium > /tmp/pw.txt 2>&1 || { tail -20 /tmp/pw.txt; exit 1; }; pnpm test:browser
       - name: les essais, partie ${{ matrix.part }} sur 4
-        if: always()
+        if: always() && matrix.part != 'navigateur'
         working-directory: apps/readest-app
         run: pnpm test:pr:web:unit --shard=${{ matrix.part }}/4
