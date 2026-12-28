@@ -203,7 +203,7 @@ export default function LiensPage() {
                 Formation gratuite de Kevin : comment manifester le succès
               </span>
               <span className='block text-[13px] font-medium opacity-75'>
-                En anglais · gratuite jusqu’au 31 décembre
+                Gratuite jusqu’au 31 décembre
               </span>
             </span>
           </a>
