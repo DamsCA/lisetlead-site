@@ -284,6 +284,55 @@ const premiereLigne = () =>
     }
     return 'plus de 4000';
   });
+// Le panneau du sommaire, ouvert encore et encore : combien de millisecondes avant la première ligne, et reste-t-il
+// parfois vide ? Une fois sur deux, la page tourne pendant qu'il s'ouvre, comme quand la voix lit.
+const ouvertures = async () => {
+  const temps = [[], []];
+  let vides = 0;
+  const fin = Date.now() + 80000;
+  for (let k = 0; k < 60 && Date.now() < fin; k++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(420);
+    await barres();
+    const r = await page.evaluate(async (k) => {
+      const b = [...document.querySelectorAll('.footer-bar button')].find((e) => e.innerText.trim() === 'Sommaire');
+      if (!b) return 'bouton absent';
+      const t0 = performance.now();
+      b.click();
+      const vue = document.querySelector('foliate-view');
+      if (k % 2) setTimeout(() => (k % 4 === 1 ? vue?.next() : vue?.prev()), (k * 23) % 260);
+      const liste = () => document.querySelector('.sidebar-content [data-testid="virtuoso-item-list"]');
+      while (performance.now() - t0 < 3000) {
+        const l = liste();
+        const r = l?.firstElementChild?.getBoundingClientRect();
+        if (r && r.height > 0 && r.top < innerHeight && getComputedStyle(l).visibility === 'visible') return Math.round(performance.now() - t0);
+        await new Promise(requestAnimationFrame);
+      }
+      const l = liste();
+      const s = document.querySelector('.sidebar-content [data-virtuoso-scroller]');
+      const c = document.querySelector('.sidebar-container')?.getBoundingClientRect();
+      return {
+        lignes: l?.childElementCount,
+        visible: l && getComputedStyle(l).visibility,
+        marges: l && `${l.style.paddingTop} ${l.style.paddingBottom}`,
+        cadre: s && [s.offsetHeight, s.scrollHeight, s.scrollTop],
+        racine: s?.parentElement?.getAttribute('data-overlayscrollbars'),
+        panneau: c && [Math.round(c.top), Math.round(c.height)],
+      };
+    }, k);
+    if (typeof r === 'number') temps[k % 2].push(r);
+    else {
+      vides++;
+      dire(`ouverture ${k}${k % 2 ? ' (page tournée)' : ''} : VIDE`, JSON.stringify(r));
+      if (vides < 3) await note(`Sommaire vide ${vides}`);
+    }
+  }
+  for (const [i, nom] of ['page immobile', 'page qui tourne'].entries()) {
+    const t = temps[i].sort((a, b) => a - b);
+    dire(`${nom} : ${t.length} ouvertures, première ligne après ${t[t.length >> 1]} ms (de ${t[0]} à ${t.at(-1)})`);
+  }
+  dire(`panneaux restés vides : ${vides}`);
+};
 const panneaux = async () => {
   // Une note à lire et à supprimer.
   await choisir(0.62);
@@ -346,6 +395,7 @@ const panneaux = async () => {
     } else dire('aucun passage trouvé');
   } else dire('recherche introuvable');
 };
+const SOUS_PAGES = { Control: ['Personnaliser la barre'], Language: ['Gérer les dictionnaires', 'Word Lens'], Font: ['Gérer les polices'] };
 const reglages = async () => {
   await toutFermer();
   // Onglet par onglet.
@@ -377,6 +427,19 @@ const reglages = async () => {
         }
       }
       await defiler(`Réglages, ${titre}`, 6);
+      // Les écrans qui s'ouvrent depuis cet onglet.
+      for (const nom of SOUS_PAGES[tab] ?? []) {
+        const ligne = page.locator(`dialog[open] button:has-text("${nom}"):visible, dialog[open] [role=button]:has-text("${nom}"):visible`).last();
+        if (!(await ligne.count())) {
+          dire(`« ${nom} » introuvable`);
+          continue;
+        }
+        await ligne.click({ timeout: 3000 }).catch((e) => dire(nom, String(e).slice(0, 100)));
+        await page.waitForTimeout(1000);
+        await note(`${titre}, ${nom}`);
+        await page.locator('dialog[open] .modal-box button:has(+ svg):visible').first().click({ timeout: 1500 }).catch(() => {});
+        await page.waitForTimeout(400);
+      }
     }
   } else dire('réglages introuvables');
   await fermer();
@@ -407,6 +470,10 @@ try {
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(600);
+  }
+  if (QUOI === 'ouvertures') {
+    await ouvertures();
+    throw new Error('FIN');
   }
   if (QUOI === 'tout' || QUOI === 'lecture') {
   await note('Page de lecture');
