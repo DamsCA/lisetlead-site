@@ -9,9 +9,17 @@ import {
   LIVRES_MAX_PAR_JOUR,
   MINUTES_MAX_PAR_JOUR,
   SEUIL_JOUR,
-  serie,
+  semaine,
 } from '@/libs/ouiread/defi';
-import { exclus, joursParLecteur, json, lignesDeLaManche, mancheDemandee } from '../serveur';
+import {
+  exclus,
+  joursAvantLaManche,
+  joursParLecteur,
+  json,
+  lignesDeLaManche,
+  mancheDemandee,
+  seriesDesLecteurs,
+} from '../serveur';
 import { baseDuClassement, ordre, type Profil, type Score } from '../cache';
 
 // GET [?manche=YYYY-MM] -> the leaderboard of the reading challenge: the first
@@ -75,20 +83,37 @@ export async function GET(req: Request): Promise<Response> {
       s = base.scores.find((x) => x.id === user.id);
     }
     const hors = horsConcours.has(user.id);
-    const rang =
-      !hors && s && s.points > 0
-        ? enCompetition.filter((x) => x.id !== user.id && ordre(x, s) < 0).length + 1
-        : null;
+    const autres = enCompetition.filter((x) => x.id !== user.id);
+    const devant = s ? autres.filter((x) => ordre(x, s) < 0) : [];
+    const classe = !hors && !!s && s.points > 0;
+    // The days before the round: this month's first week, and the streak.
+    const jours = s?.jours ?? [];
+    let toutes = jours;
+    let maSerie = 0;
+    if (enCours) {
+      const [serie, avant] = await Promise.all([
+        seriesDesLecteurs(manche, [{ id: user.id, jours }], jour).catch(() => null),
+        semaine(jours, jour)[0]!.jour < manche.debut
+          ? joursAvantLaManche(manche, [user.id]).catch(() => null)
+          : null,
+      ]);
+      maSerie = serie?.get(user.id) ?? 0;
+      toutes = [...(avant?.get(user.id) ?? []), ...jours];
+    }
     moi = {
       ...vitrine(user.id),
-      rang,
+      rang: classe ? devant.length + 1 : null,
+      // How many points to pass the reader above; the first one's lead instead.
+      pourPasser: classe && devant.length ? devant.at(-1)!.points - s!.points + 1 : null,
+      avance: classe && !devant.length && autres.length ? s!.points - autres[0]!.points : null,
       horsConcours: hors,
       points: s?.points ?? 0,
       minutes: s?.minutes ?? 0,
       joursLus: s?.joursLus ?? 0,
       livres: s?.livres ?? 0,
       minutesAujourdhui: s?.jours.find((j) => j.jour === jour)?.minutes ?? 0,
-      serie: s && enCours ? serie(s.jours, jour) : 0,
+      serie: maSerie,
+      semaine: enCours ? semaine(toutes, jour) : [],
     };
   }
 
@@ -107,8 +132,10 @@ export async function GET(req: Request): Promise<Response> {
       rang: i + 1,
       ...vitrine(x.id),
       points: x.points,
+      minutes: x.minutes,
       joursLus: x.joursLus,
       livres: x.livres,
+      serie: base.series?.[x.id] ?? 0,
       moi: x.id === user?.id || undefined,
     })),
     moi,

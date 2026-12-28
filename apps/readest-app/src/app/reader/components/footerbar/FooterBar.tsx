@@ -100,7 +100,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const handleSpeakText = useCallback(async () => {
     if (!view || !progress || !viewState) return;
 
-    const eventType = viewState.ttsEnabled ? 'tts-stop' : 'tts-speak';
+    const eventType = viewState.ttsEnabled ? 'tts-open-panel' : 'tts-speak';
     eventDispatcher.dispatch(eventType, { bookKey });
   }, [view, progress, viewState, bookKey]);
 
@@ -119,9 +119,6 @@ const FooterBar: React.FC<FooterBarProps> = ({
       setUserSelectedTab((prevTab) => (prevTab === tab ? '' : tab));
 
       if (tab === 'tts') {
-        if (viewState?.ttsEnabled) {
-          setHoveredBookKey('');
-        }
         handleSpeakText();
       } else if (tab === 'toc') {
         setHoveredBookKey('');
@@ -139,15 +136,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
         }
       }
     },
-    [
-      config,
-      bookKey,
-      viewState?.ttsEnabled,
-      setConfig,
-      setSideBarVisible,
-      setHoveredBookKey,
-      handleSpeakText,
-    ],
+    [config, bookKey, setConfig, setSideBarVisible, setHoveredBookKey, handleSpeakText],
   );
 
   const navigationHandlers: NavigationHandlers = useMemo(
@@ -285,7 +274,12 @@ const FooterBar: React.FC<FooterBarProps> = ({
         <div className='bg-base-100 pointer-events-none absolute bottom-0 left-0 hidden h-3 w-full sm:block' />
       )}
 
-      <TTSControl bookKey={bookKey} gridInsets={gridInsets} />
+      <TTSControl
+        bookKey={bookKey}
+        gridInsets={gridInsets}
+        forceMobileLayout={forceMobileLayout}
+        panelOpen={['color', 'progress', 'font'].includes(actionTab)}
+      />
       <RSVPControl bookKey={bookKey} gridInsets={gridInsets} />
     </>
   );

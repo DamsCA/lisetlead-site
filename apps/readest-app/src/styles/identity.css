@@ -214,6 +214,69 @@ html:not([data-eink='true']) .popup-triangle-outer:not([class*='101728']) {
   color: oklch(var(--b1) / 0.95);
 }
 
+/* The player over the page: solid, the text must not show through its buttons. */
+html:not([data-eink='true']) .lel-player {
+  background-color: oklch(var(--b1));
+  border: 1px solid var(--lel-hairline);
+  box-shadow: var(--lel-shadow);
+}
+
+/* The chapter's line in the player: read in gold, already downloaded paler.
+   --lu and --pret go from 0 to 1; the thumb is 20px wide. */
+.lel-timeline {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  --vers: to right;
+  --a: calc(10px + (100% - 20px) * var(--lu));
+  --b: calc(10px + (100% - 20px) * var(--pret));
+  --ligne: linear-gradient(
+    var(--vers),
+    var(--lel-gold) var(--a),
+    color-mix(in oklab, var(--lel-gold) 38%, transparent) var(--a) var(--b),
+    oklch(var(--bc) / 0.13) var(--b)
+  );
+}
+[dir='rtl'] .lel-timeline {
+  --vers: to left;
+}
+.lel-timeline::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ligne);
+}
+.lel-timeline::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 3px solid oklch(var(--b1));
+  border-radius: 999px;
+  background: var(--lel-gold);
+  box-shadow: 0 1px 5px rgba(3, 6, 13, 0.4);
+}
+.lel-timeline::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ligne);
+}
+.lel-timeline::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 3px solid oklch(var(--b1));
+  border-radius: 999px;
+  background: var(--lel-gold);
+  box-shadow: 0 1px 5px rgba(3, 6, 13, 0.4);
+}
+.lel-timeline:focus-visible {
+  outline: 2px solid var(--lel-gold);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
 /* The volume slider of the voices panel, in gold. */
 .range {
   --range-shdw: #e8c06a;

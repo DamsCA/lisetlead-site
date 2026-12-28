@@ -44,7 +44,7 @@ export interface ParagraphState {
 
 export const useParagraphMode = ({ bookKey, viewRef }: UseParagraphModeProps) => {
   const { envConfig } = useEnv();
-  const { getViewSettings, setViewSettings, getProgress } = useReaderStore();
+  const { getViewSettings, getProgress } = useReaderStore();
   const { getBookData } = useBookDataStore();
 
   // Fixed-layout gate (D7): paragraph mode must never engage TTS sync for a
@@ -646,8 +646,7 @@ export const useParagraphMode = ({ bookKey, viewRef }: UseParagraphModeProps) =>
       const newConfig = { ...currentConfig, enabled: newEnabled };
 
       if (newEnabled) {
-        setViewSettings(bookKeyRef.current, { ...settings, paragraphMode: newConfig });
-        saveViewSettings(envConfig, bookKeyRef.current, 'paragraphMode', newConfig, true, false);
+        saveViewSettings(envConfig, bookKeyRef.current, 'paragraphMode', newConfig, false, false);
 
         const success = await initIterator();
         if (success) {
@@ -655,8 +654,7 @@ export const useParagraphMode = ({ bookKey, viewRef }: UseParagraphModeProps) =>
           await focusCurrentParagraph(false);
         }
       } else {
-        setViewSettings(bookKeyRef.current, { ...settings, paragraphMode: newConfig });
-        saveViewSettings(envConfig, bookKeyRef.current, 'paragraphMode', newConfig, true, false);
+        saveViewSettings(envConfig, bookKeyRef.current, 'paragraphMode', newConfig, false, false);
 
         const view = viewRef.current;
         const iterator = iteratorRef.current;
@@ -687,7 +685,6 @@ export const useParagraphMode = ({ bookKey, viewRef }: UseParagraphModeProps) =>
     }
   }, [
     getViewSettings,
-    setViewSettings,
     getProgress,
     envConfig,
     initIterator,

@@ -4,7 +4,7 @@ import React, { useCallback } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveViewChoices, saveViewSettings } from '@/helpers/settings';
 import Slider from '@/components/Slider';
 
 const FONT_SIZE_LIMITS = {
@@ -63,12 +63,14 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
       const marginPx = Math.round((value / 100) * MAX_MARGIN_PX);
       const gapPercent = Math.round((value / 100) * MAX_GAP_PERCENT);
 
-      currentViewSettings.marginTopPx = marginPx;
-      currentViewSettings.marginBottomPx = marginPx / 2;
-      currentViewSettings.marginLeftPx = marginPx / 2;
-      currentViewSettings.marginRightPx = marginPx / 2;
-
-      saveViewSettings(envConfig, bookKey, 'gapPercent', gapPercent, false, false);
+      const margins = {
+        marginTopPx: marginPx,
+        marginBottomPx: marginPx / 2,
+        marginLeftPx: marginPx / 2,
+        marginRightPx: marginPx / 2,
+        gapPercent,
+      };
+      saveViewChoices(envConfig, bookKey, margins, false, false);
       view?.renderer.setAttribute('margin', `${marginPx}px`);
       view?.renderer.setAttribute('gap', `${gapPercent}%`);
 

@@ -2,7 +2,15 @@ import { getSubscriptionPlan } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
 import { livreAchete } from '@/libs/payment/stripe/livre';
-import { Jour, Manche, mancheDu, TYPE_LIVRES, TYPE_MINUTES } from '@/libs/ouiread/defi';
+import {
+  Jour,
+  Manche,
+  mancheDu,
+  serie,
+  serieDepuis,
+  TYPE_LIVRES,
+  TYPE_MINUTES,
+} from '@/libs/ouiread/defi';
 import { toutesLesLignes } from '@/libs/ouiread/pages';
 
 // Shared by the challenge routes (api/defi/*). Rows live in public.usage_stats.
@@ -44,6 +52,51 @@ export const lignesDeLaManche = async (
       .range(de, a);
     return userId ? q.eq('user_id', userId) : q;
   });
+};
+
+// A streak goes on from one round to the next: how far back it is looked for.
+const JOURS_AVANT = 366;
+
+/** The days these readers read before the round began (minutes only). */
+export const joursAvantLaManche = async (manche: Manche, ids: string[]) => {
+  if (!ids.length) return new Map<string, Jour[]>();
+  const supabase = createSupabaseAdminClient();
+  const depuis = new Date(Date.parse(`${manche.debut}T00:00:00Z`) - JOURS_AVANT * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const lignes = await toutesLesLignes<Ligne>((de, a) =>
+    supabase
+      .from('usage_stats')
+      .select('user_id, usage_type, usage_date, count, metadata')
+      .in('usage_type', [TYPE_MINUTES])
+      .in('user_id', ids)
+      .gte('usage_date', depuis)
+      .lt('usage_date', manche.debut)
+      .order('user_id')
+      .order('usage_date')
+      .range(de, a),
+  );
+  return joursParLecteur(lignes);
+};
+
+/**
+ * Each reader's days in a row, up to today. A round begins on the first of the
+ * month: the days before it are read for those whose streak goes back to that
+ * day, or everyone's would fall to nothing on 1 January.
+ */
+export const seriesDesLecteurs = async (
+  manche: Manche,
+  lecteurs: Array<{ id: string; jours: Jour[] }>,
+  jour: string,
+) => {
+  const depuisLeDebut = lecteurs.filter((l) => serieDepuis(l.jours, jour, manche.debut));
+  const avant = await joursAvantLaManche(
+    manche,
+    depuisLeDebut.map((l) => l.id),
+  );
+  return new Map(
+    lecteurs.map((l) => [l.id, serie([...(avant.get(l.id) ?? []), ...l.jours], jour)] as const),
+  );
 };
 
 /** Rows grouped per reader, then per day. */

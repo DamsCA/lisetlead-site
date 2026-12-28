@@ -35,6 +35,10 @@ const currentViewSettings = {
   paragraphMode: { enabled: false },
 };
 
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+
+vi.mock('@/helpers/settings', () => ({ saveViewChoices: vi.fn() }));
+
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => mockView,

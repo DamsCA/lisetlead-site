@@ -1,0 +1,159 @@
+import clsx from 'clsx';
+import React, { useLayoutEffect, useRef } from 'react';
+import { selectionFeedback } from '@tauri-apps/plugin-haptics';
+
+export type NotchKind = 'major' | 'mid' | 'minor';
+
+interface NotchWheelProps {
+  /** The chosen notch, 0 at the start. */
+  notch: number;
+  count: number;
+  /** Width of one notch: wide enough that a finger stops on the one it wants. */
+  notchPx: number;
+  label: string;
+  value: { now: number; min: number; max: number; text: string };
+  kindOf: (notch: number) => NotchKind;
+  /** What is written above a major notch. */
+  textOf: (notch: number) => string;
+  /** The notch PageUp (1) and PageDown (-1) go to. */
+  leap: (notch: number, dir: 1 | -1) => number;
+  /** Nothing chosen on the wheel for now: it waits, dimmed. */
+  idle?: boolean;
+  haptics?: boolean;
+  onChange: (notch: number) => void;
+}
+
+/**
+ * A wheel rolled sideways, one notch per value, the chosen one under the centre
+ * line. Asked for the speed on 16 Oct 2026 in place of the - and + buttons, then
+ * for the sleep timer's minutes (28 Dec 2026).
+ */
+const NotchWheel: React.FC<NotchWheelProps> = ({
+  notch,
+  count,
+  notchPx,
+  label,
+  value,
+  kindOf,
+  textOf,
+  leap,
+  idle: isIdle,
+  haptics,
+  onChange,
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const lastNotch = useRef(notch);
+  const rolling = useRef(false);
+  const programmatic = useRef(false);
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frame = useRef(0);
+
+  // Follow a value set from outside (a preset), never while the finger rolls.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || rolling.current) return;
+    lastNotch.current = notch;
+    programmatic.current = true;
+    el.scrollLeft = notch * notchPx;
+    requestAnimationFrame(() => {
+      programmatic.current = false;
+    });
+  }, [notch, notchPx]);
+
+  const select = (next: number) => {
+    const chosen = Math.max(0, Math.min(count - 1, next));
+    if (chosen === lastNotch.current) return;
+    lastNotch.current = chosen;
+    if (haptics) void selectionFeedback().catch(() => {});
+    onChange(chosen);
+  };
+
+  const handleScroll = () => {
+    if (programmatic.current) return;
+    rolling.current = true;
+    if (idle.current) clearTimeout(idle.current);
+    idle.current = setTimeout(() => {
+      rolling.current = false;
+    }, 250);
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const el = ref.current;
+      if (el) select(Math.round(el.scrollLeft / notchPx));
+    });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const next =
+      e.key === 'ArrowRight' || e.key === 'ArrowUp'
+        ? notch + 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+          ? notch - 1
+          : e.key === 'PageUp'
+            ? leap(notch, 1)
+            : e.key === 'PageDown'
+              ? leap(notch, -1)
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    select(next);
+  };
+
+  const fade = 'linear-gradient(to right, transparent, black 18%, black 82%, transparent)';
+  return (
+    <div className={clsx('relative transition-opacity', isIdle && 'opacity-45')}>
+      <div
+        ref={ref}
+        role='slider'
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={value.min}
+        aria-valuemax={value.max}
+        aria-valuenow={value.now}
+        aria-valuetext={value.text}
+        onScroll={handleScroll}
+        onKeyDown={handleKeyDown}
+        className='h-14 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden'
+        style={{
+          scrollbarWidth: 'none',
+          maskImage: fade,
+          WebkitMaskImage: fade,
+          touchAction: 'pan-x',
+        }}
+      >
+        <div
+          className='flex h-full'
+          style={{ paddingInline: `calc(50% - ${notchPx / 2}px)`, width: 'max-content' }}
+        >
+          {Array.from({ length: count }, (_, i) => {
+            const kind = kindOf(i);
+            return (
+              <div
+                key={i}
+                className='relative flex h-full shrink-0 snap-center items-end justify-center'
+                style={{ width: notchPx }}
+              >
+                {kind === 'major' && (
+                  <span className='absolute top-0 whitespace-nowrap text-[11px] tabular-nums opacity-70'>
+                    {textOf(i)}
+                  </span>
+                )}
+                <span
+                  className={clsx(
+                    'mb-1 w-px rounded-full',
+                    kind === 'major' && 'bg-base-content h-6',
+                    kind === 'mid' && 'bg-base-content/60 h-4',
+                    kind === 'minor' && 'bg-base-content/30 h-2.5',
+                  )}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {/* The value under this line is the chosen one. */}
+      <div className='pointer-events-none absolute bottom-0 left-1/2 h-9 w-1 -translate-x-1/2 rounded-full bg-[#e8c06a]' />
+    </div>
+  );
+};
+
+export default NotchWheel;

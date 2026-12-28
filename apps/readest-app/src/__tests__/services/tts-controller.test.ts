@@ -343,6 +343,18 @@ describe('TTSController', () => {
       expect(controller.ttsClient).toBe(controller.ttsFishClient);
     });
 
+    // The month's premium hours used, the reading goes on with the standard
+    // voice: the one the reader picked stays his choice (28 Dec 2026).
+    test('for this reading only, leaves the saved voice alone', async () => {
+      controller.ttsEdgeVoices = [{ id: 'edge-voice-1', name: 'Edge Voice', lang: 'fr-FR' }];
+      await controller.setVoice('edge-voice-1', 'fr', { keep: false });
+
+      expect(controller.ttsClient.name).toBe('edge');
+      expect(controller.ttsClient.setVoice).toHaveBeenCalledWith('edge-voice-1');
+      expect(TTSUtils.setPreferredClient).not.toHaveBeenCalled();
+      expect(TTSUtils.setPreferredVoice).not.toHaveBeenCalled();
+    });
+
     test('switches to web client when voice not in edge or native', async () => {
       controller.ttsEdgeVoices = [{ id: 'edge-voice-1', name: 'Edge Voice', lang: 'en-US' }];
       await controller.setVoice('unknown-voice', 'en');
@@ -1306,6 +1318,43 @@ describe('TTSController', () => {
       await Promise.all([controller.backward(true), controller.backward(true)]);
       await vi.waitFor(() => expect(heard).toHaveLength(1));
       expect(heard[0]).toContain('two back');
+      expect(controller.state).toBe('playing');
+    });
+
+    // The sleep timer on « Fin du chapitre ».
+    test('stops before the next chapter, its first sentence shown', async () => {
+      await controller.initViewTTS(0);
+      const tts = mockView.tts as unknown as Record<string, ReturnType<typeof vi.fn>>;
+      tts['getLastRange'] = vi.fn().mockReturnValue(new Range());
+      tts['next'] = vi.fn().mockReturnValue(sentence('Chapter two'));
+      const heard: string[] = [];
+      controller.ttsClient.speak = voiceUntilStopped(heard);
+      controller.state = 'playing';
+      const ended = vi.fn();
+      controller.addEventListener('tts-ended', ended);
+      controller.chapterEnds = vi.fn().mockReturnValue(true);
+
+      await controller.advance();
+
+      expect(controller.chapterEnds).toHaveBeenCalledTimes(1);
+      expect(tts['setMark']).toHaveBeenCalledWith('0');
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(heard).toHaveLength(0);
+      expect(controller.state).not.toBe('playing');
+    });
+
+    test('reads on within the chapter', async () => {
+      await controller.initViewTTS(0);
+      const tts = mockView.tts as unknown as Record<string, ReturnType<typeof vi.fn>>;
+      tts['getLastRange'] = vi.fn().mockReturnValue(new Range());
+      tts['next'] = vi.fn().mockReturnValue(sentence('the next paragraph'));
+      const heard: string[] = [];
+      controller.ttsClient.speak = voiceUntilStopped(heard);
+      controller.state = 'playing';
+      controller.chapterEnds = vi.fn().mockReturnValue(false);
+
+      await controller.advance();
+      await vi.waitFor(() => expect(heard).toHaveLength(1));
       expect(controller.state).toBe('playing');
     });
 

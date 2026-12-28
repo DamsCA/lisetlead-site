@@ -1,6 +1,6 @@
-import { compter, type Jour, type Manche } from '@/libs/ouiread/defi';
+import { aujourdhui, compter, type Jour, type Manche } from '@/libs/ouiread/defi';
 import { createSupabaseAdminClient } from '@/utils/supabase';
-import { joursParLecteur, lignesDeLaManche } from './serveur';
+import { joursParLecteur, lignesDeLaManche, seriesDesLecteurs } from './serveur';
 
 // The leaderboard's heavy part (every row of the round, every reader's points),
 // computed at most once every DUREE_S seconds (audit of 30 Nov 2026: the public
@@ -19,6 +19,8 @@ export type Base = {
   scores: Score[];
   /** The pseudo and photo of the first readers. */
   profils: Record<string, Profil>;
+  /** Their days in a row, up to today. */
+  series: Record<string, number>;
 };
 
 /** Ranks readers: points, then days read. */
@@ -30,7 +32,7 @@ const cacheCloudflare = (): Cache | null =>
   (globalThis as { caches?: { default?: Cache } }).caches?.default ?? null;
 
 const cleDe = (manche: Manche) =>
-  `https://lisetlead.com/api/defi/classement/__base?manche=${encodeURIComponent(manche.id)}`;
+  `https://lisetlead.com/api/defi/classement/__base2?manche=${encodeURIComponent(manche.id)}`;
 
 const calculer = async (manche: Manche, premiers: (scores: Score[]) => string[]) => {
   const lignes = await lignesDeLaManche(manche);
@@ -49,7 +51,23 @@ const calculer = async (manche: Manche, premiers: (scores: Score[]) => string[])
       profils[p.user_id] = { pseudo: p.pseudo, avatar_version: p.avatar_version };
     }
   }
-  return { calculeLe: Date.now(), scores, profils } satisfies Base;
+  const lesPremiers = new Set(ids);
+  const jour = aujourdhui();
+  // A round that is over has no streak going on; an error costs the flames only.
+  const series =
+    jour <= manche.fin
+      ? await seriesDesLecteurs(
+          manche,
+          scores.filter((s) => lesPremiers.has(s.id)),
+          jour,
+        ).catch(() => new Map<string, number>())
+      : new Map<string, number>();
+  return {
+    calculeLe: Date.now(),
+    scores,
+    profils,
+    series: Object.fromEntries(series),
+  } satisfies Base;
 };
 
 /**

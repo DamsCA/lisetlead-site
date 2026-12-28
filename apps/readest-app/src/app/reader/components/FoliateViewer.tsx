@@ -83,6 +83,7 @@ import { getScrollGapAttr } from '@/utils/webtoon';
 import { applyPaginatorSwipe, bookTurnActive, preparePageTurn } from '@/utils/pageTurn';
 import { ParagraphControl } from './paragraph';
 import AIProofreadBar from './AIProofreadBar';
+import { barSpace } from './tts/barPlace';
 import Spinner from '@/components/Spinner';
 import KOSyncConflictResolver from './KOSyncResolver';
 import ImageViewer from './ImageViewer';
@@ -792,7 +793,9 @@ const FoliateViewer: React.FC<{
     const showBottomFooter = viewSettings.showFooter && !viewSettings.vertical;
     const moreTopInset = showTopHeader ? Math.max(0, 16 - insets.top) : 0;
     const ttsBarHeight =
-      viewState?.ttsEnabled && viewSettings.showTTSBar ? 52 + gridInsets.bottom * 0.33 : 0;
+      viewState?.ttsEnabled && viewSettings.showTTSBar
+        ? barSpace(gridInsets.bottom, appService?.isAndroidApp)
+        : 0;
     const moreBottomInset = showBottomFooter
       ? Math.max(0, Math.max(ttsBarHeight, 16) - insets.bottom)
       : Math.max(0, ttsBarHeight);

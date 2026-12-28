@@ -1,4 +1,4 @@
-import { BookDoc } from '@/libs/document';
+import { BookDoc, TOCItem } from '@/libs/document';
 import { BookNote, BookSearchConfig, BookSearchResult } from '@/types/book';
 import { TTSGranularity } from '@/services/tts';
 import { TTS } from 'foliate-js/tts.js';
@@ -68,9 +68,10 @@ export interface FoliateView extends HTMLElement {
   open: (book: BookDoc) => Promise<void>;
   close: () => void;
   init: (options: { lastLocation: string }) => void;
-  goTo: (href: string) => void;
-  goToFraction: (fraction: number) => void;
+  goTo: (target: string | number) => void | Promise<unknown>;
+  goToFraction: (fraction: number) => void | Promise<void>;
   getSectionFractions: () => number[];
+  getProgressOf?: (index: number, range: Range) => { tocItem?: TOCItem | null };
   prev: (distance?: number) => void;
   next: (distance?: number) => void;
   pan: (dx: number, dy: number) => void;

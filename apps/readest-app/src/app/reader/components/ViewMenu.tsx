@@ -35,7 +35,7 @@ import { getScrollGapAttr } from '@/utils/webtoon';
 import { eventDispatcher } from '@/utils/event';
 import { getMaxInlineSize } from '@/utils/config';
 import dayjs from 'dayjs';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveViewChoices, saveViewSettings } from '@/helpers/settings';
 import { switchPdfTextMode } from '../utils/pdfTextMode';
 import { tauriHandleToggleFullScreen } from '@/utils/window';
 import MenuItem from '@/components/MenuItem';
@@ -58,7 +58,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const { envConfig, appService } = useEnv();
   const { getConfig, getBookData } = useBookDataStore();
   const { setSettingsDialogOpen, setSettingsDialogBookKey } = useSettingsStore();
-  const { getView, getViewSettings, getViewState, getProgress, setViewSettings } = useReaderStore();
+  const { getView, getViewSettings, getViewState, getProgress } = useReaderStore();
   const config = getConfig(bookKey)!;
   const bookData = getBookData(bookKey)!;
   const viewSettings = getViewSettings(bookKey)!;
@@ -138,21 +138,19 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
   useEffect(() => {
     if (isScrolledMode === viewSettings!.scrolled) return;
-    viewSettings!.scrolled = isScrolledMode;
     if (!isScrolledMode && webtoonMode) setWebtoonMode(false);
+    saveViewSettings(envConfig, bookKey, 'scrolled', isScrolledMode, false, false);
     getView(bookKey)?.renderer.setAttribute('flow', isScrolledMode ? 'scrolled' : 'paginated');
     getView(bookKey)?.renderer.setAttribute(
       'max-inline-size',
       `${getMaxInlineSize(viewSettings)}px`,
     );
     getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings!));
-    setViewSettings(bookKey, viewSettings!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isScrolledMode]);
 
   useEffect(() => {
     if (webtoonMode === viewSettings.webtoonMode) return;
-    viewSettings.webtoonMode = webtoonMode;
     getView(bookKey)?.renderer.setAttribute('scroll-gap', getScrollGapAttr(webtoonMode));
     if (webtoonMode) {
       // Webtoon Mode implies scrolled flow + fit-width (scale-factor 100) so pages
@@ -160,10 +158,9 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       // scrolled / zoomLevel effects rather than duplicating their renderer wiring.
       if (!isScrolledMode) setScrolledMode(true);
       if (zoomLevel !== 100) setZoomLevel(100);
-      saveViewSettings(envConfig, bookKey, 'scrolled', true, false, false);
     }
-    setViewSettings(bookKey, viewSettings);
-    saveViewSettings(envConfig, bookKey, 'webtoonMode', webtoonMode, false, false);
+    const choices = webtoonMode ? { webtoonMode, scrolled: true } : { webtoonMode };
+    saveViewChoices(envConfig, bookKey, choices, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webtoonMode]);
 
@@ -184,42 +181,36 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
   useEffect(() => {
     if (invertImgColorInDark === viewSettings.invertImgColorInDark) return;
-    saveViewSettings(envConfig, bookKey, 'invertImgColorInDark', invertImgColorInDark, true, true);
+    saveViewSettings(envConfig, bookKey, 'invertImgColorInDark', invertImgColorInDark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invertImgColorInDark]);
 
   useEffect(() => {
     if (applyThemeToPDF === viewSettings.applyThemeToPDF) return;
-    saveViewSettings(envConfig, bookKey, 'applyThemeToPDF', applyThemeToPDF, true, true);
+    saveViewSettings(envConfig, bookKey, 'applyThemeToPDF', applyThemeToPDF);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applyThemeToPDF]);
 
   useEffect(() => {
     if (zoomMode === viewSettings.zoomMode) return;
-    viewSettings.zoomMode = zoomMode;
     getView(bookKey)?.renderer.setAttribute('zoom', zoomMode);
-    setViewSettings(bookKey, viewSettings);
-    saveViewSettings(envConfig, bookKey, 'zoomMode', zoomMode, true, false);
+    saveViewSettings(envConfig, bookKey, 'zoomMode', zoomMode, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomMode]);
 
   useEffect(() => {
     if (spreadMode === viewSettings.spreadMode) return;
-    viewSettings.spreadMode = spreadMode;
     getView(bookKey)?.renderer.setAttribute('spread', spreadMode);
-    setViewSettings(bookKey, viewSettings);
-    saveViewSettings(envConfig, bookKey, 'spreadMode', spreadMode, true, false);
+    saveViewSettings(envConfig, bookKey, 'spreadMode', spreadMode, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spreadMode]);
 
   useEffect(() => {
     if (keepCoverSpread === viewSettings.keepCoverSpread) return;
     if (!bookData?.bookDoc?.sections?.length) return;
-    viewSettings.keepCoverSpread = keepCoverSpread;
     const coverSide = bookData.bookDoc.dir === 'rtl' ? 'right' : 'left';
     bookData.bookDoc.sections[0]!.pageSpread = keepCoverSpread ? '' : coverSide;
     getView(bookKey)?.renderer.setAttribute('spread', spreadMode);
-    setViewSettings(bookKey, viewSettings);
     saveViewSettings(envConfig, bookKey, 'keepCoverSpread', keepCoverSpread, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepCoverSpread]);

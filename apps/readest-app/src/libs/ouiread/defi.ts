@@ -87,15 +87,37 @@ export const compter = (jours: Jour[]) => {
 /** Days in a row, up to today (or yesterday), with at least SEUIL_JOUR minutes. */
 export const serie = (jours: Jour[], aujourdhuiUtc: string) => {
   const lus = new Set(jours.filter((j) => j.minutes >= SEUIL_JOUR).map((j) => j.jour));
-  const jourAvant = (j: string) =>
-    new Date(Date.parse(`${j}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  let j = lus.has(aujourdhuiUtc) ? aujourdhuiUtc : jourAvant(aujourdhuiUtc);
+  let j = lus.has(aujourdhuiUtc) ? aujourdhuiUtc : veille(aujourdhuiUtc);
   let n = 0;
   while (lus.has(j)) {
     n += 1;
-    j = jourAvant(j);
+    j = veille(j);
   }
   return n;
+};
+
+const veille = (jour: string) =>
+  new Date(Date.parse(`${jour}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/** Whether a streak, from the days of a round alone, may have begun before its
+ * first day: every day read since then, or a round that begins today. */
+export const serieDepuis = (jours: Jour[], aujourdhuiUtc: string, debut: string) => {
+  const n = serie(jours, aujourdhuiUtc);
+  if (n === 0) return veille(aujourdhuiUtc) < debut;
+  const luAujourdhui = jours.some((j) => j.jour === aujourdhuiUtc && j.minutes >= SEUIL_JOUR);
+  let premier = luAujourdhui ? aujourdhuiUtc : veille(aujourdhuiUtc);
+  for (let i = 1; i < n; i++) premier = veille(premier);
+  return premier <= debut;
+};
+
+/** The last seven days, today last, and whether each one was read enough. */
+export const semaine = (jours: Jour[], aujourdhuiUtc: string) => {
+  const minutes = new Map(jours.map((j) => [j.jour, j.minutes]));
+  const sept: Array<{ jour: string; lu: boolean }> = [];
+  for (let jour = aujourdhuiUtc; sept.length < 7; jour = veille(jour)) {
+    sept.unshift({ jour, lu: (minutes.get(jour) ?? 0) >= SEUIL_JOUR });
+  }
+  return sept;
 };
 
 /** Books from Kevin Trudeau's recommended list (Your Wish Is Your Command, « Book Recommendations »). */
@@ -167,7 +189,7 @@ export const REGLEMENT: Array<[string, string[]]> = [
   [
     'Données',
     [
-      'Seuls votre pseudo, votre photo de profil si vous en avez mis une, et vos points apparaissent dans le classement. Sans pseudo, vous apparaissez comme « Lecteur anonyme ». Rien d’autre n’est publié.',
+      'Dans le classement apparaissent votre pseudo, votre photo de profil si vous en avez mis une, vos points et vos chiffres de lecture : minutes, jours de lecture, jours d’affilée et nombre de livres terminés. Sans pseudo, vous apparaissez comme « Lecteur anonyme ». Rien d’autre n’est publié : ni votre nom, ni votre adresse e-mail, ni les titres de vos livres.',
     ],
   ],
   [

@@ -32,6 +32,7 @@ import { isPseStreamFileName, openPseStreamBook, parsePseStreamFileName } from '
 import { DEFAULT_BOOK_SEARCH_CONFIG, DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
+import { withLastChoices } from '@/utils/viewChoices';
 import { ClosableFile } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
@@ -684,18 +685,27 @@ export async function loadBookConfig(
   book: Book,
   settings: SystemSettings,
 ): Promise<BookConfig> {
-  const globalViewSettings = {
-    ...settings.globalViewSettings,
-    ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
+  const fixedLayoutSettings = FIXED_LAYOUT_FORMATS.has(book.format)
+    ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS
+    : {};
+  const globalViewSettings = { ...settings.globalViewSettings, ...fixedLayoutSettings };
+  const read = (str: string) => {
+    const config = deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    config.viewSettings = withLastChoices(
+      config.viewSettings ?? {},
+      globalViewSettings,
+      Object.keys(fixedLayoutSettings),
+    );
+    return config;
   };
   try {
     let str = '{}';
     if (await fs.exists(getConfigFilename(book), 'Books')) {
       str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
     }
-    return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    return read(str);
   } catch {
-    return deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    return read('{}');
   }
 }
 

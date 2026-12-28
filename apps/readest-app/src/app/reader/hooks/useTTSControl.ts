@@ -33,6 +33,16 @@ import { getLocale } from '@/utils/misc';
 import { buildTTSMediaMetadata } from '@/utils/ttsMetadata';
 import { invokeUseBackgroundAudio } from '@/utils/bridge';
 import { estimateTTSTime } from '@/utils/ttsTime';
+import { SLEEP_CHAPTER_END, SLEEP_OFF, SleepState, SleepTimer } from '@/utils/sleepTimer';
+import { chapterLine, chapterTarget, isAnotherChapter } from '@/utils/ttsChapter';
+import { saveViewChoices, saveViewSettings } from '@/helpers/settings';
+import {
+  forgetPremiumRefusal,
+  isPremiumRefused,
+  premiumAccount,
+  rememberPremiumRefusal,
+} from '@/services/tts/premiumRefusal';
+import { FoliateView } from '@/types/view';
 import { useTTSMediaSession } from './useTTSMediaSession';
 import { mesurer } from '@/utils/mesure';
 import { offrirPlus, peutOffrirPlus, prenomVoix } from '@/utils/offrePlus';
@@ -49,7 +59,7 @@ interface UseTTSControlProps {
 
 export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProps) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { user } = useAuth();
   const { isDarkMode } = useThemeStore();
   const getBookData = useBookDataStore((s) => s.getBookData);
@@ -64,12 +74,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [showIndicator, setShowIndicator] = useState(false);
-  const [showTTSBar, setShowTTSBar] = useState(() => !!getViewSettings(bookKey)?.showTTSBar);
   const [showBackToCurrentTTSLocation, setShowBackToCurrentTTSLocation] = useState(false);
 
-  const [timeoutOption, setTimeoutOption] = useState(0);
-  const [timeoutTimestamp, setTimeoutTimestamp] = useState(0);
-  const [timeoutFunc, setTimeoutFunc] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [sleepState, setSleepState] = useState<SleepState>({ deadline: 0, leftMs: 0 });
+  const sleepTimerRef = useRef<SleepTimer | null>(null);
 
   const followingTTSLocationRef = useRef(true);
   const sectionChangingTimestampRef = useRef(0);
@@ -91,10 +99,58 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     deinitMediaSession,
   } = useTTSMediaSession({ bookKey });
 
+  // The voice has stopped by itself, as the reader asked. Said once the screen is
+  // looked at: he may be asleep, and a voice that stops without a word is a bug.
+  const saySleepEnd = (message: string) => {
+    const say = () => {
+      if (document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', say);
+      eventDispatcher.dispatch('toast', { message, type: 'info', timeout: 6000 });
+    };
+    document.addEventListener('visibilitychange', say);
+    say();
+  };
+
+  // Registered once at mount, like the handlers below: only refs and the store.
+  const getSleepTimer = () => {
+    sleepTimerRef.current ??= new SleepTimer(() => {
+      eventDispatcher.dispatch('tts-stop', { bookKey });
+      saySleepEnd(_('Sleep timer: the voice has stopped.'));
+    }, setSleepState);
+    return sleepTimerRef.current;
+  };
+
+  // The timer the reader chose counts while the voice reads. It is set again at
+  // each listening, until he turns it off.
+  const followSleepTimer = (state: 'playing' | 'paused' | 'stopped') => {
+    const timer = getSleepTimer();
+    if (state === 'stopped') timer.clear();
+    else if (state === 'paused') timer.pause();
+    else if (timer.armed) timer.run();
+    else timer.set(Math.max(0, getViewSettings(bookKey)?.ttsSleepTimer ?? 0), true);
+  };
+
+  // « Fin du chapitre »: the controller asks before each paragraph.
+  const followChapterEnd = () => {
+    const controller = ttsControllerRef.current;
+    const view = getView(bookKey);
+    if (!controller || !view) return;
+    if (getViewSettings(bookKey)?.ttsSleepTimer !== SLEEP_CHAPTER_END) {
+      controller.chapterEnds = undefined;
+      return;
+    }
+    controller.chapterEnds = (from, to) => {
+      if (!isAnotherChapter(view, from, to)) return false;
+      saySleepEnd(_('End of the chapter: the voice has stopped.'));
+      return true;
+    };
+  };
+
   // Broadcast playback transitions on the app-wide bus so consumers that
   // can't read the hook-local isPlaying flag (RSVP, paragraph mode) can react.
   const emitPlaybackState = (state: 'playing' | 'paused' | 'stopped') => {
     playbackStateRef.current = state;
+    followSleepTimer(state);
     eventDispatcher.dispatch('tts-playback-state', { bookKey, state });
     // The iPhone keeps the app awake for a voice that reads, not for one paused
     // long ago (SoundKeeper.swift). Closed by handleStop.
@@ -153,16 +209,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Set the TTS rate from the app bus. The RSVP overlay is full-screen, so its
   // rate picker can't reach the TTS panel; it dispatches `tts-set-rate` and we
   // reuse the same controller rate-change path the panel uses (handleSetRate,
-  // defined below — stop→setRate→start while playing, throttled). Also persists
-  // the value to viewSettings so it survives like a panel change.
+  // defined below — stop→setRate→start while playing, throttled). Also kept, for
+  // every book, like a panel change.
   const handleTTSSetRate = (event: CustomEvent) => {
     const detail = event.detail as { bookKey: string; rate?: number } | undefined;
     if (detail?.bookKey !== bookKey || typeof detail.rate !== 'number') return;
-    const viewSettings = getViewSettings(bookKey);
-    if (viewSettings) {
-      viewSettings.ttsRate = detail.rate;
-      setViewSettings(bookKey, viewSettings);
-    }
+    void saveViewSettings(envConfig, bookKey, 'ttsRate', detail.rate, false, false);
     handleSetRate(detail.rate);
   };
 
@@ -210,6 +262,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ttsControllerRef.current.shutdown();
         ttsControllerRef.current = null;
       }
+      sleepTimerRef.current?.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -287,11 +340,17 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           const controller = ttsControllerRef.current;
           if (!controller) return;
           const lang = controller.getSpeakingLang() || '';
+          // The premium voice the reader picked himself stays his choice: it was
+          // replaced for good by this switch. Refused for the month, it is not
+          // asked again, nor announced again, at every listening.
+          const refused = status === 401 || status === 402 || status === 429;
+          const picked = TTSUtils.getPreferredClient() === controller.ttsFishClient.name;
+          if (picked && refused) rememberPremiumRefusal(premiumAccount());
           try {
             const standardVoice = await controller.getStandardVoiceId(lang);
             if (!standardVoice) throw new Error('No standard voice for ' + lang);
             await controller.stop();
-            await controller.setVoice(standardVoice, lang);
+            await controller.setVoice(standardVoice, lang, { keep: refused && !picked });
             await controller.start();
             eventDispatcher.dispatch('tts-voice-changed', { bookKey });
           } catch (err) {
@@ -323,6 +382,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     };
 
     const handleSpeakMark = (e: Event) => {
+      sleepTimerRef.current?.check();
       const progress = getProgress(bookKey);
       const viewSettings = getViewSettings(bookKey);
       const { sectionLabel } = progress || {};
@@ -618,6 +678,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     const rate = viewSettings?.ttsRate ?? 1;
     return estimateTTSTime(progress, rate);
   }, [progress, viewSettings?.ttsRate]);
+  // How far the page is in its chapter: the player's line.
+  const line = useMemo(
+    () => chapterLine(getView(bookKey), progress, bookData?.isFixedLayout),
+    [bookKey, getView, progress, bookData?.isFixedLayout],
+  );
 
   const getTTSTargetLang = useCallback((): string | null => {
     const vs = getViewSettings(bookKey);
@@ -981,8 +1046,21 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ttsController.translateBlocks = (elements, now) =>
           eventDispatcher.dispatch('translate-blocks', { bookKey, elements, now });
 
+        followChapterEnd();
+
         await ttsController.init();
-        if (await ourBook) await ttsController.readWithSharedBookVoice();
+        const sharedVoice = (await ourBook) && (await ttsController.readWithSharedBookVoice());
+        // The premium voice he picked is refused for now: straight to the
+        // standard one, without a word (handleEngineDown said it once).
+        if (
+          !sharedVoice &&
+          ttsController.ttsClient === ttsController.ttsFishClient &&
+          isPremiumRefused(premiumAccount())
+        ) {
+          const spoken = ttsLang || primaryLang || 'en';
+          const standardVoice = await ttsController.getStandardVoiceId(spoken);
+          if (standardVoice) await ttsController.setVoice(standardVoice, spoken, { keep: false });
+        }
         await ttsController.initViewTTS(ttsFromIndex);
         primaryLang = (await pagesLang) || primaryLang;
         ttsController.updateHighlightOptions(
@@ -1141,6 +1219,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     throttle(async (voice: string, lang: string) => {
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
+        // Asked for by hand: the server is asked again, and says no again if need be.
+        forgetPremiumRefusal();
         if (ttsController.state === 'playing') {
           await ttsController.stop();
           await ttsController.setVoice(voice, lang);
@@ -1172,31 +1252,80 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     return '';
   };
 
-  const handleSelectTimeout = (bookKey: string, value: number) => {
-    setTimeoutOption(value);
-    if (timeoutFunc) {
-      clearTimeout(timeoutFunc);
-    }
-    if (value > 0) {
-      setTimeoutFunc(
-        setTimeout(() => {
-          handleStop(bookKey);
-        }, value * 1000),
-      );
-      setTimeoutTimestamp(Date.now() + value * 1000);
-    } else {
-      setTimeoutTimestamp(0);
-    }
+  // 0 for none, -1 for the end of the chapter, else any number of minutes. Kept:
+  // the next listening, in this book or another, starts with the same.
+  const handleSetSleepTimer = (choice: number) => {
+    void saveViewChoices(
+      envConfig,
+      bookKey,
+      choice > 0 ? { ttsSleepTimer: choice, ttsSleepMinutes: choice } : { ttsSleepTimer: choice },
+      false,
+      false,
+    );
+    getSleepTimer().set(Math.max(0, choice), playbackStateRef.current === 'playing');
+    followChapterEnd();
   };
 
+  const handleAddSleepTime = (minutes: number) => getSleepTimer().add(minutes);
+
   const handleToggleTTSBar = () => {
-    const viewSettings = getViewSettings(bookKey)!;
-    viewSettings.showTTSBar = !viewSettings.showTTSBar;
-    setShowTTSBar(viewSettings.showTTSBar);
-    if (viewSettings.showTTSBar) {
-      onRequestHidePanel?.();
+    const shown = getViewSettings(bookKey)?.showTTSBar ?? true;
+    void saveViewSettings(envConfig, bookKey, 'showTTSBar', !shown, false, false);
+  };
+
+  // The page on screen, as a place to read from: the view's own last position,
+  // set at each page turn, before the store's.
+  const pagePlace = () => {
+    const view = getView(bookKey);
+    const range = view?.lastLocation?.range ?? getProgress(bookKey)?.range;
+    if (!view || !range) return null;
+    const doc = range.startContainer.ownerDocument;
+    const index = view.renderer.getContents().find((content) => content.doc === doc)?.index;
+    return { index: index ?? view.renderer.primaryIndex, range };
+  };
+
+  // « Lire cette page »: the voice comes to the page on screen.
+  const handleReadThisPage = async () => {
+    const place = pagePlace();
+    const controller = ttsControllerRef.current;
+    if (!place || !controller) return;
+    sectionChangingTimestampRef.current = Date.now();
+    followingTTSLocationRef.current = true;
+    setShowBackToCurrentTTSLocation(false);
+    // A scanned page has no first visible word: it is read from its top.
+    const { isFixedLayout } = getBookData(bookKey) ?? {};
+    await controller.readFrom(isFixedLayout ? { index: place.index, range: null } : place);
+  };
+
+  // From the player: the page goes there, then the voice.
+  const moveVoice = async (move: (view: FoliateView) => unknown) => {
+    const view = getView(bookKey);
+    if (!view || !ttsControllerRef.current) return;
+    sectionChangingTimestampRef.current = Date.now();
+    const before = view.lastLocation;
+    await move(view);
+    // A scrolled page tells where it is a moment after it stops.
+    for (let i = 0; i < 12 && view.lastLocation === before; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
     }
-    setViewSettings(bookKey, viewSettings);
+    await handleReadThisPage();
+  };
+
+  const handleSeekInChapter = (position: number) =>
+    moveVoice((view) => {
+      const at = Math.min(0.995, Math.max(0, position));
+      if (line?.wholeBook) return view.goToFraction(at);
+      const index = getProgress(bookKey)?.index ?? view.renderer.primaryIndex;
+      return view.renderer.goTo({ index, anchor: at });
+    });
+
+  const handleSkipChapter = async (dir: 1 | -1) => {
+    const view = getView(bookKey);
+    const place = pagePlace();
+    if (!view || !place) return;
+    const target = chapterTarget(view, place, dir, line?.position ?? 0);
+    if (target === null) return;
+    await moveVoice(() => view.goTo(target));
   };
 
   const refreshTtsLang = useCallback(() => {
@@ -1247,10 +1376,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     ttsClientsInited,
     isTTSActive: ttsController !== null,
     showIndicator,
-    showTTSBar,
+    showTTSBar: viewSettings?.showTTSBar ?? true,
     showBackToCurrentTTSLocation,
-    timeoutOption,
-    timeoutTimestamp,
+    rate: viewSettings?.ttsRate ?? 1,
+    sleepChoice: viewSettings?.ttsSleepTimer ?? SLEEP_OFF,
+    sleepMinutes: viewSettings?.ttsSleepMinutes ?? 30,
+    sleepState,
+    chapterLine: line,
+    chapterLabel: progress?.sectionLabel ?? '',
     chapterRemainingSec: ttsTime.chapterRemainingSec,
     bookRemainingSec: ttsTime.bookRemainingSec,
     finishAtTimestamp: ttsTime.finishAtTimestamp,
@@ -1263,8 +1396,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleSetVoice,
     handleGetVoices,
     handleGetVoiceIdForLang,
-    handleSelectTimeout,
+    handleSetSleepTimer,
+    handleAddSleepTime,
     handleToggleTTSBar,
+    handleReadThisPage,
+    handleSeekInChapter,
+    handleSkipChapter,
     handleBackToCurrentTTSLocation,
     refreshTtsLang,
   };

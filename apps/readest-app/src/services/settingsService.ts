@@ -158,15 +158,19 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
     settings.globalViewSettings.annotationQuickAction = 'dictionary';
   }
 
-  // Coerce a persisted `'word'` TTS highlight granularity to `'sentence'`.
-  // Word-level karaoke is SYNTHETIC here (the Claire/fish-speech model returns
-  // no real word timings, so positions are interpolated) and drifts ahead of the
-  // voice. The default was flipped to 'sentence', but persisted settings win over
-  // defaults on load, so anyone who read before the flip stayed on word mode
-  // forever. The setting had no UI when it was written, so nobody chose it
-  // deliberately; a one-tap toggle in the TTS panel opts back in.
-  if ((settings.globalViewSettings.ttsHighlightGranularity as string) === 'word') {
-    settings.globalViewSettings.ttsHighlightGranularity = 'sentence';
+  // Once per device, for settings written before version 2 (28 Dec 2026).
+  if (version < 2) {
+    // Word-level karaoke is SYNTHETIC here (the Claire/fish-speech model returns
+    // no real word timings, so positions are interpolated) and drifts ahead of
+    // the voice. It was the default, without a UI, for the first readers: nobody
+    // chose it then. It was put back to 'sentence' at EVERY opening, so a reader
+    // who did choose « Mot par mot » in the panel lost it each time.
+    if (settings.globalViewSettings.ttsHighlightGranularity === 'word') {
+      settings.globalViewSettings.ttsHighlightGranularity = 'sentence';
+    }
+    // The commands now stay under the page while the voice reads. The saved
+    // `false` is the old default, not a choice.
+    settings.globalViewSettings.showTTSBar = true;
   }
 
   if (!settings.kosync.deviceId) {
