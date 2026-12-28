@@ -9,10 +9,11 @@ permissions:
 concurrency:
   group: essai-suite-${{ github.sha }}
 env:
-  CODE: 68ddb1f9dfc4a2ae3330e0561af7835e6f4edc42
+  CODE: c26357d4a67ec251652383d731b3bb03859441a9
 jobs:
   essais:
-    runs-on: ubuntu-latest
+    # Playwright n'installe pas encore Chromium sur la derniere Ubuntu.
+    runs-on: ${{ matrix.part == 'navigateur' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
