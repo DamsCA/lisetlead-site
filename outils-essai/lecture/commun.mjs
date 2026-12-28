@@ -35,7 +35,13 @@ const avant = () => {
       cancel() { clearTimeout(minuteur); synthese.speaking = false; },
       pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
     };
-    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synthese });
+    try {
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synthese });
+    } catch {}
+    // Le moteur de Safari garde le sien : on lui prête alors ces voix.
+    if (window.speechSynthesis !== synthese)
+      for (const k of ['getVoices', 'speak', 'cancel', 'pause', 'resume'])
+        Object.defineProperty(Object.getPrototypeOf(window.speechSynthesis), k, { configurable: true, value: synthese[k] });
     window.SpeechSynthesisUtterance = class { constructor(t = '') { this.text = t; this.rate = 1; this.pitch = 1; this.lang = ''; this.voice = null; } };
   }
   const k = HTMLInputElement.prototype.click;

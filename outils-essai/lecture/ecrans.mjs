@@ -24,6 +24,9 @@ const page = await ctx.newPage();
 const journal = [];
 const dire = (...a) => journal.push(a.join(' '));
 page.on('pageerror', (e) => dire('ERREUR PAGE', String(e).slice(0, 200)));
+page.on('console', (m) => {
+  if (/warn|error/.test(m.type()) && /voice|speech|tts/i.test(m.text())) dire('  console :', m.text().replace(/\s+/g, ' ').slice(0, 160));
+});
 
 const detect = () => {
   const vw = document.documentElement.clientWidth;
@@ -54,6 +57,17 @@ const detect = () => {
     const r = b.getBoundingClientRect();
     if (Math.min(r.width, r.height) < 32)
       found.push(`petite cible ${Math.round(r.width)}×${Math.round(r.height)} : ${(b.getAttribute('aria-label') || b.innerText || b.tagName).trim().slice(0, 40)}`);
+  }
+  // Une feuille plus large qu'elle-même : elle glisse de côté dès qu'on amène un de ses boutons en vue.
+  for (const box of document.querySelectorAll('dialog[open] .modal-box, .sidebar-container, .notebook-container, .footer-bar')) {
+    if (!visible(box) || (box.scrollWidth <= box.clientWidth + 1 && !box.scrollLeft)) continue;
+    const bord = box.getBoundingClientRect().left - box.scrollLeft + box.clientWidth;
+    const trop = [...box.querySelectorAll('*')].filter((e) => {
+      if (e.getBoundingClientRect().right <= bord + 1) return false;
+      for (let p = e.parentElement; p && p !== box; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return false;
+      return true;
+    });
+    found.push(`déborde de ${box.scrollWidth - box.clientWidth} px (glissé de ${box.scrollLeft}) : ${trop.slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).slice(0, 70)}`).join(' | ')}`);
   }
   return [...new Set(found)];
 };
@@ -146,8 +160,8 @@ const reste = async () => {
   if (fait('panneaux')) await panneaux();
   if (fait('reglages')) await reglages();
 };
-// Un vrai mot de la page, choisi par un double appui : on vise un mot de cinq lettres ou plus, et on recommence tant
-// que sa barre n'est pas là (un appui sur un blanc tournait la page).
+// Un vrai mot de la page, de cinq lettres ou plus, choisi comme par un doigt qui reste dessus (un double clic de souris
+// tournait la page dans le moteur de Chrome) ; on recommence tant que sa barre n'est pas là.
 const mots = async (y) => {
   const trouves = [];
   for (const f of page.frames()) {
@@ -156,6 +170,7 @@ const mots = async (y) => {
     if (!cadre) continue;
     const l = await f.evaluate(({ dx, dy, w, h }) => {
       const out = [];
+      window.__mots = [];
       const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (t.nextNode()) {
         const n = t.currentNode;
@@ -166,12 +181,12 @@ const mots = async (y) => {
           const b = r.getBoundingClientRect();
           const x = b.left + b.width / 2 + dx;
           const y = b.top + b.height / 2 + dy;
-          if (r.getClientRects().length === 1 && x > 40 && x < w - 40 && y > h * 0.2 && y < h * 0.8) out.push({ mot: m[0], x, y });
+          if (r.getClientRects().length === 1 && x > 40 && x < w - 40 && y > h * 0.2 && y < h * 0.8) out.push({ mot: m[0], x, y, i: window.__mots.push(r) - 1 });
         }
       }
       return out;
     }, { dx: cadre.x, dy: cadre.y, w: width, h: height }).catch(() => []);
-    trouves.push(...l);
+    trouves.push(...l.map((m) => ({ ...m, f })));
   }
   return trouves.sort((a, b) => Math.abs(a.y - height * y) - Math.abs(b.y - height * y));
 };
@@ -184,7 +199,20 @@ const choisir = async (y) => {
       await page.waitForTimeout(700);
       continue;
     }
-    await page.mouse.dblclick(m.x, m.y);
+    await m.f.evaluate(async (i) => {
+      const r = window.__mots[i];
+      const b = r.getBoundingClientRect();
+      const doigt = (type) =>
+        r.startContainer.parentElement.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 }),
+        );
+      doigt('pointerdown');
+      await new Promise((ok) => setTimeout(ok, 350));
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+      await new Promise((ok) => setTimeout(ok, 150));
+      doigt('pointerup');
+    }, m.i).catch((e) => dire('mot non tenu', String(e).slice(0, 100)));
     const la = await page.locator('.selection-popup:visible').first().waitFor({ timeout: 2500 }).then(() => true, () => false);
     await page.waitForTimeout(400);
     if (la) return m.mot;
@@ -201,6 +229,26 @@ const bulles = async () => {
     await page.waitForTimeout(3500);
     await note(`${nom}${ok ? '' : ' (bouton introuvable)'}`);
   }
+  // Une correction faite, puis retrouvée dans « Mes corrections ».
+  const champ = page.locator('dialog[open] input[type="text"]:visible, dialog[open] textarea:visible').first();
+  if (await champ.count()) {
+    await champ.fill('Alice');
+    await page.waitForTimeout(300);
+    await note('Correction, remplie');
+    (await toucher('Appliquer')) || dire('« Appliquer » introuvable');
+    await page.waitForTimeout(2500);
+    await ouvrirSommaire();
+    await toucherAria('Menu du livre');
+    await page.waitForTimeout(700);
+    const la = await toucher('Mes corrections');
+    await page.waitForTimeout(1200);
+    await note(`Mes corrections${la ? '' : ' (introuvable)'}`);
+  }
+  await choisir(0.45);
+  await toucherAria('Copier');
+  await page.waitForTimeout(450);
+  await note('Copié, l’annonce');
+  await page.waitForTimeout(2500);
   await choisir(0.62);
   const ok = await toucherAria('Surligner');
   await page.waitForTimeout(900);
@@ -219,6 +267,23 @@ const ouvrirSommaire = async () => {
   }
   dire('sommaire introuvable');
 };
+// Le temps que met la liste d'un onglet du panneau à se montrer.
+const premiereLigne = () =>
+  page.evaluate(async () => {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 4000) {
+      const box = document.querySelector('.sidebar-content .scroll-container');
+      const la = [...(box?.querySelectorAll('*') ?? [])].some((e) => {
+        const r = e.getBoundingClientRect();
+        return e.childElementCount === 0 && e.textContent.trim() && r.height > 0 && r.top < innerHeight && r.bottom > 0;
+      });
+      let o = 1;
+      for (let e = box; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+      if (la && o > 0.9) return Math.round(performance.now() - t0);
+      await new Promise(requestAnimationFrame);
+    }
+    return 'plus de 4000';
+  });
 const panneaux = async () => {
   // Une note à lire et à supprimer.
   await choisir(0.62);
@@ -235,8 +300,10 @@ const panneaux = async () => {
   }
   await ouvrirSommaire();
   await note('Sommaire (panneau)');
-  for (const onglet of ['Notes', 'Signets']) {
+  for (const onglet of ['Notes', 'Signets', 'Sommaire', 'Notes']) {
     const ok = (await toucher(onglet)) || (await toucherAria(onglet === 'Notes' ? 'Annoter' : 'Signet'));
+    dire(`${onglet} : sa première ligne après ${await premiereLigne()} ms`);
+    if (onglet === 'Sommaire') continue;
     await page.waitForTimeout(800);
     await note(`${onglet}${ok ? '' : ' (introuvable)'}`);
     if (onglet === 'Notes' && (await toucher('Supprimer'))) {
@@ -265,6 +332,18 @@ const panneaux = async () => {
     await champ.press('Enter').catch(() => {});
     await page.waitForTimeout(3500);
     await note('Recherche, résultats');
+    // Un passage ouvert : la barre qui mène au suivant, seule puis avec la voix.
+    const passage = page.locator('.search-results li[role="button"]:visible').first();
+    if (await passage.count()) {
+      const o = await passage.boundingBox();
+      await page.touchscreen.tap(o.x + o.width / 2, o.y + o.height / 2);
+      await page.waitForTimeout(1800);
+      await note('Passage trouvé');
+      await barres();
+      await toucher('Écouter');
+      await page.waitForTimeout(6000);
+      await note('Passage trouvé, pendant l’écoute');
+    } else dire('aucun passage trouvé');
   } else dire('recherche introuvable');
 };
 const reglages = async () => {
@@ -278,7 +357,7 @@ const reglages = async () => {
     const onglets = await page.locator('[data-tab]').evaluateAll((l) => l.map((b) => [b.dataset.tab, b.title]));
     for (const [tab, titre] of onglets) {
       // Sur le site d'avant, le dernier onglet est caché derrière une flèche : on l'amène.
-      await page.locator(`[data-tab="${tab}"]`).evaluate((b) => b.scrollIntoView({ inline: 'center', block: 'nearest' }));
+      await page.locator(`[data-tab="${tab}"]`).evaluate((b) => (b.parentElement.scrollLeft = b.offsetLeft - b.parentElement.clientWidth / 2));
       await page.waitForTimeout(150);
       const b = await page.locator(`[data-tab="${tab}"]`).boundingBox();
       await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);

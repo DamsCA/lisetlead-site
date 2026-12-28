@@ -1,6 +1,6 @@
 // Ce qu'on choisit en lisant doit rester. On règle tout dans un livre, on ferme la page d'un coup, on rouvre ce livre
 // puis un autre, et on compare ce que la page montre vraiment. Marche sur le site d'avant comme sur le code nouveau.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as pw from 'playwright';
 import { importer, telephone } from './commun.mjs';
 
@@ -50,9 +50,10 @@ const essai = async (browser, moteur, width, height) => {
   const page_ = () =>
     page.evaluate(() => {
       const v = document.querySelector('foliate-view');
-      const doc = v?.renderer?.getContents?.()[0]?.doc;
-      const p = [...(doc?.querySelectorAll('p') ?? [])].find((e) => e.textContent.trim().length > 40);
-      const cs = p && doc.defaultView.getComputedStyle(p);
+      const p = (v?.renderer?.getContents?.() ?? [])
+        .flatMap(({ doc }) => [...(doc?.querySelectorAll('p') ?? [])])
+        .find((e) => e.textContent.trim().length > 40);
+      const cs = p && p.ownerDocument.defaultView.getComputedStyle(p);
       const px = (x) => Math.round(parseFloat(x) * 10) / 10;
       return {
         'mode défilement': v?.renderer?.getAttribute('flow') === 'scrolled',
@@ -83,6 +84,11 @@ const essai = async (browser, moteur, width, height) => {
     });
   };
   const etat = async (nom) => {
+    // Un vrai paragraphe sous les yeux : la couverture n'en a pas.
+    for (let k = 0; k < 14 && (await page_())['taille du texte'] == null; k++) {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(450);
+    }
     const e = { ...(await page_()), ...(await ecoute()) };
     await page.screenshot({ path: `${out}/${nom}.png` });
     await fermer();
@@ -175,6 +181,21 @@ const essai = async (browser, moteur, width, height) => {
       // Le texte d'un autre livre a sa propre taille de paragraphe : on ne compare que ce que la page impose.
       dire(`${change ? 'GARDÉ' : 'PERDU'} ${autre[k] === meme[k] && change ? 'et repris par l’autre livre' : change ? `mais autre livre = ${autre[k]}` : ''} : ${k} (${depart[k]} → ${meme[k]})`);
     }
+    // « Traduire », allumé dans un livre anglais : le prochain, jamais ouvert, s'ouvre traduit.
+    const traduit = () => page.evaluate(() => !!document.querySelector('.lel-tuto-traduire svg.lel-accent-text'));
+    await ouvrir(a);
+    await barres();
+    await page.locator('.lel-tuto-traduire:visible').first().click({ timeout: 4000 }).catch(() => dire('« Traduire » introuvable'));
+    await page.waitForTimeout(1500);
+    dire('traduction du premier livre :', (await traduit()) ? 'allumée' : 'éteinte');
+    writeFileSync('troisieme.txt', `Another beginning\n\n${readFileSync('autre.txt', 'utf-8')}`);
+    await importer(page, 'troisieme.txt', dire);
+    if (!/reader/.test(page.url())) await page.locator('.book-item, .bookitem-main, [role=button]:has(img)').first().click({ timeout: 8000 });
+    await page.waitForURL(/reader/, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await barres();
+    dire('un livre jamais ouvert      :', adresses.includes(page.url()) ? 'MÊME LIVRE' : (await traduit()) ? 'traduit d’office' : 'À RALLUMER');
+    await page.screenshot({ path: `${out}/7-troisieme-livre.png` });
   } catch (e) {
     dire('ARRÊT', String(e).slice(0, 300));
     await page?.screenshot({ path: `${out}/99-arret.png` }).catch(() => {});
