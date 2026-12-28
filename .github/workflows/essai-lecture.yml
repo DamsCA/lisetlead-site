@@ -15,9 +15,9 @@ env:
   OU: 'site'
   CODE: ''
   SCRIPT: 'ecrans.mjs'
-  TAILLES: '390x844 360x640'
+  TAILLES: '390x844'
   MOTEURS: 'webkit chromium'
-  QUOI: 'reste'
+  QUOI: 'bulles'
   SOMBRE: '0'
 jobs:
   photos:
@@ -75,4 +75,4 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: lecture, path: outils-essai/lecture/sortie, retention-days: 5 }
-# 1798431040
+# 1798431476
