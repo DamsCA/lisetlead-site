@@ -1,9 +1,8 @@
 import clsx from 'clsx';
 import React from 'react';
-import { MdCheck } from 'react-icons/md';
+import { IconCheck } from '@/components/icons/lisetlead';
 import { BookSearchConfig, SearchMode } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useDefaultIconSize } from '@/hooks/useResponsiveSize';
 import { DEFAULT_NEARBY_WORDS, modeToWholeWords } from '@/utils/searchConfig';
 
 interface SearchOptionsProps {
@@ -26,18 +25,16 @@ const Option: React.FC<OptionProps> = ({ label, isActive, onClick, disabled, cap
   <button
     disabled={disabled}
     className={clsx(
-      'hover:bg-base-300 flex w-full items-center justify-between rounded-md p-2',
-      disabled && 'cursor-not-allowed opacity-40 hover:bg-transparent',
+      'flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-1.5 text-start text-[0.95rem] leading-snug',
+      isActive && 'font-semibold',
+      disabled && 'cursor-not-allowed opacity-40',
     )}
+    aria-pressed={isActive}
     onClick={disabled ? undefined : onClick}
   >
-    <div className='flex items-center'>
-      <span style={{ minWidth: `${useDefaultIconSize()}px` }}>
-        {isActive && <MdCheck className='text-base-content' />}
-      </span>
-      <span className='ml-2'>{label}</span>
-    </div>
-    {caption && <span className='text-base-content/50 ml-2 text-xs'>{caption}</span>}
+    <span className='min-w-0 flex-1'>{label}</span>
+    {caption && <span className='shrink-0 text-xs opacity-60'>{caption}</span>}
+    {isActive && <IconCheck size={16} aria-hidden='true' className='lel-accent-text shrink-0' />}
   </button>
 );
 
@@ -51,11 +48,6 @@ const SearchOptions: React.FC<SearchOptionsProps> = ({
   setIsDropdownOpen,
 }) => {
   const _ = useTranslation();
-  const iconSize = useDefaultIconSize();
-  // Align nested nearby controls with the option label column, not the checkmark
-  // icon. An option label sits at button p-2 (8px) + icon width + ml-2 gap (8px);
-  // this inline padding-inline-start replaces the row's own px-2 left padding.
-  const labelIndent = `${iconSize + 16}px`;
   const updateConfig = (key: keyof BookSearchConfig, value: boolean | string | number) => {
     onSearchConfigChanged({ ...searchConfig, [key]: value });
     setIsDropdownOpen?.(false);
@@ -72,7 +64,7 @@ const SearchOptions: React.FC<SearchOptionsProps> = ({
   return (
     <div
       className={clsx(
-        'search-options dropdown-content border-base-200 z-20 w-56 border shadow-2xl',
+        'search-options dropdown-content border-base-200 z-20 w-64 border shadow-2xl',
         isEink ? 'bordercolor-content border-base-content !bg-base-100 border' : '',
         menuClassName,
       )}
@@ -87,7 +79,7 @@ const SearchOptions: React.FC<SearchOptionsProps> = ({
         isActive={searchConfig.scope === 'section'}
         onClick={() => updateConfig('scope', 'section')}
       />
-      <hr aria-hidden='true' className='border-base-200 my-1' />
+      <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
       <Option
         label={_('Contains')}
         isActive={mode === 'contains'}
@@ -109,17 +101,17 @@ const SearchOptions: React.FC<SearchOptionsProps> = ({
         onClick={() => setMode('nearby-words')}
       />
       {mode === 'nearby-words' && (
-        <div className='px-2 py-1' style={{ paddingInlineStart: labelIndent }}>
-          <div className='text-base-content/70 mb-1 text-xs'>{_('Within N words')}</div>
-          <div className='flex gap-1'>
+        <div className='px-3 py-1.5'>
+          <div className='mb-1.5 text-xs opacity-75'>{_('Within N words')}</div>
+          <div className='grid grid-cols-4 gap-1.5'>
             {NEARBY_WORDS_PRESETS.map((n) => (
               <button
                 key={n}
                 className={clsx(
-                  'rounded-md px-2 py-1 text-xs',
+                  'h-9 rounded-full text-sm tabular-nums',
                   (searchConfig.nearbyWords ?? DEFAULT_NEARBY_WORDS) === n
-                    ? 'bg-base-300 font-bold'
-                    : 'hover:bg-base-300',
+                    ? 'eink:!bg-base-content eink:!text-base-100 !bg-[#e8c06a] font-semibold !text-[#101728]'
+                    : 'bg-base-content/[0.07]',
                 )}
                 onClick={() => updateConfig('nearbyWords', n)}
               >
@@ -129,7 +121,7 @@ const SearchOptions: React.FC<SearchOptionsProps> = ({
           </div>
         </div>
       )}
-      <hr aria-hidden='true' className='border-base-200 my-1' />
+      <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
       <Option
         label={_('Match Case')}
         isActive={searchConfig.matchCase}

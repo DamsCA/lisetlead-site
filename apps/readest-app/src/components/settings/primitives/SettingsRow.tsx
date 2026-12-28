@@ -37,7 +37,7 @@ interface SettingsRowProps {
 
 /**
  * Canonical boxed-list row at `min-h-14 items-center justify-between gap-3
- * px-4`. Every row in a `<BoxedList>` should use this (or one of its
+ * px-4`, its control always on the trailing edge. Every row in a `<BoxedList>` should use this (or one of its
  * specialized variants like `<SettingsSwitchRow>`) so the chassis stays
  * uniform across the app. See DESIGN.md §5.
  */
@@ -58,8 +58,8 @@ const SettingsRow: React.FC<SettingsRowProps> = ({
       className={clsx(
         // Wraps rather than cuts: a control too wide for what is left beside its
         // label goes under it (French labels and menus, 360 px phones).
-        'flex min-h-14 flex-wrap justify-between gap-x-3 pe-4',
-        align === 'start' ? 'items-start py-3.5' : 'items-center',
+        'flex min-h-14 flex-wrap justify-between gap-x-3 gap-y-1.5 pe-4 [&>:last-child]:ms-auto',
+        align === 'start' ? 'items-start py-3.5' : 'items-center py-2',
         disabled && 'cursor-not-allowed opacity-50',
         asLabel && !disabled && 'cursor-pointer',
         className,

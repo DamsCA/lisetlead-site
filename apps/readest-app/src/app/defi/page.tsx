@@ -56,8 +56,8 @@ export default function DefiPage() {
   return (
     <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
       <BandeHaut />
-      <section className='bg-[radial-gradient(120%_80%_at_80%_0%,#1d273f_0%,#101728_55%,#0b1120_100%)] text-[#f3ecdd]'>
-        <header className='mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-8'>
+      <div className='bg-[#101728] text-[#f3ecdd]'>
+        <header className='mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8 sm:py-4'>
           <a href='/' className='flex items-center gap-2 text-lg font-bold tracking-tight'>
             <img src='/icon.png?v=3' alt='' width={28} height={28} className='rounded-lg' />
             Lis et Lead
@@ -69,33 +69,38 @@ export default function DefiPage() {
             Ouvrir la liseuse
           </a>
         </header>
-        <div className='mx-auto max-w-5xl px-5 pb-14 pt-6 sm:px-8 md:pb-16 md:pt-10'>
-          <p className='text-xs font-bold uppercase tracking-[0.16em] text-[#e8c06a]'>
-            <MancheDuJour initiale={manche} />
-          </p>
-          <h1 className='mt-4 max-w-3xl font-serif text-[2.3rem] font-bold leading-[1.05] sm:text-6xl'>
-            Lisez, écoutez, et gagnez un livre conseillé par Kevin Trudeau.
-          </h1>
-          <p className='mt-5 max-w-2xl text-lg leading-relaxed text-[#f3ecdd]/80'>
-            Chaque minute passée dans un livre vous rapporte des points. À la fin du mois, les{' '}
-            {GAGNANTS} premiers du classement reçoivent le livre de leur choix dans la liste de
-            lecture de Kevin Trudeau. Gratuit, pour tous les lecteurs.
-          </p>
-        </div>
-      </section>
+      </div>
 
-      <section className='mx-auto max-w-5xl px-5 py-12 sm:px-8'>
-        <ClassementDefi />
-      </section>
+      {/* The leaderboard first (28 Dec 2026): on a phone it began under the fold. */}
+      <ClassementDefi>
+        <p className='text-[13px] font-semibold text-[#e8c06a]'>
+          <MancheDuJour initiale={manche} />
+        </p>
+        <h1 className='mt-1.5 max-w-3xl text-balance font-display text-[1.55rem] font-bold leading-[1.15] sm:text-4xl'>
+          Lisez, écoutez, et gagnez un livre conseillé par Kevin Trudeau.
+        </h1>
+      </ClassementDefi>
 
-      <section className='mx-auto max-w-5xl px-5 pb-12 sm:px-8'>
-        <h2 className='font-serif text-2xl font-bold'>Comment gagner des points</h2>
-        <ul className='mt-5 grid gap-4 sm:grid-cols-3'>
+      <section className='mx-auto max-w-5xl px-4 pb-12 pt-12 sm:px-8'>
+        <h2 className='font-display text-2xl font-bold'>Comment gagner des points</h2>
+        <p className='mt-3 max-w-3xl text-[15px] leading-relaxed text-[#101728]/75'>
+          Chaque minute passée dans un livre vous rapporte des points. À la fin du mois, les{' '}
+          {GAGNANTS} premiers du classement reçoivent le livre de leur choix dans la liste de
+          lecture de Kevin Trudeau. Gratuit, pour tous les lecteurs.
+        </p>
+        <ul className='mt-5 grid gap-3 sm:grid-cols-3 sm:gap-4'>
           {points.map(([n, quand, detail]) => (
-            <li key={quand} className='rounded-3xl bg-white p-5 ring-1 ring-[#101728]/5'>
-              <p className='font-serif text-3xl font-bold text-[#b8862b]'>{n}</p>
-              <p className='mt-1 font-semibold'>{quand}</p>
-              <p className='mt-1 text-[15px] leading-relaxed text-[#101728]/70'>{detail}</p>
+            <li
+              key={quand}
+              className='grid grid-cols-[5.5rem_1fr] items-center gap-x-4 rounded-3xl bg-white p-5 ring-1 ring-[#101728]/[0.07] sm:block'
+            >
+              <p className='font-display whitespace-nowrap text-2xl font-bold text-[#b8862b] sm:text-3xl'>
+                {n}
+              </p>
+              <div>
+                <p className='font-semibold sm:mt-1'>{quand}</p>
+                <p className='mt-0.5 text-[15px] leading-snug text-[#101728]/70'>{detail}</p>
+              </div>
             </li>
           ))}
         </ul>
@@ -106,8 +111,8 @@ export default function DefiPage() {
         </p>
       </section>
 
-      <section className='mx-auto max-w-5xl px-5 pb-14 sm:px-8'>
-        <h2 className='font-serif text-2xl font-bold'>Ce que vous pouvez gagner</h2>
+      <section className='mx-auto max-w-5xl px-4 pb-14 sm:px-8'>
+        <h2 className='font-display text-2xl font-bold'>Ce que vous pouvez gagner</h2>
         <p className='mt-3 max-w-3xl text-[15px] leading-relaxed text-[#101728]/75'>
           Les {GAGNANTS} premiers choisissent un livre de la liste de lecture que Kevin Trudeau
           conseille dans Your Wish Is Your Command, dans son édition française quand elle existe,
@@ -130,7 +135,7 @@ export default function DefiPage() {
         </p>
       </section>
 
-      <footer className='mx-auto flex max-w-5xl flex-col gap-3 px-5 py-8 text-sm text-[#101728]/60 sm:flex-row sm:justify-between sm:px-8'>
+      <footer className='mx-auto flex max-w-5xl flex-col gap-3 px-4 py-8 text-sm text-[#101728]/60 sm:flex-row sm:justify-between sm:px-8'>
         <p>
           © 2026 Lis et Lead ·{' '}
           <a href='mailto:contact@lisetlead.com' className='underline'>

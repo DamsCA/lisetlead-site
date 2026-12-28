@@ -764,7 +764,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       if (isGridMode && index === sortedBookshelfItems.length) {
         return (
           <div
-            className={clsx('bookshelf-import-item mx-0 my-1.5 sm:mx-3 sm:my-3')}
+            // As tall as the book beside it: its cover, its title and its author.
+            className={clsx(
+              'bookshelf-import-item mx-0 my-1.5 sm:mx-3 sm:my-3',
+              coverFit !== 'fit' && 'h-[calc(100%-0.75rem)] sm:h-[calc(100%-1.5rem)]',
+            )}
             style={
               coverFit === 'fit'
                 ? { display: 'flex', paddingBottom: `${iconSize15 + 24}px` }
@@ -777,6 +781,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 'bookitem-main bg-base-100 hover:bg-base-300/50 rounded-3xl',
                 'flex items-center justify-center',
                 'aspect-[28/41] w-full',
+                coverFit !== 'fit' && 'min-h-full',
               )}
               onClick={handleImportBooks}
             >

@@ -150,6 +150,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const isHeaderTight = headerWidth > 0 && headerWidth < 330;
   const insets = window.innerWidth < 640 ? screenInsets : gridInsets;
   const isHeaderVisible = hoveredBookKey === bookKey || isDropdownOpen;
+  const barTop = systemUIVisible ? Math.max(insets.top, statusBarHeight) : insets.top;
 
   useSpatialNavigation(headerRef, isHeaderVisible);
   const trafficLightInHeader =
@@ -183,9 +184,17 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           isHeaderVisible ? 'visible' : 'hidden',
         )}
         style={{
-          height: systemUIVisible ? `${Math.max(insets.top, statusBarHeight)}px` : '0px',
+          height: systemUIVisible ? `${barTop}px` : '0px',
         }}
       />
+      {/* The page fades out behind the bar: 8 px of air, the bar, and the fade. */}
+      {isHeaderVisible && (
+        <div
+          aria-hidden='true'
+          className='lel-fade-top eink:hidden pointer-events-none absolute inset-x-0 top-0'
+          style={{ height: `${barTop + 8 + 48 + 28}px` }}
+        />
+      )}
       <div
         ref={headerRef}
         role='banner'
@@ -201,9 +210,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           isDropdownOpen && 'header-bar-pinned',
         )}
         style={{
-          marginTop: systemUIVisible
-            ? `${Math.max(insets.top, statusBarHeight)}px`
-            : `${insets.top}px`,
+          marginTop: `${barTop}px`,
         }}
         onFocus={() => !appService?.isMobile && setHoveredBookKey(bookKey)}
         onMouseLeave={(e) => {
@@ -301,10 +308,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           <NotebookToggler bookKey={bookKey} />
           <Dropdown
             label={_('View Options')}
-            containerClassName='h-8'
             className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
             buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 mt-0'
-            toggleButton={<IconViewOptions />}
+            toggleButton={<IconViewOptions size={iconSize18} />}
             onToggle={handleToggleDropdown}
           >
             <ViewMenu

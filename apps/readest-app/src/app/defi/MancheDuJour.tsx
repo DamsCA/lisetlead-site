@@ -10,7 +10,7 @@ import { aujourdhui, type Manche, mancheDu } from '@/libs/ouiread/defi';
 const dateFr = (jour: string) =>
   new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR', {
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     timeZone: 'UTC',
   });
 
@@ -19,7 +19,10 @@ export default function MancheDuJour({ initiale }: { initiale: Manche }) {
   useEffect(() => setManche(mancheDu(aujourdhui())), []);
   return (
     <>
-      {manche.titre} · du {dateFr(manche.debut)} au {dateFr(manche.fin)}
+      {manche.titre} · {/* One date never breaks in two. */}
+      <span className='whitespace-nowrap'>
+        {dateFr(manche.debut)} – {dateFr(manche.fin)}
+      </span>
     </>
   );
 }

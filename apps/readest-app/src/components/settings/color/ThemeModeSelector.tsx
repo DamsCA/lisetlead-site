@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import React from 'react';
 import { MdOutlineLightMode, MdOutlineDarkMode } from 'react-icons/md';
 import { TbSunMoon } from 'react-icons/tb';
@@ -8,9 +9,14 @@ import { SettingLabel } from '../primitives';
 interface ThemeModeSelectorProps {
   themeMode: 'auto' | 'light' | 'dark';
   onThemeModeChange: (mode: 'auto' | 'light' | 'dark') => void;
+  'data-setting-id'?: string;
 }
 
-const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({ themeMode, onThemeModeChange }) => {
+const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({
+  themeMode,
+  onThemeModeChange,
+  'data-setting-id': settingId,
+}) => {
   const _ = useTranslation();
   const { spinDirection, shaking, toggle, toggleWithShake, deactivate } = useAtmosphereStore();
 
@@ -37,43 +43,44 @@ const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({ themeMode, onThem
     onThemeModeChange('auto');
   };
 
+  const modes = [
+    { mode: 'light', label: _('Light'), onClick: handleLightClick, Icon: MdOutlineLightMode },
+    { mode: 'dark', label: _('Dark'), onClick: handleDarkClick, Icon: MdOutlineDarkMode },
+    { mode: 'auto', label: _('Auto'), onClick: handleAutoClick, Icon: TbSunMoon },
+  ];
+  const motion: Record<string, string> = {
+    light:
+      spinDirection === 'cw'
+        ? 'animate-spin-cw'
+        : spinDirection === 'ccw'
+          ? 'animate-spin-ccw'
+          : '',
+    dark: shaking ? 'animate-shake' : '',
+  };
+
   return (
-    <div className='flex items-center justify-between px-4'>
+    <div className='flex flex-col gap-2.5 py-3.5 pe-4' data-setting-id={settingId}>
       <SettingLabel>{_('Theme Mode')}</SettingLabel>
-      <div className='flex gap-4'>
-        <button
-          title={_('Auto Mode')}
-          className={`btn btn-ghost btn-circle btn-sm ${themeMode === 'auto' ? 'btn-active bg-base-300' : ''}`}
-          onClick={handleAutoClick}
-        >
-          <TbSunMoon />
-        </button>
-        <button
-          title={_('Light Mode')}
-          className={`btn btn-ghost btn-circle btn-sm ${themeMode === 'light' ? 'btn-active bg-base-300' : ''}`}
-          onClick={handleLightClick}
-        >
-          <span
-            className={
-              spinDirection === 'cw'
-                ? 'animate-spin-cw'
-                : spinDirection === 'ccw'
-                  ? 'animate-spin-ccw'
-                  : ''
-            }
+      <div role='group' aria-label={_('Theme Mode')} className='grid grid-cols-3 gap-2'>
+        {modes.map(({ mode, label, onClick, Icon }) => (
+          <button
+            key={mode}
+            type='button'
+            aria-pressed={themeMode === mode}
+            onClick={onClick}
+            className={clsx(
+              'flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.8125rem] leading-tight transition-colors',
+              themeMode === mode
+                ? 'eink:bg-base-content eink:text-base-100 bg-[#e8c06a] font-semibold text-[#101728]'
+                : 'bg-base-content/[0.07] eink:border eink:border-base-content',
+            )}
           >
-            <MdOutlineLightMode />
-          </span>
-        </button>
-        <button
-          title={_('Dark Mode')}
-          className={`btn btn-ghost btn-circle btn-sm ${themeMode === 'dark' ? 'btn-active bg-base-300' : ''}`}
-          onClick={handleDarkClick}
-        >
-          <span className={shaking ? 'animate-shake' : ''}>
-            <MdOutlineDarkMode />
-          </span>
-        </button>
+            <span className={motion[mode]}>
+              <Icon aria-hidden='true' className='h-5 w-5' />
+            </span>
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );

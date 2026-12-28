@@ -203,7 +203,8 @@ export const DEFAULT_READSETTINGS: ReadSettings = {
   // AI = natural translation through the relay (see translators/providers/ai.ts);
   // builds without the relay fall back to the first available provider.
   translationProvider: 'ai',
-  translateTargetLang: 'EN',
+  // '' : the reader's own language (TranslatorPopup, wordTargetLang).
+  translateTargetLang: '',
   wordLensAutoDownload: true,
 
   customThemes: [],
@@ -381,7 +382,9 @@ export const DEFAULT_TTS_CONFIG: TTSConfig = {
   ttsRate: 1.3,
   ttsVoice: '',
   ttsLocation: '',
-  showTTSBar: false,
+  showTTSBar: true,
+  ttsSleepTimer: 0,
+  ttsSleepMinutes: 30,
   ttsHighlightOptions: { style: 'highlight', color: DEFAULT_TTS_HIGHLIGHT_COLOR },
   ttsHighlightGranularity: 'sentence',
   ttsMediaMetadata: 'sentence',
@@ -451,7 +454,7 @@ export const DEFAULT_VIEW_SETTINGS_CONFIG: ViewSettingsConfig = {
   isGlobal: true,
 };
 
-export const SYSTEM_SETTINGS_VERSION = 1;
+export const SYSTEM_SETTINGS_VERSION = 2;
 
 export const SERIF_FONTS = [
   'Source Serif 4',

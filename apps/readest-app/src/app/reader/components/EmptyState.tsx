@@ -12,7 +12,7 @@ interface EmptyStateProps {
 
 /**
  * Compact empty-state for reader side panels (annotations, bookmarks, notes):
- * a large muted icon above a title and either a one-line hint or an action
+ * an icon in a soft circle above a title and either a one-line hint or an action
  * (e.g. a button), matching the library empty-state's tone.
  */
 const EmptyState: React.FC<EmptyStateProps> = ({ Icon, label, hint, action, className }) => (
@@ -22,9 +22,11 @@ const EmptyState: React.FC<EmptyStateProps> = ({ Icon, label, hint, action, clas
       className,
     )}
   >
-    <Icon className='text-base-content/55 mb-3' aria-hidden='true' size='8rem' />
+    <span className='bg-base-content/[0.055] eink:border eink:border-base-content mb-2 flex h-20 w-20 items-center justify-center rounded-full'>
+      <Icon className='text-base-content/70' aria-hidden='true' size='2.25rem' />
+    </span>
     <p className='text-base-content text-sm font-semibold'>{label}</p>
-    {hint && <p className='text-base-content/45 text-sm'>{hint}</p>}
+    {hint && <p className='text-base-content/65 text-sm'>{hint}</p>}
     {action && <div className='mt-2'>{action}</div>}
   </div>
 );

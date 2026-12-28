@@ -1,8 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FaSearch, FaChevronDown } from 'react-icons/fa';
-import { IoMdCloseCircle } from 'react-icons/io';
-import { MdDeleteOutline } from 'react-icons/md';
+import { IconCancel, IconSearch, IconTrash, IconViewOptions } from '@/components/icons/lisetlead';
 
 import { md5 } from 'js-md5';
 import { useEnv } from '@/context/EnvContext';
@@ -161,7 +159,6 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
   const primaryLang = bookData.book?.primaryLanguage || 'en';
   const searchMode = (config.searchConfig as BookSearchConfig).mode;
 
-  const iconSize12 = useResponsiveSize(12);
   const iconSize16 = useResponsiveSize(16);
 
   useEffect(() => {
@@ -337,7 +334,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
   );
 
   const resetSearch = useCallback(() => {
-    setSearchResults(bookKey, []);
+    // Nothing was looked for: null, and not an empty list, which reads « No results
+    // found » under a field still empty (28 Dec 2026).
+    setSearchResults(bookKey, null);
     view?.clearSearch();
   }, [bookKey, view, setSearchResults]);
 
@@ -355,11 +354,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
   );
 
   return (
-    <div className='relative flex flex-col gap-3 p-2'>
-      <div className='bg-base-100 flex h-8 items-center rounded-lg'>
-        <div className='absolute ps-3'>
-          <FaSearch size={iconSize16} className='text-base-content/50' />
-        </div>
+    <div className='flex flex-col gap-3 px-4 pb-3 pt-1'>
+      <div className='bg-base-content/[0.06] eink:border eink:border-base-content flex h-11 items-center gap-2 rounded-full pe-1 ps-4'>
+        <IconSearch size={iconSize16} className='shrink-0 opacity-50' />
 
         <input
           ref={inputRef}
@@ -374,89 +371,63 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
                 ? _('Words to find near each other')
                 : _('Search...')
           }
-          className='search-input w-full bg-transparent p-2 pr-0 ps-10 font-sans text-sm font-light focus:outline-none'
+          className='search-input h-full min-w-0 flex-1 bg-transparent font-sans text-base focus:outline-none sm:text-sm'
         />
 
         {searchTerm && (
           <button
             onClick={handleClearInput}
-            className='absolute end-10 flex h-8 w-8 items-center justify-center bg-transparent'
+            className='flex h-9 w-9 shrink-0 items-center justify-center rounded-full'
             aria-label={_('Clear search')}
           >
-            <IoMdCloseCircle size={iconSize16} className='text-base-content/75' />
+            <IconCancel size={iconSize16} className='opacity-60' />
           </button>
         )}
 
-        <div
+        <Dropdown
+          label={_('Search Options')}
+          containerClassName='shrink-0'
           className={clsx(
-            'absolute end-2 flex h-8 w-8 items-center rounded-r-lg',
-            viewSettings?.isEink ? 'bg-transparent' : 'bg-base-300',
+            window.innerWidth < 640 ? 'dropdown-end' : 'dropdown-center',
+            'dropdown-bottom',
           )}
+          menuClassName={clsx('no-triangle mt-1', window.innerWidth < 640 ? '' : '!relative')}
+          buttonClassName='btn btn-ghost btn-circle h-9 min-h-9 w-9 p-0'
+          toggleButton={<IconViewOptions size={iconSize16} className='opacity-60' />}
         >
-          <Dropdown
-            label={_('Search Options')}
-            className={clsx(
-              window.innerWidth < 640 ? 'dropdown-end' : 'dropdown-center',
-              'dropdown-bottom',
-            )}
-            menuClassName={clsx('no-triangle mt-1', window.innerWidth < 640 ? '' : '!relative')}
-            buttonClassName={clsx(
-              'btn btn-ghost h-8 min-h-8 w-8 p-0 rounded-none rounded-r-lg',
-              viewSettings?.isEink ? '!bg-transparent hover:!bg-transparent' : '',
-            )}
-            toggleButton={<FaChevronDown size={iconSize12} className='text-base-content/50' />}
-          >
-            <SearchOptions
-              isEink={!!viewSettings?.isEink}
-              searchConfig={config.searchConfig as BookSearchConfig}
-              onSearchConfigChanged={handleSearchConfigChange}
-            />
-          </Dropdown>
-        </div>
+          <SearchOptions
+            isEink={!!viewSettings?.isEink}
+            searchConfig={config.searchConfig as BookSearchConfig}
+            onSearchConfigChanged={handleSearchConfigChange}
+          />
+        </Dropdown>
       </div>
 
-      {searchError && <div className='text-error px-2 text-xs'>{searchError}</div>}
+      {searchError && <div className='text-error px-1 text-sm'>{searchError}</div>}
 
       {searchHistory.length > 0 && !searchTerm && (
-        <div className='relative flex'>
+        <div className='flex items-center'>
           <div
-            className={clsx(
-              'from-base-200 pointer-events-none absolute left-0 top-0 h-full w-3 bg-gradient-to-r to-transparent',
-              viewSettings?.isEink ? 'hidden' : '',
-            )}
-            aria-hidden='true'
-          />
-          <div
-            className='scrollbar-hidden flex flex-1 gap-1.5 overflow-x-auto'
+            className='scrollbar-hidden -ms-4 flex min-w-0 flex-1 gap-2 overflow-x-auto px-4'
             style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           >
             {searchHistory.map((term, index) => (
               <button
                 key={index}
                 onClick={() => handleHistoryClick(term)}
-                className='hover:bg-base-200/20 text-base-content/70 bg-base-100 max-w-[60%] flex-shrink-0 whitespace-nowrap rounded-full px-3 py-0.5 text-xs'
+                className='bg-base-content/[0.06] eink:border eink:border-base-content h-9 max-w-[60%] flex-shrink-0 whitespace-nowrap rounded-full px-3.5 text-sm'
               >
                 <p className='truncate'>{term}</p>
               </button>
             ))}
           </div>
-          <div
-            className={clsx(
-              'from-base-200 pointer-events-none absolute right-6 top-0 h-full w-6 bg-gradient-to-l to-transparent',
-              viewSettings?.isEink ? 'hidden' : '',
-            )}
-            aria-hidden='true'
-          />
           <button
             onClick={handleClearHistory}
-            className={clsx(
-              'text-base-content/50 hover:text-base-content/80 flex-shrink-0 items-center',
-              'flex h-6 min-h-6 w-8 min-w-8 items-center justify-center p-0',
-            )}
+            className='-me-[9px] flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full p-0'
             title={_('Clear search history')}
             aria-label={_('Clear search history')}
           >
-            <MdDeleteOutline size={iconSize16} />
+            <IconTrash size={iconSize16} className='opacity-60' />
           </button>
         </div>
       )}

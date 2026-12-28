@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
-import { saveViewSettings } from '@/helpers/settings';
+import { rememberTranslating, saveViewSettings } from '@/helpers/settings';
 import {
   getTranslatorDisplayLabel,
   getTranslators,
@@ -375,7 +375,10 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
         <SettingsSwitchRow
           label={_('Enable Translation')}
           checked={translationEnabled}
-          onChange={() => setTranslationEnabled(!translationEnabled)}
+          onChange={() => {
+            setTranslationEnabled(!translationEnabled);
+            if (!rewriting) void rememberTranslating(envConfig, !translationEnabled);
+          }}
           disabled={!bookKey}
         />
         <SettingsSwitchRow

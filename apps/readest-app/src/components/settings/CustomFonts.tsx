@@ -201,7 +201,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
               // eink-inverted keeps the "+" legible on its dark badge (#4454).
               'eink-inverted',
               'flex h-5 w-5 items-center justify-center rounded-full',
-              'bg-base-200 text-base-content/60',
+              'bg-base-content/[0.07] text-base-content/60',
               'transition-colors duration-150',
               'group-hover:bg-base-content group-hover:text-base-100',
             )}

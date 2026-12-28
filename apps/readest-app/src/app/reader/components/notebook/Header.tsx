@@ -1,9 +1,7 @@
 import clsx from 'clsx';
 import React from 'react';
 
-import { FiSearch } from 'react-icons/fi';
-import { RiQuillPenLine } from 'react-icons/ri';
-import { MdArrowBackIosNew, MdOutlinePushPin, MdPushPin } from 'react-icons/md';
+import { IconBack, IconPin, IconPinned, IconSearch } from '@/components/icons/lisetlead';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 
@@ -26,43 +24,44 @@ const NotebookHeader: React.FC<{
   const iconSize15 = useResponsiveSize(15);
   const iconSize18 = useResponsiveSize(18);
   return (
-    <div className='notebook-header relative flex h-11 items-center px-3' dir='ltr'>
-      <div className='absolute inset-0 z-[-1] flex items-center justify-center space-x-2'>
-        <RiQuillPenLine size={iconSize18} />
-        <div className='notebook-title hidden text-sm font-medium sm:flex'>{_('Notebook')}</div>
+    <div
+      className='notebook-header relative flex h-12 items-center justify-between px-[7px]'
+      dir='ltr'
+    >
+      <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
+        <h2 className='notebook-title text-[0.95rem] font-semibold'>{_('Notebook')}</h2>
       </div>
-      <div className='flex w-full items-center gap-x-4'>
+      <div className='relative flex items-center'>
         <button
           title={isPinned ? _('Unpin Notebook') : _('Pin Notebook')}
           onClick={handleTogglePin}
           className={clsx(
-            'btn btn-ghost btn-circle hidden h-6 min-h-6 w-6 sm:flex',
-            isPinned ? 'bg-base-300' : 'bg-base-300/65',
+            'btn btn-ghost btn-circle hidden h-8 min-h-8 w-8 sm:flex',
+            isPinned && 'bg-[#e8c06a]/30',
           )}
         >
-          {isPinned ? <MdPushPin size={iconSize15} /> : <MdOutlinePushPin size={iconSize15} />}
+          {isPinned ? <IconPinned size={iconSize15} /> : <IconPin size={iconSize15} />}
         </button>
         <button
           title={_('Close')}
           onClick={handleClose}
-          className={'btn btn-ghost btn-circle flex h-6 min-h-6 w-6 hover:bg-transparent sm:hidden'}
+          className='btn btn-ghost btn-circle flex h-10 min-h-10 w-10 hover:bg-transparent sm:hidden'
         >
-          <MdArrowBackIosNew />
+          <IconBack size={iconSize18} />
         </button>
       </div>
       {showSearchButton && (
-        <div className='flex items-center justify-end gap-x-4'>
-          <button
-            title={isSearchBarVisible ? _('Hide Search Bar') : _('Show Search Bar')}
-            onClick={handleToggleSearchBar}
-            className={clsx(
-              'btn btn-ghost h-8 min-h-8 w-8 p-0',
-              isSearchBarVisible && 'bg-base-300',
-            )}
-          >
-            <FiSearch size={iconSize18} />
-          </button>
-        </div>
+        <button
+          title={isSearchBarVisible ? _('Hide Search Bar') : _('Show Search Bar')}
+          aria-pressed={isSearchBarVisible}
+          onClick={handleToggleSearchBar}
+          className={clsx(
+            'btn btn-ghost btn-circle relative h-10 min-h-10 w-10 p-0',
+            isSearchBarVisible && 'bg-[#e8c06a]/30',
+          )}
+        >
+          <IconSearch size={iconSize18} />
+        </button>
       )}
     </div>
   );

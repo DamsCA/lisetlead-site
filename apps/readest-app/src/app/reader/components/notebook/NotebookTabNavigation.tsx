@@ -1,11 +1,12 @@
 import clsx from 'clsx';
 import React from 'react';
-import { PiNotePencil, PiRobot } from 'react-icons/pi';
+import { IconAI, IconNotebook } from '@/components/icons/lisetlead';
 
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { NotebookTab } from '@/store/notebookStore';
+import { DockTab } from '../footerbar/NavigationBar';
 
 interface NotebookTabNavigationProps {
   activeTab: NotebookTab;
@@ -19,62 +20,31 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
-  const aiEnabled = settings?.aiSettings?.enabled ?? false;
 
-  const tabs: NotebookTab[] = aiEnabled ? ['notes', 'ai'] : [];
-
-  const getTabLabel = (tab: NotebookTab) => {
-    switch (tab) {
-      case 'notes':
-        return _('Notes');
-      case 'ai':
-        return _('AI');
-      default:
-        return '';
-    }
-  };
-
-  const getTabIcon = (tab: NotebookTab) => {
-    switch (tab) {
-      case 'notes':
-        return <PiNotePencil className='mx-auto' size={20} />;
-      case 'ai':
-        return <PiRobot className='mx-auto' size={20} />;
-      default:
-        return null;
-    }
-  };
+  // Notes alone need no tabs (an empty band used to be drawn under them).
+  if (!settings?.aiSettings?.enabled) return null;
 
   return (
     <div
       className={clsx(
-        'bottom-tab border-base-300/50 bg-base-200/20 flex min-h-[52px] w-full border-t',
+        'bottom-tab lel-glass flex px-1.5 pb-2.5 pt-1.5',
+        'not-eink:mx-3 not-eink:mb-2 not-eink:w-auto not-eink:rounded-[1.75rem] eink:w-full',
         appService?.hasRoundedWindow && 'rounded-window-bottom-right',
       )}
       dir='ltr'
     >
-      {tabs.map((tab) => (
-        <div
-          key={tab}
-          tabIndex={0}
-          role='button'
-          className={clsx(
-            'm-1.5 flex-1 cursor-pointer rounded-lg p-2 transition-colors duration-200',
-            activeTab === tab && 'bg-base-300/85',
-          )}
-          onClick={() => onTabChange(tab)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onTabChange(tab);
-            }
-          }}
-          title={getTabLabel(tab)}
-          aria-label={getTabLabel(tab)}
-        >
-          <div className='m-0 flex h-6 items-center p-0'>{getTabIcon(tab)}</div>
-        </div>
-      ))}
+      <DockTab
+        label={_('Notes')}
+        icon={<IconNotebook aria-hidden='true' className='h-5 w-5' />}
+        active={activeTab === 'notes'}
+        onClick={() => onTabChange('notes')}
+      />
+      <DockTab
+        label={_('AI')}
+        icon={<IconAI aria-hidden='true' className='h-5 w-5' />}
+        active={activeTab === 'ai'}
+        onClick={() => onTabChange('ai')}
+      />
     </div>
   );
 };

@@ -329,6 +329,14 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' ||
         (FIXED_LAYOUT_FORMATS.has(book.format) && !bookDoc.isPdfText);
+      // Paragraph by paragraph is kept from one book to the next, but a page
+      // that is an image has no paragraphs: its pages would no longer turn.
+      if (isFixedLayout && config.viewSettings?.paragraphMode?.enabled) {
+        config.viewSettings = {
+          ...config.viewSettings,
+          paragraphMode: { ...config.viewSettings.paragraphMode, enabled: false },
+        };
+      }
       const newBookData: BookData = { id, book, file, config, bookDoc, isFixedLayout };
       useBookDataStore.setState((state) => ({
         booksData: {

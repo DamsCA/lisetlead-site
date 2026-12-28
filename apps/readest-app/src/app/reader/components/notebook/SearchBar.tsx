@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FaSearch, FaTimes } from 'react-icons/fa';
+import { IconCancel, IconSearch } from '@/components/icons/lisetlead';
 
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -26,7 +26,6 @@ const SearchBar: React.FC<SearchBarProps> = ({
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const iconSize16 = useResponsiveSize(16);
-  const iconSize12 = useResponsiveSize(12);
 
   useEffect(() => {
     handleSearchTermChange(searchTerm);
@@ -119,11 +118,9 @@ const SearchBar: React.FC<SearchBarProps> = ({
   };
 
   return (
-    <div className='relative px-3 py-2'>
-      <div className='bg-base-100 flex h-8 items-center rounded-lg'>
-        <div className='pl-3'>
-          <FaSearch size={iconSize16} className='text-base-content/50' />
-        </div>
+    <div className='px-4 pb-3 pt-1'>
+      <div className='bg-base-content/[0.06] eink:border eink:border-base-content flex h-11 items-center gap-2 rounded-full pe-1 ps-4'>
+        <IconSearch size={iconSize16} className='shrink-0 opacity-50' />
 
         <input
           ref={inputRef}
@@ -132,18 +129,17 @@ const SearchBar: React.FC<SearchBarProps> = ({
           spellCheck={false}
           onChange={handleInputChange}
           placeholder={_('Search notes and excerpts...')}
-          className='w-full bg-transparent p-2 font-sans text-sm font-light focus:outline-none'
+          className='search-input h-full min-w-0 flex-1 bg-transparent font-sans text-base focus:outline-none sm:text-sm'
         />
 
         {searchTerm && (
-          <div className='bg-base-300 flex h-8 w-8 items-center rounded-r-lg'>
-            <button
-              onClick={handleClearSearch}
-              className='btn btn-ghost h-8 min-h-8 w-8 rounded-none rounded-r-lg p-0'
-            >
-              <FaTimes size={iconSize12} className='text-base-content/50' />
-            </button>
-          </div>
+          <button
+            onClick={handleClearSearch}
+            className='flex h-9 w-9 shrink-0 items-center justify-center rounded-full'
+            aria-label={_('Clear search')}
+          >
+            <IconCancel size={iconSize16} className='opacity-60' />
+          </button>
         )}
       </div>
     </div>

@@ -160,9 +160,9 @@ describe('ProofreadRulesManager', () => {
     expect(dialog).toBeTruthy();
     // Library (global) rules
     expect(screen.getByText('foo')).toBeTruthy();
-    expect(screen.getByText("'bar'")).toBeTruthy();
+    expect(screen.getByText('bar')).toBeTruthy();
     expect(screen.getByText('hello')).toBeTruthy();
-    expect(screen.getByText("'world'")).toBeTruthy();
+    expect(screen.getByText('world')).toBeTruthy();
   });
 
   it('renders selection rules separately from book/library rules', async () => {
@@ -241,11 +241,11 @@ describe('ProofreadRulesManager', () => {
     // Single Instance Rules section
     expect(screen.getByText('Selected Text Rules')).toBeTruthy();
     expect(screen.getByText('only-once')).toBeTruthy();
-    expect(screen.getByText("'single-hit'")).toBeTruthy();
+    expect(screen.getByText('single-hit')).toBeTruthy();
 
     // Book section should still show book-wide rule
     expect(screen.getByText('book-wide')).toBeTruthy();
-    expect(screen.getByText("'book-hit'")).toBeTruthy();
+    expect(screen.getByText('book-hit')).toBeTruthy();
   });
 
   it('hides tombstoned (deleted) book rules from the list', async () => {
@@ -445,13 +445,13 @@ describe('ProofreadRulesManager', () => {
     expect(dialog).toBeTruthy();
 
     const selectionRuleElement = screen.getByText('select-text').closest('li');
-    expect(within(selectionRuleElement!).getByText(/Selection/)).toBeTruthy();
+    expect(within(selectionRuleElement!).getByText('See it in the book')).toBeTruthy();
 
     const bookRuleElement = screen.getByText('book-pattern').closest('li');
-    expect(within(bookRuleElement!).getByText(/Book/)).toBeTruthy();
+    expect(within(bookRuleElement!).getByText(/All occurrences in this book/)).toBeTruthy();
 
     const libraryRuleElement = screen.getByText('library-pattern').closest('li');
-    expect(within(libraryRuleElement!).getByText(/Library/)).toBeTruthy();
+    expect(within(libraryRuleElement!).getByText(/All occurrences in your library/)).toBeTruthy();
   });
 
   it('shows case sensitivity status for each rule', async () => {
@@ -523,12 +523,10 @@ describe('ProofreadRulesManager', () => {
     expect(dialog).toBeTruthy();
 
     const csRuleElement = screen.getByText('case-sensitive').closest('li');
-    expect(within(csRuleElement!).getByText(/Case sensitive:/)).toBeTruthy();
-    expect(within(csRuleElement!).getAllByText(/Yes/)).toBeTruthy();
+    expect(within(csRuleElement!).getByText(/Case sensitive/)).toBeTruthy();
 
     const ciRuleElement = screen.getByText('case-insensitive').closest('li');
-    expect(within(ciRuleElement!).getByText(/Case sensitive:/)).toBeTruthy();
-    expect(within(ciRuleElement!).getAllByText(/No/)).toBeTruthy();
+    expect(within(ciRuleElement!).queryByText(/Case sensitive/)).toBeNull();
   });
 
   it('opens when BookMenu item is clicked (integration)', async () => {
@@ -558,7 +556,7 @@ describe('ProofreadRulesManager', () => {
     await Promise.resolve();
 
     // Click the menu item
-    const menuItem = screen.getByRole('menuitem', { name: 'Proofread' });
+    const menuItem = screen.getByRole('menuitem', { name: 'Proofread Replacement Rules' });
     fireEvent.click(menuItem);
 
     // The dialog should open
@@ -657,7 +655,7 @@ describe('ProofreadRulesManager', () => {
       fireEvent.change(screen.getByPlaceholderText('Replace with...'), {
         target: { value: '#' },
       });
-      const regexLabel = screen.getByText('Regex:');
+      const regexLabel = screen.getByText('Regex');
       const regexCheckbox = regexLabel
         .closest('label')!
         .querySelector('input[type="checkbox"]') as HTMLInputElement;
@@ -692,7 +690,7 @@ describe('ProofreadRulesManager', () => {
       const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
 
       fireEvent.change(screen.getByPlaceholderText('Find...'), { target: { value: '(' } });
-      const regexLabel = screen.getByText('Regex:');
+      const regexLabel = screen.getByText('Regex');
       const regexCheckbox = regexLabel
         .closest('label')!
         .querySelector('input[type="checkbox"]') as HTMLInputElement;

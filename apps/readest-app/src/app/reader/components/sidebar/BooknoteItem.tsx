@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import dayjs from 'dayjs';
 import React, { useMemo, useRef, useState } from 'react';
-import { MdEdit, MdDelete } from 'react-icons/md';
+import { IconEdit, IconTrash } from '@/components/icons/lisetlead';
 
 import { marked } from 'marked';
 import { useEnv } from '@/context/EnvContext';
@@ -40,8 +40,8 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
   const editorRef = useRef<TextEditorRef>(null);
   const [editorDraft, setEditorDraft] = useState(text || '');
   const [inlineEditMode, setInlineEditMode] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const separatorWidth = useResponsiveSize(3);
-  const size18 = useResponsiveSize(18);
 
   const progress = getProgress(bookKey);
   // Active highlight: keep visual "current" state but don't scroll from the
@@ -120,9 +120,8 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
     return (
       <div
         className={clsx(
-          'border-base-300 content group relative my-2 cursor-pointer rounded-lg p-2',
-          isCurrent ? 'bg-base-300/85 hover:bg-base-300' : 'hover:bg-base-300/55 bg-base-100',
-          'transition-all duration-300 ease-in-out',
+          'booknote-item content relative my-2 rounded-2xl p-3',
+          isCurrent ? 'bg-[#e8c06a]/20' : 'bg-base-content/[0.045]',
         )}
       >
         <div className='flex w-full'>
@@ -136,8 +135,10 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
             spellCheck={false}
           />
         </div>
-        <div className='flex justify-end space-x-3 p-2' dir='ltr'>
-          <TextButton onClick={() => setInlineEditMode(false)}>{_('Cancel')}</TextButton>
+        <div className='flex items-center justify-end gap-1 pt-3' dir='ltr'>
+          <TextButton variant='secondary' onClick={() => setInlineEditMode(false)}>
+            {_('Cancel')}
+          </TextButton>
           <TextButton onClick={handleSaveBookmark} disabled={!editorDraft}>
             {_('Save')}
           </TextButton>
@@ -154,11 +155,8 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
       role='button'
       aria-current={isCurrent ? 'page' : undefined}
       className={clsx(
-        'booknote-item border-base-300 content group relative my-2 cursor-pointer rounded-lg p-2',
-        isCurrent
-          ? 'bg-base-300/85 hover:bg-base-300 focus:bg-base-300'
-          : 'hover:bg-base-300/55 focus:bg-base-300/55 bg-base-100',
-        'transition-all duration-300 ease-in-out',
+        'booknote-item content relative my-2 cursor-pointer rounded-2xl p-3 transition-colors',
+        isCurrent ? 'bg-[#e8c06a]/20' : 'bg-base-content/[0.045] sm:hover:bg-base-content/[0.08]',
       )}
       tabIndex={0}
       onClick={handleClickItem}
@@ -189,7 +187,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
         <div className='flex items-start'>
           {item.note && (
             <div
-              className='me-2 mt-2.5 min-h-full self-stretch rounded-xl bg-gray-300'
+              className='bg-base-content/20 me-2.5 mt-2.5 min-h-full self-stretch rounded-xl'
               style={{
                 minWidth: `${separatorWidth}px`,
               }}
@@ -225,59 +223,62 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
           </div>
         </div>
       </div>
+      {/* Always there: they came only under a mouse, and on a phone a touch
+          opened the passage, so that no note could be deleted (28 Dec 2026). */}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div
-        className={clsx(
-          'max-h-0 overflow-hidden p-0',
-          'transition-[max-height] duration-300 ease-in-out',
-          'group-focus-within:overflow-visible group-hover:overflow-visible',
-          isEditable
-            ? 'group-focus-within:max-h-12 group-hover:max-h-12'
-            : 'group-focus-within:max-h-8 group-hover:max-h-8',
-        )}
-        style={
-          {
-            '--bottom-override': 0,
-          } as React.CSSProperties
-        }
+        className='mt-2 flex h-9 cursor-default items-center gap-3 text-[13px]'
         // This is needed to prevent the parent onClick from being triggered
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className={clsx(
-            'flex cursor-default items-center justify-between py-2',
-            isEditable && 'flex-col',
-          )}
-        >
-          <div className='flex w-full items-center gap-1 truncate'>
-            <span className='truncate text-sm text-gray-500 sm:text-xs'>
-              {item.page ? _('p {{page}}' + ' · ', { page: item.page }) : ''}
-            </span>
-            <span className='truncate text-sm text-gray-500 sm:text-xs'>{createdAtLabel}</span>
-          </div>
-          <div
-            className={clsx('flex items-center justify-end gap-4', isEditable && 'w-full')}
-            dir='ltr'
-          >
+        <span className='min-w-0 flex-1 truncate opacity-70'>
+          {confirmDelete
+            ? _('Delete?')
+            : [item.page ? _('Page {{page}}', { page: item.page }) : '', createdAtLabel]
+                .filter(Boolean)
+                .join(' · ')}
+        </span>
+        {confirmDelete ? (
+          <span className='flex shrink-0 items-center gap-2'>
             <button
-              onClick={deleteNote.bind(null, item)}
-              className='btn btn-ghost btn-xs p-0 text-red-500 opacity-0 transition duration-300 ease-in-out hover:bg-transparent group-focus-within:opacity-100 group-hover:opacity-100'
-              aria-label={_('Delete')}
+              type='button'
+              onClick={() => setConfirmDelete(false)}
+              className='bg-base-content/[0.07] eink:border eink:border-base-content h-9 rounded-full px-3.5 font-medium'
             >
-              <MdDelete size={size18} />
+              {_('Cancel')}
             </button>
-
+            <button
+              type='button'
+              onClick={deleteNote.bind(null, item)}
+              className='eink:bg-base-content h-9 rounded-full bg-red-600 px-3.5 font-medium text-white'
+            >
+              {_('Delete')}
+            </button>
+          </span>
+        ) : (
+          <span className='-me-[9px] flex shrink-0 items-center' dir='ltr'>
             {isEditable && (
               <button
+                type='button'
                 onClick={item.type === 'bookmark' ? editBookmark : editNote.bind(null, item)}
-                className='btn btn-ghost btn-xs lel-accent-text p-0 opacity-0 transition duration-300 ease-in-out hover:bg-transparent group-focus-within:opacity-100 group-hover:opacity-100'
+                className='btn btn-ghost btn-circle h-9 min-h-9 w-9 p-0'
                 aria-label={_('Edit')}
+                title={_('Edit')}
               >
-                <MdEdit size={size18} />
+                <IconEdit size={18} className='opacity-70' />
               </button>
             )}
-          </div>
-        </div>
+            <button
+              type='button'
+              onClick={() => setConfirmDelete(true)}
+              className='btn btn-ghost btn-circle h-9 min-h-9 w-9 p-0'
+              aria-label={_('Delete')}
+              title={_('Delete')}
+            >
+              <IconTrash size={18} className='opacity-70' />
+            </button>
+          </span>
+        )}
       </div>
     </li>
   );

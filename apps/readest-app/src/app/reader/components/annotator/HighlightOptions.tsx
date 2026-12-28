@@ -13,6 +13,7 @@ import { saveSysSettings } from '@/helpers/settings';
 import { LONG_HOLD_THRESHOLD } from '@/services/constants';
 import { getHighlightColorLabel } from '../../utils/annotatorUtil';
 import { stubTranslation as _ } from '@/utils/misc';
+import { STYLES_HEIGHT } from './toolbarSize';
 
 // Register strings for the i18next extractor. These keys are translated by the
 // component via `useTranslation` below.
@@ -43,6 +44,11 @@ interface HighlightOptionsProps {
 const OPTIONS_HEIGHT_PIX = 28;
 const OPTIONS_PADDING_PIX = 16;
 const LABEL_PREVIEW_MS = 2200;
+
+/** Four of these and five colours fill a 335 px card (a 360 px phone) to the
+ * pixel: any wider and the last colour is cut. */
+const STYLE_BUTTON =
+  'eink-bordered flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full';
 
 const HighlightOptions: React.FC<HighlightOptionsProps> = ({
   isVertical,
@@ -176,6 +182,117 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
     setSelectedColor(color);
     onHandleHighlight(true);
   };
+
+  if (!isVertical) {
+    return (
+      <div
+        className='highlight-options mb-1.5 flex shrink-0 items-center gap-1.5 border-b border-white/10 px-1 pb-1.5'
+        style={{ height: STYLES_HEIGHT - 6 }}
+      >
+        <div className='flex shrink-0 items-center gap-1'>
+          {styles.map((style) => {
+            const active = selectedStyle === style;
+            const ink = isBwEink ? einkFgColor : getColorHex(customColors, selectedColor);
+            return (
+              <button
+                key={style}
+                type='button'
+                aria-label={_('Select {{style}} style', { style: _(style) })}
+                aria-pressed={active}
+                onClick={() => handleSelectStyle(style)}
+                className={clsx(STYLE_BUTTON, active ? 'bg-white/20' : 'bg-white/[0.07]')}
+              >
+                <span
+                  aria-hidden='true'
+                  className='block w-5 rounded text-center text-[15px] font-semibold leading-5'
+                  style={
+                    style === 'highlight'
+                      ? {
+                          backgroundColor: active ? ink : 'rgba(255,255,255,0.35)',
+                          color: isBwEink ? einkBgColor : '#101728',
+                        }
+                      : {
+                          textDecorationLine: 'underline',
+                          textDecorationStyle: style === 'squiggly' ? 'wavy' : 'solid',
+                          textDecorationThickness: '2px',
+                          textUnderlineOffset: '2px',
+                          textDecorationColor: active ? ink : 'currentColor',
+                        }
+                  }
+                >
+                  A
+                </span>
+              </button>
+            );
+          })}
+          {globalToggleAvailable && (
+            <button
+              type='button'
+              aria-label={_('Apply to every occurrence in the book')}
+              aria-pressed={globalToggleActive}
+              title={_('Apply to every occurrence in the book')}
+              onClick={() => onToggleGlobal?.()}
+              className={clsx(
+                STYLE_BUTTON,
+                globalToggleActive ? 'bg-white/20 text-[#e8c06a]' : 'bg-white/[0.07]',
+              )}
+            >
+              <MdLibraryAddCheck size={18} />
+            </button>
+          )}
+        </div>
+        <div
+          ref={colorStripRef}
+          {...stripPointerHandlers}
+          className={clsx(
+            'flex h-full min-w-0 flex-1 items-center overflow-x-auto',
+            isDraggingColorStrip ? 'cursor-grabbing select-none' : 'cursor-grab',
+          )}
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        >
+          {/* `ms-auto`, and not a justified row: the first colours stay in reach
+              when there are more of them than there is room. */}
+          <div className='ms-auto flex items-center'>
+            {allColors
+              .filter((c) => (isBwEink ? selectedColor === c : true))
+              .map((color) => {
+                const label = resolveHighlightLabel(color);
+                const swatchColor = customColors[color] || color;
+                return (
+                  <button
+                    key={color}
+                    type='button'
+                    aria-label={_('Select {{color}} color', { color: label })}
+                    aria-pressed={selectedColor === color}
+                    title={label}
+                    onClick={() => handleColorClick(color)}
+                    onPointerDown={(event) => handleColorPointerDown(event, color)}
+                    onPointerUp={handleColorPointerEnd}
+                    onPointerLeave={handleColorPointerEnd}
+                    onPointerCancel={handleColorPointerEnd}
+                    className='relative flex h-9 w-8 shrink-0 items-center justify-center'
+                  >
+                    <span
+                      className={clsx(
+                        'flex h-[1.375rem] w-[1.375rem] items-center justify-center rounded-full text-[#101728]',
+                        selectedColor === color &&
+                          'ring-2 ring-white/90 ring-offset-2 ring-offset-[#101728]',
+                      )}
+                      style={{ backgroundColor: isBwEink ? einkFgColor : swatchColor }}
+                    />
+                    {previewColor === color && (
+                      <span className='eink-bordered pointer-events-none absolute -top-1.5 end-0 z-10 whitespace-nowrap rounded-md bg-gray-800 px-2 py-0.5 text-[11px] text-white'>
+                        {label}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

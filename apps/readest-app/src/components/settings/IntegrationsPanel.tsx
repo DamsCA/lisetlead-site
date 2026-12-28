@@ -269,7 +269,7 @@ const IntegrationRow: React.FC<IntegrationRowProps> = ({ icon: Icon, title, stat
       <span
         className={clsx(
           'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full',
-          'bg-base-200 text-base-content/70',
+          'bg-base-content/[0.07] text-base-content/70',
           'transition-colors duration-150',
           'group-hover:bg-base-300/70',
         )}
@@ -310,7 +310,7 @@ const IntegrationToggleRow: React.FC<IntegrationToggleRowProps> = ({
       <span
         className={clsx(
           'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full',
-          'bg-base-200 text-base-content/70',
+          'bg-base-content/[0.07] text-base-content/70',
         )}
       >
         <Icon className='h-5 w-5' />
