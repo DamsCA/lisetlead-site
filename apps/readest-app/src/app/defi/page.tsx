@@ -54,7 +54,10 @@ export default function DefiPage() {
   ];
 
   return (
-    <main className='h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
+    // `relative` : cette page défile dans son propre cadre. Sans lui, les textes réservés aux lecteurs
+    // d'écran (sr-only, donc en position absolue) sortent du cadre et allongent le document : arrivé
+    // en bas, on pouvait encore glisser, sur du blanc.
+    <main className='relative h-screen overflow-y-auto bg-[#faf6ee] text-[#101728] antialiased'>
       <BandeHaut />
       <div className='bg-[#101728] text-[#f3ecdd]'>
         <header className='mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8 sm:py-4'>
