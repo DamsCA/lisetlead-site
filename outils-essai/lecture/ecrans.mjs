@@ -111,7 +111,9 @@ const toucher = async (texte) => {
   return true;
 };
 const toucherAria = async (label) => {
-  const b = page.locator(`button[aria-label="${label}"]:visible, [role=button][aria-label="${label}"]:visible`).first();
+  // Avec l'apostrophe droite ou la courbe.
+  const noms = [...new Set([label, label.replace(/'/g, '’'), label.replace(/’/g, "'")])];
+  const b = page.locator(noms.flatMap((n) => [`button[aria-label="${n}"]:visible`, `[role=button][aria-label="${n}"]:visible`]).join(', ')).first();
   const box = (await b.count()) ? await b.boundingBox() : null;
   if (!box) return false;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

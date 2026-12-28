@@ -134,7 +134,7 @@ const essai = async (browser, moteur, width, height) => {
     await page.screenshot({ path: `${out}/2-texte.png` });
     await fermer();
     await barres();
-    await page.locator(`button[aria-label="Options d'affichage"]:visible, [role=button][aria-label="Options d'affichage"]:visible`).first().click({ timeout: 4000 }).catch(() => dire('menu affichage introuvable'));
+    await page.locator(`button[aria-label^="Options d"][aria-label$="affichage"]:visible, [role=button][aria-label^="Options d"][aria-label$="affichage"]:visible`).first().click({ timeout: 4000 }).catch(() => dire('menu affichage introuvable'));
     await page.waitForTimeout(700);
     await toucher('Mode défilement');
     await page.screenshot({ path: `${out}/3-affichage.png` });
