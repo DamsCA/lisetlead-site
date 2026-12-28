@@ -1,0 +1,226 @@
+// Photographie chaque écran du mode lecture (et le classement) au format téléphone, dans les moteurs de Safari et
+// de Chrome, et relève ce qui est coupé, hors écran, ou trop petit pour le doigt. Lancé chez GitHub par pousser.sh.
+//   BASE=https://lisetlead.com TAILLES="390x844" MOTEURS="webkit chromium" EPUB=livre.epub node ecrans.mjs
+// Rien n'est compté dans l'audience (cookie lel_moi, /api/stats coupé).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import * as pw from 'playwright';
+const base = process.env.BASE || 'https://lisetlead.com';
+const EPUB = process.env.EPUB;
+const DEFI = existsSync('classement.json') ? readFileSync('classement.json', 'utf-8') : null;
+const tour = async (browser, moteur, width, height) => {
+const out = `sortie/${moteur}-${width}x${height}`;
+mkdirSync(out, { recursive: true });
+const ctx = await browser.newContext({
+  viewport: { width, height },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: 'fr-FR',
+  timezoneId: 'Europe/Paris',
+  userAgent: pw.devices[moteur === 'webkit' ? 'iPhone 15' : 'Pixel 7'].userAgent,
+});
+if (DEFI) await ctx.route('**/api/defi/classement', (r) => r.fulfill({ contentType: 'application/json', body: DEFI }));
+await ctx.addCookies([{ name: 'lel_moi', value: '1', url: base }]);
+await ctx.route('**/api/stats/**', (r) => r.abort());
+const page = await ctx.newPage();
+const journal = [];
+const dire = (...a) => journal.push(a.join(' '));
+page.on('pageerror', (e) => dire('ERREUR PAGE', String(e).slice(0, 200)));
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem('lel-moi', '1');
+    localStorage.setItem('lel-tutoriel-vu:visiteur', '1');
+    localStorage.setItem('lel-bienvenue-vue', '1');
+    sessionStorage.setItem('lel-invitation-fermee', '1');
+  } catch {}
+  const k = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (this.type === 'file') {
+      this.id = 'fichier-ici';
+      this.style.position = 'fixed';
+      document.body.appendChild(this);
+      return;
+    }
+    return k.call(this);
+  };
+});
+
+const detect = () => {
+  const vw = document.documentElement.clientWidth;
+  const found = [];
+  const own = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) return false;
+    for (let e = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.05) return false;
+    }
+    return true;
+  };
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el.closest('foliate-view, iframe') || !visible(el) || !own(el)) continue;
+    const r = el.getBoundingClientRect();
+    const t = (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    const cs = getComputedStyle(el);
+    if (r.left < -1 || r.right > vw + 1) found.push(`hors écran : « ${t} » (${Math.round(r.left)}→${Math.round(r.right)})`);
+    if (el.scrollWidth > el.clientWidth + 1 && (cs.textOverflow === 'ellipsis' || cs.overflowX === 'hidden') && !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))
+      found.push(`tronqué : « ${t} » (${el.clientWidth}/${el.scrollWidth})`);
+    if (cs.webkitLineClamp && cs.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + 2) found.push(`coupé en hauteur : « ${t} »`);
+    if (parseFloat(cs.fontSize) < 11) found.push(`petit texte ${cs.fontSize} : « ${t} »`);
+  }
+  for (const b of document.querySelectorAll('button, [role=button], a[href], input[type=checkbox]')) {
+    if (b.closest('foliate-view, iframe') || !visible(b)) continue;
+    const r = b.getBoundingClientRect();
+    if (Math.min(r.width, r.height) < 32)
+      found.push(`petite cible ${Math.round(r.width)}×${Math.round(r.height)} : ${(b.getAttribute('aria-label') || b.innerText || b.tagName).trim().slice(0, 40)}`);
+  }
+  return [...new Set(found)];
+};
+let n = 0;
+const note = async (nom) => {
+  const f = await page.evaluate(detect).catch((e) => [String(e).slice(0, 100)]);
+  const file = `${String(++n).padStart(2, '0')}-${nom.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 40)}.png`;
+  await page.screenshot({ path: `${out}/${file}` });
+  dire(`\n== ${nom} : ${f.length} [${file}]`);
+  for (const x of f) dire('  -', x);
+};
+const barres = async () => {
+  const la = await page.evaluate(() => {
+    const b = document.querySelector('.footer-bar');
+    return !!b && !b.className.includes('pointer-events-none');
+  });
+  if (la) return;
+  await page.touchscreen.tap(width / 2, height / 2);
+  await page.waitForTimeout(900);
+};
+const toucher = async (texte) => {
+  const box = await page.evaluate((texte) => {
+    const t = [...document.querySelectorAll('*')].find((e) => {
+      const r = e.getBoundingClientRect();
+      return e.childElementCount === 0 && e.textContent.trim() === texte && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 2;
+    });
+    const b = t?.closest('button, [role=button], label') || t;
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, texte);
+  if (!box) return false;
+  await page.touchscreen.tap(box.x, box.y);
+  return true;
+};
+const toucherAria = async (label) => {
+  const b = page.locator(`button[aria-label="${label}"]:visible, [role=button][aria-label="${label}"]:visible`).first();
+  const box = (await b.count()) ? await b.boundingBox() : null;
+  if (!box) return false;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  return true;
+};
+const fermer = async () => {
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(350);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(350);
+};
+const defiler = async (nom, max = 4) => {
+  for (let k = 1; k <= max; k++) {
+    const more = await page.evaluate(() => {
+      const s = [...document.querySelectorAll('*')].filter((e) => {
+        const cs = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        return /(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 20 && r.height > 100 && r.top < innerHeight && !e.closest('foliate-view') && getComputedStyle(e).visibility !== 'hidden';
+      });
+      const el = s.sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+      if (!el) return false;
+      const before = el.scrollTop;
+      el.scrollTop += el.clientHeight * 0.8;
+      return el.scrollTop > before + 8;
+    });
+    if (!more) break;
+    await page.waitForTimeout(500);
+    await note(`${nom} (suite ${k})`);
+  }
+};
+
+try {
+  // Le classement d'abord.
+  await page.goto(`${base}/defi`, { waitUntil: 'load', timeout: 45000 });
+  await page.waitForTimeout(3500);
+  await note('Classement, haut');
+  await defiler('Classement', 5);
+
+  await page.goto(`${base}/library`, { waitUntil: 'load', timeout: 45000 });
+  await page.getByText('Plus tard, je visite').first().click({ timeout: 6000 }).catch(() => dire('pas de cadeau'));
+  await page.getByRole('button', { name: 'Passer' }).click({ timeout: 2500 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Importer des livres' }).last().click({ timeout: 8000 });
+  await page.locator('#fichier-ici').setInputFiles(EPUB);
+  await page.waitForTimeout(3500);
+  if (!/reader/.test(page.url())) {
+    await note('Bibliothèque');
+    await page.locator('.book-item, .bookitem-main, [role=button]:has(img)').first().click({ timeout: 8000 });
+  }
+  await page.waitForURL(/reader/, { timeout: 30000 });
+  await page.waitForTimeout(6000);
+  await page.getByRole('button', { name: 'Passer' }).click({ timeout: 2500 }).catch(() => {});
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(600);
+  }
+  await note('Page de lecture');
+  await barres();
+  await note('Barres');
+  for (const nom of ['Thème', 'Progression', 'Texte']) {
+    await barres();
+    const ok = await toucher(nom);
+    await page.waitForTimeout(1000);
+    await note(`${nom}${ok ? '' : ' (introuvable)'}`);
+    await fermer();
+  }
+  await barres();
+  await toucher('Sommaire');
+  await page.waitForTimeout(1200);
+  await note('Sommaire');
+  await fermer();
+  for (const label of ["Options d'affichage", 'Options d’affichage', 'View Options']) {
+    await barres();
+    if (!(await toucherAria(label))) continue;
+    await page.waitForTimeout(900);
+    await note('Menu affichage');
+    if (await toucher('Police et mise en page')) {
+      await page.waitForTimeout(1500);
+      await note('Réglages, police');
+      await defiler('Réglages, police', 3);
+    }
+    await fermer();
+    break;
+  }
+  await barres();
+  await toucher('Écouter');
+  await page.waitForTimeout(6000);
+  await note('Écoute lancée');
+  // Le bouton rond rouvre les commandes de la voix.
+  const rond = page.locator('.tts-control button:visible, button[aria-label*="Parler"]:visible, button[aria-label*="voix"]:visible').first();
+  if (await rond.count()) {
+    const b = await rond.boundingBox();
+    if (b) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(1500);
+  }
+  await note('Commandes audio');
+  await defiler('Commandes audio', 4);
+} catch (e) {
+  dire('ARRÊT', String(e).slice(0, 300));
+  await page.screenshot({ path: `${out}/99-arret.png` }).catch(() => {});
+}
+writeFileSync(`${out}/journal.txt`, journal.join('\n'));
+await ctx.close();
+console.log(`\n######## ${out}\n${journal.join('\n')}`);
+};
+const tailles = (process.env.TAILLES || '390x844 360x640 412x892').split(' ').map((t) => t.split('x').map(Number));
+await Promise.all(
+  (process.env.MOTEURS || 'webkit chromium').split(' ').map(async (moteur) => {
+    const nav = await pw[moteur].launch(moteur === 'chromium' ? { args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] } : {});
+    for (const [w, h] of tailles) await tour(nav, moteur, w, h);
+    await nav.close();
+  }),
+);
