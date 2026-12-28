@@ -12,12 +12,13 @@ concurrency:
   group: essai-lecture
   cancel-in-progress: true
 env:
-  OU: 'code'
-  CODE: '9f08f4b99ab6ff1d163a6c27d44485334155de02'
+  OU: 'site'
+  CODE: ''
   SCRIPT: 'ecrans.mjs'
   TAILLES: '390x844 360x640'
   MOTEURS: 'webkit chromium'
-  QUOI: 'tout'
+  QUOI: 'reste'
+  SOMBRE: '0'
 jobs:
   photos:
     runs-on: ubuntu-latest
@@ -67,11 +68,11 @@ jobs:
           set -uo pipefail; mkdir -p sortie; chmod 777 sortie
           cp ../../apps/readest-app/src/__tests__/fixtures/data/sample-alice.epub livre.epub
           B=https://lisetlead.com; [ "$OU" = code ] && B=http://localhost:3000
-          docker run --rm --network host --ipc host -e BASE=$B -e EPUB=/tmp/t/livre.epub -e TAILLES="$TAILLES" -e MOTEURS="$MOTEURS" -e QUOI="$QUOI" -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai mcr.microsoft.com/playwright:v1.60.0-noble \
+          docker run --rm --network host --ipc host -e BASE=$B -e EPUB=/tmp/t/livre.epub -e TAILLES="$TAILLES" -e MOTEURS="$MOTEURS" -e QUOI="$QUOI" -e SOMBRE="$SOMBRE" -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai mcr.microsoft.com/playwright:v1.60.0-noble \
             bash -c "mkdir -p /tmp/t && cp -r *.mjs *.epub /tmp/t && { cp *.json /tmp/t 2>/dev/null || true; } && cd /tmp/t && npm init -y >/dev/null && npm i playwright@1.60.0 >/dev/null 2>&1 && ln -s /essai/sortie sortie && timeout 900 node $SCRIPT"
       - if: always() && env.OU == 'code'
         run: grep -iE 'error|⨯' /tmp/dev.txt | sort | uniq -c | sort -rn | head -12 || true
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: lecture, path: outils-essai/lecture/sortie, retention-days: 5 }
-# 1798429697
+# 1798431040

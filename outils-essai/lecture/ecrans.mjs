@@ -10,9 +10,10 @@ const EPUB = process.env.EPUB;
 const DEFIS = ['classement', 'classement-loin', 'classement-visiteur']
   .filter((n) => existsSync(`${n}.json`))
   .map((n) => [n, readFileSync(`${n}.json`, 'utf-8')]);
-const QUOI = process.env.QUOI || 'tout'; // tout, classement ou lecture
+const QUOI = process.env.QUOI || 'tout'; // tout, classement, lecture (page, barres, écoute) ou reste (réglages, notes, recherche, carnet)
+const SOMBRE = process.env.SOMBRE === '1';
 const tour = async (browser, moteur, width, height) => {
-const out = `sortie/${moteur}-${width}x${height}`;
+const out = `sortie/${moteur}-${width}x${height}${SOMBRE ? '-sombre' : ''}`;
 mkdirSync(out, { recursive: true });
 const ctx = await browser.newContext({
   viewport: { width, height },
@@ -20,6 +21,7 @@ const ctx = await browser.newContext({
   isMobile: width < 900,
   hasTouch: true,
   locale: 'fr-FR',
+  colorScheme: SOMBRE ? 'dark' : 'light',
   timezoneId: 'Europe/Paris',
   userAgent: width < 900 ? pw.devices[moteur === 'webkit' ? 'iPhone 15' : 'Pixel 7'].userAgent : undefined,
 });
@@ -38,6 +40,35 @@ await page.addInitScript(() => {
     localStorage.setItem('lel-bienvenue-vue', '1');
     sessionStorage.setItem('lel-invitation-fermee', '1');
   } catch {}
+  // La pastille du serveur d'essai de Next se pose sur la barre du bas : on la cache.
+  addEventListener('DOMContentLoaded', () => {
+    const s = document.createElement('style');
+    s.textContent = 'nextjs-portal{display:none!important}';
+    document.head.appendChild(s);
+  });
+  // Les machines d'essai n'ont aucune voix : deux voix de téléphone, muettes, qui mettent le temps de lire.
+  if (!window.speechSynthesis?.getVoices().length) {
+    const voix = [['Amélie', 'fr-CA'], ['Thomas', 'fr-FR'], ['Samantha', 'en-US'], ['Daniel', 'en-GB']].map(([name, lang], i) => ({
+      name, lang, voiceURI: `com.apple.voice.compact.${lang}.${name}`, localService: true, default: i === 1,
+    }));
+    let minuteur;
+    const synthese = {
+      onvoiceschanged: null, speaking: false, paused: false, pending: false,
+      getVoices: () => voix,
+      speak(u) {
+        synthese.speaking = true;
+        u.onstart?.({ type: 'start' });
+        minuteur = setTimeout(() => {
+          synthese.speaking = false;
+          u.onend?.({ type: 'end' });
+        }, 400 + (u.text || '').length * 60 / (u.rate || 1));
+      },
+      cancel() { clearTimeout(minuteur); synthese.speaking = false; },
+      pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
+    };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synthese });
+    window.SpeechSynthesisUtterance = class { constructor(t = '') { this.text = t; this.rate = 1; this.pitch = 1; this.lang = ''; this.voice = null; } };
+  }
   const k = HTMLInputElement.prototype.click;
   HTMLInputElement.prototype.click = function () {
     if (this.type === 'file') {
@@ -154,9 +185,112 @@ const defiler = async (nom, max = 4) => {
   }
 };
 
+// Tout ce qui s'ouvre depuis la page : le mot choisi, les notes, la recherche, le carnet, le menu du livre, les réglages.
+const reste = async () => {
+  // Un mot choisi : la barre d'outils, puis un surlignage.
+  for (const nom of ['Mot choisi', 'Surlignage']) {
+    await fermer();
+    const cadre = await (async () => {
+      for (const f of page.frames().slice(1)) if (await f.evaluate(() => document.querySelectorAll('p').length > 3).catch(() => false)) return f;
+      return null;
+    })();
+    if (!cadre) {
+      dire('texte du livre introuvable');
+      break;
+    }
+    await page.mouse.dblclick(width * 0.4, height * (nom === 'Surlignage' ? 0.62 : 0.45));
+    await page.waitForTimeout(1300);
+    await note(nom);
+    if (nom === 'Surlignage') {
+      const ok = (await toucherAria('Surligner')) || (await toucherAria('Highlight'));
+      await page.waitForTimeout(900);
+      await note(`Surligné${ok ? '' : ' (bouton introuvable)'}`);
+    }
+  }
+  await page.mouse.click(width / 2, height * 0.3);
+  await page.waitForTimeout(500);
+  const ouvrirSommaire = async () => {
+    await fermer();
+    await barres();
+    await toucher('Sommaire');
+    await page.waitForTimeout(1800);
+  };
+  await ouvrirSommaire();
+  for (const onglet of ['Notes', 'Signets']) {
+    const ok = (await toucher(onglet)) || (await toucherAria(onglet)) || (await toucherAria(onglet === 'Notes' ? 'Annotations' : 'Signets'));
+    await page.waitForTimeout(800);
+    await note(`${onglet}${ok ? '' : ' (introuvable)'}`);
+    if (onglet === 'Notes' && (await toucher('Supprimer'))) {
+      await page.waitForTimeout(500);
+      await note('Supprimer une note');
+      await toucher('Annuler');
+      await page.waitForTimeout(300);
+    }
+  }
+  if (await toucherAria('Menu du livre')) {
+    await page.waitForTimeout(700);
+    await note('Menu du livre');
+  }
+  await ouvrirSommaire();
+  if ((await toucherAria('Afficher la barre de recherche')) || (await page.locator('button[title="Afficher la barre de recherche"]:visible').first().click({ timeout: 2000 }).then(() => true, () => false))) {
+    await page.waitForTimeout(700);
+    await note('Recherche');
+    if (await toucherAria('Options de recherche')) {
+      await page.waitForTimeout(600);
+      await note('Recherche, options');
+      await page.mouse.click(width / 2, height * 0.9);
+      await page.waitForTimeout(300);
+    }
+    const champ = page.locator('.sidebar-container input[type="text"]:visible, input.search-input:visible').first();
+    await champ.fill('rabbit').catch((e) => dire('champ de recherche', String(e).slice(0, 120)));
+    await champ.press('Enter').catch(() => {});
+    await page.waitForTimeout(3500);
+    await note('Recherche, résultats');
+  } else dire('recherche introuvable');
+  await fermer();
+  await barres();
+  if ((await toucherAria('Afficher/masquer le carnet')) || (await toucherAria('Carnet de notes')) || (await toucherAria('Notebook'))) {
+    await page.waitForTimeout(1300);
+    await note('Carnet');
+  } else dire('carnet introuvable');
+  await fermer();
+  // Les réglages, onglet par onglet.
+  await barres();
+  await toucherAria("Options d'affichage");
+  await page.waitForTimeout(800);
+  if (await toucher('Police et mise en page')) {
+    await page.waitForTimeout(1500);
+    const onglets = await page.locator('[data-tab]').evaluateAll((l) => l.map((b) => [b.dataset.tab, b.title]));
+    for (const [tab, titre] of onglets) {
+      // Sur le site d'avant, le dernier onglet est caché derrière une flèche : on l'amène.
+      await page.locator(`[data-tab="${tab}"]`).evaluate((b) => b.scrollIntoView({ inline: 'center', block: 'nearest' }));
+      await page.waitForTimeout(150);
+      const b = await page.locator(`[data-tab="${tab}"]`).boundingBox();
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      await page.waitForTimeout(900);
+      await note(`Réglages, ${titre}`);
+      if (tab === 'Font') {
+        const f = page.locator('[data-setting-id="settings.font.serifFont"] button').first();
+        const o = (await f.count()) ? await f.boundingBox() : null;
+        if (o) {
+          await f.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+          await page.waitForTimeout(400);
+          await f.click();
+          await page.waitForTimeout(600);
+          await note('Réglages, liste des polices');
+          await page.locator('.tab-title').first().click({ timeout: 1500 }).catch(() => {});
+          await page.waitForTimeout(300);
+        }
+      }
+      await defiler(`Réglages, ${titre}`, 6);
+    }
+  } else dire('réglages introuvables');
+  await fermer();
+};
+
 try {
   // Le classement d'abord.
-  if (QUOI !== 'lecture') {
+  if (QUOI === 'tout' || QUOI === 'classement') {
     for (const [nom, json] of DEFIS.length ? DEFIS : [['vrai', null]]) {
       defi = json;
       await page.goto(`${base}/defi`, { waitUntil: 'load', timeout: 90000 });
@@ -186,6 +320,7 @@ try {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(600);
   }
+  if (QUOI !== 'reste') {
   await note('Page de lecture');
   await barres();
   await note('Barres');
@@ -253,6 +388,10 @@ try {
     await note('Commandes audio (sans lecteur sur la page)');
     await defiler('Commandes audio', 4);
   }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  }
+  if (QUOI !== 'lecture') await reste();
 } catch (e) {
   if (e.message !== 'FIN') {
     dire('ARRÊT', String(e).slice(0, 300));
