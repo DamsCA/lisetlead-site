@@ -94,6 +94,12 @@ try {
   const m = await jusqua(async () => { const x = await mesure(); return x?.bouton ? x : null; }, 20000); await dors(1500);
   photo('corrige'); note('corrigé, bibliothèque vide', m, bon(m));
 
+  // 2 bis. Le classement refait (28/12), dans la vraie appli. Pas de photo : ce sont de vrais lecteurs.
+  await js("location.assign('/defi')");
+  const d = await jusqua(() => js(`(()=>{const m=document.querySelector('main'),t=document.body.innerText;if(!m||!/Temps lu/.test(t))return null;const coupes=[...m.querySelectorAll('*')].filter(e=>e.childElementCount===0&&!e.closest('.sr-only')&&e.textContent.trim()&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow==='hidden').length;return {page:location.pathname,chiffres:['Série','Jours lus','Temps lu'].filter(x=>t.includes(x)).length,nomsCoupes:coupes,vide:document.scrollingElement.scrollHeight-innerHeight}})()`), 30000);
+  note('le classement refait', d || (await ecran()).slice(0, 160), !!d && d.chiffres === 3 && d.nomsCoupes === 0 && d.vide <= 2);
+  await ouvrir(); await passer(); await dors(2000);
+
   // 3. Le bouton répond, puis la même page sans réseau, sur un petit écran.
   await toucher('Importer des livres'); await dors(4000); photo('importer');
   note('« Importer des livres » ouvre', (sh('dumpsys activity activities').match(/(?:mResumedActivity|topResumedActivity|ResumedActivity)[^\n]*/) || ['?'])[0].trim().slice(0, 160));

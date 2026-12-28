@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 env:
   RUN: '51516857773'
-  VERSION: '2612271659'
+  VERSION: '2612280619'
 jobs:
   essai:
     runs-on: ubuntu-latest
