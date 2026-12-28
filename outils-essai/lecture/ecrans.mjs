@@ -4,7 +4,7 @@
 // Rien n'est compté dans l'audience (cookie lel_moi, /api/stats coupé).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as pw from 'playwright';
-const base = process.env.BASE || 'https://lisetlead.com';
+import { base, importer, telephone } from './commun.mjs';
 const EPUB = process.env.EPUB;
 // De faux lecteurs à la place du vrai classement : premier, 34e, simple visiteur.
 const DEFIS = ['classement', 'classement-loin', 'classement-visiteur']
@@ -17,71 +17,13 @@ const SOMBRE = process.env.SOMBRE === '1';
 const tour = async (browser, moteur, width, height) => {
 const out = `sortie/${moteur}-${width}x${height}${SOMBRE ? '-sombre' : ''}`;
 mkdirSync(out, { recursive: true });
-const ctx = await browser.newContext({
-  viewport: { width, height },
-  deviceScaleFactor: 2,
-  isMobile: width < 900,
-  hasTouch: true,
-  locale: 'fr-FR',
-  colorScheme: SOMBRE ? 'dark' : 'light',
-  timezoneId: 'Europe/Paris',
-  userAgent: width < 900 ? pw.devices[moteur === 'webkit' ? 'iPhone 15' : 'Pixel 7'].userAgent : undefined,
-});
+const ctx = await telephone(browser, moteur, width, height, SOMBRE);
 let defi = DEFIS[0]?.[1];
 await ctx.route('**/api/defi/classement', (r) => (defi ? r.fulfill({ contentType: 'application/json', body: defi }) : r.continue()));
-await ctx.addCookies([{ name: 'lel_moi', value: '1', url: base }]);
-await ctx.route('**/api/stats/**', (r) => r.abort());
 const page = await ctx.newPage();
 const journal = [];
 const dire = (...a) => journal.push(a.join(' '));
 page.on('pageerror', (e) => dire('ERREUR PAGE', String(e).slice(0, 200)));
-await page.addInitScript(() => {
-  try {
-    localStorage.setItem('lel-moi', '1');
-    localStorage.setItem('lel-tutoriel-vu:visiteur', '1');
-    localStorage.setItem('lel-bienvenue-vue', '1');
-    sessionStorage.setItem('lel-invitation-fermee', '1');
-  } catch {}
-  // La pastille du serveur d'essai de Next se pose sur la barre du bas : on la cache.
-  addEventListener('DOMContentLoaded', () => {
-    const s = document.createElement('style');
-    s.textContent = 'nextjs-portal{display:none!important}';
-    document.head.appendChild(s);
-  });
-  // Les machines d'essai n'ont aucune voix : deux voix de téléphone, muettes, qui mettent le temps de lire.
-  if (!window.speechSynthesis?.getVoices().length) {
-    const voix = [['Amélie', 'fr-CA'], ['Thomas', 'fr-FR'], ['Samantha', 'en-US'], ['Daniel', 'en-GB']].map(([name, lang], i) => ({
-      name, lang, voiceURI: `com.apple.voice.compact.${lang}.${name}`, localService: true, default: i === 1,
-    }));
-    let minuteur;
-    const synthese = {
-      onvoiceschanged: null, speaking: false, paused: false, pending: false,
-      getVoices: () => voix,
-      speak(u) {
-        synthese.speaking = true;
-        u.onstart?.({ type: 'start' });
-        minuteur = setTimeout(() => {
-          synthese.speaking = false;
-          u.onend?.({ type: 'end' });
-        }, 400 + (u.text || '').length * 60 / (u.rate || 1));
-      },
-      cancel() { clearTimeout(minuteur); synthese.speaking = false; },
-      pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
-    };
-    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => synthese });
-    window.SpeechSynthesisUtterance = class { constructor(t = '') { this.text = t; this.rate = 1; this.pitch = 1; this.lang = ''; this.voice = null; } };
-  }
-  const k = HTMLInputElement.prototype.click;
-  HTMLInputElement.prototype.click = function () {
-    if (this.type === 'file') {
-      this.id = 'fichier-ici';
-      this.style.position = 'fixed';
-      document.body.appendChild(this);
-      return;
-    }
-    return k.call(this);
-  };
-});
 
 const detect = () => {
   const vw = document.documentElement.clientWidth;
@@ -204,12 +146,51 @@ const reste = async () => {
   if (fait('panneaux')) await panneaux();
   if (fait('reglages')) await reglages();
 };
+// Un vrai mot de la page, choisi par un double appui : on vise un mot de cinq lettres ou plus, et on recommence tant
+// que sa barre n'est pas là (un appui sur un blanc tournait la page).
+const mots = async (y) => {
+  const trouves = [];
+  for (const f of page.frames()) {
+    if (f === page.mainFrame()) continue;
+    const cadre = await f.frameElement().then((e) => e.boundingBox()).catch(() => null);
+    if (!cadre) continue;
+    const l = await f.evaluate(({ dx, dy, w, h }) => {
+      const out = [];
+      const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (t.nextNode()) {
+        const n = t.currentNode;
+        for (const m of n.data.matchAll(/\p{L}{5,}/gu)) {
+          const r = document.createRange();
+          r.setStart(n, m.index);
+          r.setEnd(n, m.index + m[0].length);
+          const b = r.getBoundingClientRect();
+          const x = b.left + b.width / 2 + dx;
+          const y = b.top + b.height / 2 + dy;
+          if (r.getClientRects().length === 1 && x > 40 && x < w - 40 && y > h * 0.2 && y < h * 0.8) out.push({ mot: m[0], x, y });
+        }
+      }
+      return out;
+    }, { dx: cadre.x, dy: cadre.y, w: width, h: height }).catch(() => []);
+    trouves.push(...l);
+  }
+  return trouves.sort((a, b) => Math.abs(a.y - height * y) - Math.abs(b.y - height * y));
+};
 const choisir = async (y) => {
-  await page.mouse.click(width / 2, height * 0.25);
-  await page.waitForTimeout(400);
   await toutFermer();
-  await page.mouse.dblclick(width * 0.4, height * y);
-  await page.waitForTimeout(1300);
+  for (let k = 0; k < 4; k++) {
+    const m = (await mots(y))[k * 2];
+    if (!m) {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(700);
+      continue;
+    }
+    await page.mouse.dblclick(m.x, m.y);
+    const la = await page.locator('.selection-popup:visible').first().waitFor({ timeout: 2500 }).then(() => true, () => false);
+    await page.waitForTimeout(400);
+    if (la) return m.mot;
+    await toutFermer();
+  }
+  dire('aucun mot choisi');
 };
 const bulles = async () => {
   await choisir(0.45);
@@ -336,13 +317,7 @@ try {
   }
   if (QUOI === 'classement') throw new Error('FIN');
 
-  await page.goto(`${base}/library`, { waitUntil: 'load', timeout: 45000 });
-  await page.getByText('Plus tard, je visite').first().click({ timeout: 6000 }).catch(() => dire('pas de cadeau'));
-  await page.getByRole('button', { name: 'Passer' }).click({ timeout: 2500 }).catch(() => {});
-  await page.waitForTimeout(500);
-  await page.getByRole('button', { name: 'Importer des livres' }).last().click({ timeout: 8000 });
-  await page.locator('#fichier-ici').setInputFiles(EPUB);
-  await page.waitForTimeout(3500);
+  await importer(page, EPUB, dire);
   if (!/reader/.test(page.url())) {
     await note('Bibliothèque');
     await page.locator('.book-item, .bookitem-main, [role=button]:has(img)').first().click({ timeout: 8000 });
