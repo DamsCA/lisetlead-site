@@ -20,11 +20,12 @@ http.createServer((q, r) => {
 }).listen(8000, '0.0.0.0');
 const devant = () => (sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'").match(/u0 ([\w.]+)\/([\w.$]+)/) || ['', '?', '?']).slice(1, 3).join('/');
 const bornes = (texte) => { sh('uiautomator dump /sdcard/v.xml >/dev/null 2>&1'); const x = sh('cat /sdcard/v.xml'); fs.writeFileSync(`${S}/ecran.xml`, x); for (const m of x.matchAll(/<node [^>]*>/g)) { if (texte.test(m[0])) { const c = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (c && +c[4] > +c[2]) return [(+c[1] + +c[3]) >> 1, (+c[2] + +c[4]) >> 1]; } } return null; };
+const [LX, LY] = (sh('wm size').match(/(\d+)x(\d+)/) || ['', 320, 640]).slice(1).map(Number); const glisser = () => sh(`input swipe ${LX >> 1} ${(LY * 0.72) | 0} ${LX >> 1} ${(LY * 0.36) | 0} 250`);
 let rates = 0; const note = (nom, vu, bon) => { if (bon === false) rates++; console.log(`${bon === undefined ? '   ' : bon ? 'OK ' : 'NON'} ${nom} : ${vu}`); };
 const ouvrir = async (nom, cible) => {
   sh('input keyevent 3'); sh(`am force-stop ${cible.split('/')[0]}`); await dors(700); compteurs = []; t0 = Date.now();
   const quoi = cible.includes('/') ? `-n ${cible}` : cible; note(`${nom}, ouverture`, sh(`am start -a android.intent.action.VIEW -d http://10.0.2.2:8000/liens ${quoi}`).trim().split('\n').pop().slice(0, 140));
-  let c = null; for (let i = 0; i < 12 && !c; i++) { await dors(1500); c = bornes(/Télécharger sur Google Play/); if (!c) { const ok = bornes(/text="(Accept &amp; continue|Use without an account|No thanks|Got it|Skip)"/); if (ok) sh(`input tap ${ok.join(' ')}`); else if (i > 1) sh('input swipe 500 1500 500 900 200'); } }
+  let c = null; for (let i = 0; i < 12 && !c; i++) { await dors(1500); c = bornes(/Télécharger sur Google Play/); if (!c) { const ok = bornes(/text="(Accept &amp; continue|Use without an account|No thanks|Got it|Skip)"/); if (ok) sh(`input tap ${ok.join(' ')}`); else if (i > 1) glisser(); } }
   photo(`${nom}-page`); return c;
 };
 const toucher = async (nom, c) => {
@@ -32,7 +33,7 @@ const toucher = async (nom, c) => {
   while (Date.now() - t0 < 7000) { const d = devant(); if (d !== avant) { vus.push(`${d} à ${((Date.now() - t0) / 1000).toFixed(1)} s`); avant = d; } await dors(150); }
   photo(`${nom}-apres`); note(`${nom}, à l'écran`, vus.join(' → ')); note(`${nom}, compteurs`, compteurs.join(', ') || 'aucun'); return avant;
 };
-note('Google Play', sh('dumpsys package com.android.vending | grep -m1 versionName').trim()); note('hôte WebView', sh('pm path org.chromium.webview_shell').trim() || 'absent');
+note('écran', `${LX}x${LY}`); note('Google Play', sh('dumpsys package com.android.vending | grep -m1 versionName').trim()); note('hôte WebView', sh('pm path org.chromium.webview_shell').trim() || 'absent');
 sh(`'echo "_ --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'`); sh('am set-debug-app --persistent com.android.chrome');
 // 1. Chrome sur Android : le doigt sur le bouton doit amener l'appli Google Play.
 let c = await ouvrir('chrome', 'com.android.chrome');
