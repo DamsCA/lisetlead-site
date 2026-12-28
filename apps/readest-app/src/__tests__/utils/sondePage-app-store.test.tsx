@@ -6,7 +6,8 @@ import { SONDE_PAGE } from '@/utils/sondePage';
 // The App Store button of app/liens (owner's go, 4 Dec 2026). TikTok's browser on
 // an iPhone does not open App Store links: the page then shows how to find the app
 // in the App Store. On Android it points to the Google Play button, which works the
-// same way since the app went live on Google Play (20 Dec 2026).
+// same way since the app went live on Google Play (20 Dec 2026), and which asks the
+// phone for the Google Play app when TikTok is around the page (28 Dec 2026).
 
 const IPHONE_TIKTOK =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_37.0.0 BytedanceWebview/d8a21c6';
@@ -29,20 +30,27 @@ const PAGE = `
 const ANDROID_CHROME =
   'Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
+const FICHE = 'https://play.google.com/store/apps/details?id=com.lisetlead.app';
+// The address behind « Voir dans l'appli Play Store », on Google Play's own page.
+const APPLI_PLAY =
+  'intent://play.google.com/store/apps/details?id=com.lisetlead.app#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.vending;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.lisetlead.app;end';
+
 // The page in a document and a window of its own, so that each test starts afresh
 // (the script adds its listeners to both).
-const ouvrir = (userAgent: string) => {
+const ouvrir = (userAgent: string, moi: string | null = null) => {
   const page = window.document.implementation.createHTMLDocument('liens');
   page.body.innerHTML = PAGE;
   let visibilite: DocumentVisibilityState = 'visible';
   Object.defineProperty(page, 'visibilityState', { get: () => visibilite, configurable: true });
+  let devant = true;
+  page.hasFocus = () => devant;
   // __lelVue: the page is drawn (components/MesureAudience), as when readers tap.
   const fenetre = Object.assign(new EventTarget(), {
-    location: { pathname: '/liens', search: '' },
+    location: { pathname: '/liens', search: '', href: 'https://lisetlead.com/liens' },
     __lelVue: true,
   });
   const sendBeacon = vi.fn((_adresse: string, _corps: string) => true);
-  const stockage = { getItem: () => null };
+  const stockage = { getItem: (cle: string) => (cle === 'lel-moi' ? moi : null) };
   new Function('window', 'document', 'navigator', 'localStorage', SONDE_PAGE)(
     fenetre,
     page,
@@ -62,7 +70,24 @@ const ouvrir = (userAgent: string) => {
       visibilite = 'hidden';
       page.dispatchEvent(new Event('visibilitychange'));
     },
+    revenir: () => {
+      visibilite = 'visible';
+      page.dispatchEvent(new Event('visibilitychange'));
+    },
+    // Another page took its place.
+    remplacer: () => {
+      fenetre.dispatchEvent(new Event('pagehide'));
+      visibilite = 'hidden';
+      page.dispatchEvent(new Event('visibilitychange'));
+    },
+    // A window of the app around the page came over it.
+    couvrir: () => {
+      devant = false;
+    },
     cachee: (id: string) => page.getElementById(id)!.hidden,
+    adresse: () => fenetre.location.href,
+    cadre: () => page.querySelector('iframe')?.getAttribute('src') ?? null,
+    opacite: () => page.querySelector<HTMLElement>('[data-lel-play]')!.style.opacity,
   };
 };
 
@@ -148,14 +173,113 @@ describe('the Google Play button of /liens', () => {
     expect(page.envoyes()).toEqual(['liens_play', 'liens_play_parti']);
   });
 
-  it('in TikTok on Android, shows how to find the app when Google Play did not open', () => {
-    const page = ouvrir(ANDROID_TIKTOK);
+  it('in a browser on Android, shows how to find the app when Google Play did not open', () => {
+    const page = ouvrir(ANDROID_CHROME);
     page.toucher('play');
     expect(page.cachee('lel-aide-play')).toBe(true);
     vi.advanceTimersByTime(1500);
     expect(page.cachee('lel-aide-play')).toBe(false);
     expect(page.cachee('lel-aide-play-ios')).toBe(true);
+    // The link itself does the work there, as before.
+    expect(page.adresse()).toBe('https://lisetlead.com/liens');
     expect(page.envoyes()).toEqual(['liens_play', 'liens_play_bloque']);
+  });
+
+  it('in TikTok on Android, asks the phone for the Google Play app', () => {
+    const page = ouvrir(ANDROID_TIKTOK);
+    const clic = page.toucher('play');
+    expect(clic.defaultPrevented).toBe(true);
+    expect(page.adresse()).toBe(APPLI_PLAY);
+    expect(page.opacite()).toBe('0.6');
+    page.cacher();
+    vi.advanceTimersByTime(5000);
+    // The app is there: no second try, no web page behind it, no help.
+    expect(page.adresse()).toBe(APPLI_PLAY);
+    expect(page.cadre()).toBe(null);
+    expect(page.cachee('lel-aide-play')).toBe(true);
+    expect(page.opacite()).toBe('');
+    expect(page.envoyes()).toEqual(['liens_play', 'liens_play_parti']);
+    // Back on the page, the button works again.
+    page.revenir();
+    page.toucher('play');
+    page.cacher();
+    vi.advanceTimersByTime(5000);
+    expect(page.envoyes().slice(2)).toEqual(['liens_play', 'liens_play_parti']);
+  });
+
+  it('when TikTok ignores it, tries once more out of sight, then opens the web page as before', () => {
+    const page = ouvrir(ANDROID_TIKTOK);
+    page.toucher('play');
+    vi.advanceTimersByTime(899);
+    expect(page.cadre()).toBe(null);
+    vi.advanceTimersByTime(1);
+    expect(page.cadre()).toBe('market://details?id=com.lisetlead.app');
+    expect(page.adresse()).toBe(APPLI_PLAY);
+    vi.advanceTimersByTime(1100);
+    expect(page.adresse()).toBe(FICHE);
+    expect(page.cadre()).toBe(null);
+    expect(page.cachee('lel-aide-play')).toBe(true);
+    expect(page.envoyes()).toEqual(['liens_play', 'liens_play_web']);
+    // The web page does not open either: the help, said once.
+    vi.advanceTimersByTime(1500);
+    expect(page.cachee('lel-aide-play')).toBe(false);
+    page.toucher('play');
+    vi.advanceTimersByTime(3500);
+    expect(page.envoyes()).toEqual([
+      'liens_play',
+      'liens_play_web',
+      'liens_play_bloque',
+      'liens_play',
+      'liens_play_web',
+    ]);
+  });
+
+  it('when the second try opens Google Play, goes no further', () => {
+    const page = ouvrir(ANDROID_TIKTOK);
+    page.toucher('play');
+    vi.advanceTimersByTime(1200);
+    page.cacher();
+    vi.advanceTimersByTime(5000);
+    expect(page.adresse()).toBe(APPLI_PLAY);
+    expect(page.envoyes()).toEqual(['liens_play', 'liens_play_parti']);
+  });
+
+  it('with a window of TikTok over the page, does not ask twice', () => {
+    const page = ouvrir(ANDROID_TIKTOK);
+    page.toucher('play');
+    page.couvrir();
+    vi.advanceTimersByTime(1000);
+    expect(page.cadre()).toBe(null);
+    vi.advanceTimersByTime(1000);
+    expect(page.adresse()).toBe(FICHE);
+    expect(page.envoyes()).toEqual(['liens_play', 'liens_play_question']);
+  });
+
+  it('does not take another page in its place for the Google Play app', () => {
+    const page = ouvrir(ANDROID_TIKTOK);
+    page.toucher('play');
+    page.remplacer();
+    vi.advanceTimersByTime(5000);
+    expect(page.envoyes()).toEqual(['liens_play', 'liens_play_web']);
+  });
+
+  it('a second tap meanwhile changes nothing', () => {
+    const page = ouvrir(ANDROID_TIKTOK);
+    page.toucher('play');
+    vi.advanceTimersByTime(300);
+    expect(page.toucher('play').defaultPrevented).toBe(true);
+    vi.advanceTimersByTime(1700);
+    expect(page.adresse()).toBe(FICHE);
+    expect(page.envoyes()).toEqual(['liens_play', 'liens_play', 'liens_play_web']);
+  });
+
+  it('works on a phone that is not counted, and says nothing', () => {
+    const page = ouvrir(ANDROID_TIKTOK, '1');
+    page.toucher('play');
+    expect(page.adresse()).toBe(APPLI_PLAY);
+    vi.advanceTimersByTime(2000);
+    expect(page.adresse()).toBe(FICHE);
+    expect(page.envoyes()).toEqual([]);
   });
 
   it('on an iPhone, stays on the page and points to the App Store button', () => {
@@ -171,11 +295,12 @@ describe('the Google Play button of /liens', () => {
     const page = ouvrir(ANDROID_TIKTOK);
     page.toucher('pomme');
     page.toucher('play');
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(3500);
     expect(page.envoyes()).toEqual([
       'liens_app_store',
       'liens_app_store_android',
       'liens_play',
+      'liens_play_web',
       'liens_play_bloque',
     ]);
   });
