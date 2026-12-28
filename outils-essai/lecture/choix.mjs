@@ -152,8 +152,17 @@ const essai = async (browser, moteur, width, height) => {
       const suite = [await lire()];
       const o = await m.boundingBox();
       if (doigt && nouveau) {
-        await doigt.send('Input.synthesizeScrollGesture', { x: o.x + o.width / 2, y: o.y + o.height / 2, xDistance: -12 * crans, yDistance: 0, speed: 300, gestureSourceType: 'touch' });
-        await page.waitForTimeout(700);
+        // (« synthesizeScrollGesture » ne fait rien dans ce navigateur sans écran : le doigt est posé puis tiré.)
+        const [x, y] = [o.x + o.width / 2 + crans * 6, o.y + o.height / 2];
+        const poser = (type, px) => doigt.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y }] });
+        await poser('touchStart', x);
+        for (let k = 1; k <= crans; k++) {
+          await poser('touchMove', x - k * 12);
+          await page.waitForTimeout(24);
+        }
+        await page.waitForTimeout(250);
+        await poser('touchEnd');
+        await page.waitForTimeout(900);
         suite.push(`au doigt, ${crans} crans : ${await lire()}`);
       }
       await m.focus();

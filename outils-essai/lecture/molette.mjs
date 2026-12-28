@@ -1,4 +1,5 @@
-// Les molettes du temps et de la vitesse : au doigt (deux façons de le simuler), puis aux flèches. Chromium seulement.
+// Pendant que la voix lit : les molettes du temps et de la vitesse, au doigt puis aux flèches ; puis une recherche tapée
+// lentement, qui doit garder le clavier malgré les phrases qui passent. Chromium seulement.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import * as pw from 'playwright';
 import { importer, telephone } from './commun.mjs';
@@ -44,10 +45,6 @@ try {
       }
       return l.join(' < ');
     }, [x, y]));
-    await cdp.send('Input.synthesizeScrollGesture', { x, y, xDistance: -96, yDistance: 0, speed: 300, gestureSourceType: 'touch' });
-    await page.waitForTimeout(700);
-    dire('geste simulé, 8 crans :', await lire());
-    await page.screenshot({ path: `${out}/${onglet}-1-geste.png` });
     const toucher = (type, px) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y }] });
     await toucher('touchStart', x + 60);
     for (let k = 1; k <= 12; k++) {
@@ -74,6 +71,26 @@ try {
     dire('5 fois la flèche, sans se presser :', await lire());
     await page.screenshot({ path: `${out}/${onglet}-3-fleches.png` });
   }
+  // Taper pendant que la voix lit.
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  if (!(await page.evaluate(() => !!document.querySelector('.footer-bar:not(.pointer-events-none)')))) await page.touchscreen.tap(width / 2, height * 0.4);
+  await page.waitForTimeout(900);
+  await page.locator('.footer-bar button:visible', { hasText: 'Sommaire' }).first().tap();
+  await page.waitForTimeout(1500);
+  await page.locator('button[title="Afficher la barre de recherche"]:visible').first().tap();
+  await page.waitForTimeout(600);
+  const champ = page.locator('.sidebar-container input:visible').first();
+  await champ.tap();
+  const phrases = new Set();
+  const texte = 'une curiosité qui ne lâche pas';
+  for (const c of texte) {
+    await page.keyboard.type(c);
+    await page.waitForTimeout(450);
+    phrases.add(await page.evaluate(() => document.querySelector('foliate-view')?.renderer?.getContents?.().map(({ overlayer }) => overlayer?.element?.innerHTML?.length ?? 0).join()));
+  }
+  dire(`== recherche tapée pendant la lecture : « ${await champ.inputValue()} » sur « ${texte} » ; le clavier est à ${await page.evaluate(() => document.activeElement?.tagName)} ; surlignages vus : ${phrases.size}`);
+  await page.screenshot({ path: `${out}/recherche-pendant-la-lecture.png` });
 } catch (e) {
   dire('ARRÊT', String(e).slice(0, 400));
   await page.screenshot({ path: `${out}/99-arret.png` }).catch(() => {});
