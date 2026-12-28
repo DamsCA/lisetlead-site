@@ -75,6 +75,9 @@ let n = 0;
 const note = async (nom) => {
   const f = await page.evaluate(detect).catch((e) => [String(e).slice(0, 100)]);
   const file = `${String(++n).padStart(2, '0')}-${nom.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 40)}.png`;
+  // du vide sous une page qui défile dans son propre cadre (28/12, classement) : le document ne doit pas dépasser l'écran
+  const vide = await page.evaluate(() => { const c = [...document.querySelectorAll('main, body > div, #__next')].some((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2); return c ? Math.max(0, document.scrollingElement.scrollHeight - innerHeight) : 0; }).catch(() => 0);
+  if (vide > 2) dire(`À VOIR ${file} : ${vide} px de vide sous la page`);
   await page.screenshot({ path: `${out}/${file}` });
   dire(`\n== ${nom} : ${f.length} [${file}]`);
   for (const x of f) dire('  -', x);
