@@ -26,6 +26,8 @@ const entendre = (m) => {
   else if (m.method === 'Runtime.exceptionThrown') consoles.push(`${h} EXCEPTION ${(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').slice(0, 600)}`);
 };
 const SANS_AUDIENCE = "(()=>{const b=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=(u,d)=>String(u).includes('stats/evenement')?true:b(u,d);const f=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('stats/evenement')?Promise.resolve(new Response('{}')):f(u,o)})()";
+// L'appli peut se relancer pendant qu'on lui parle : sans limite, on attendrait pour toujours.
+const limite = (p, ms = 8000) => Promise.race([p, dors(ms).then(() => { throw new Error('muet'); })]);
 async function connecter() {
   for (let i = 0; i < 60; i++) {
     const pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
@@ -35,10 +37,10 @@ async function connecter() {
         const p = (await json('/json/list')).find((x) => x.type === 'page' && /tauri/.test(x.url));
         if (p) {
           ws = new WebSocket(`ws://127.0.0.1:9333/devtools/page/${p.id}`);
-          await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('ws')); });
+          await limite(new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('ws')); }));
           ws.onmessage = (e) => { const m = JSON.parse(e.data); if (att.has(m.id)) { att.get(m.id)(m); att.delete(m.id); } else entendre(m); };
-          await envoie('Runtime.enable'); await envoie('Page.enable'); await envoie('Network.enable'); await envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*'] });
-          await envoie('Page.addScriptToEvaluateOnNewDocument', { source: SANS_AUDIENCE });
+          await limite(envoie('Runtime.enable')); await limite(envoie('Page.enable')); await limite(envoie('Network.enable')); await limite(envoie('Network.setBlockedURLs', { urls: ['*api/stats/evenement*'] }));
+          await limite(envoie('Page.addScriptToEvaluateOnNewDocument', { source: SANS_AUDIENCE }));
           return p.url;
         }
       } catch {}
