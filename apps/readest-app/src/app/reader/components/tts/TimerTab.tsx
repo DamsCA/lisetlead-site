@@ -8,7 +8,7 @@ import {
   formatCountdown,
 } from '@/utils/sleepTimer';
 import { formatDuration } from '@/utils/ttsPlayer';
-import { Card, Choice } from './parts';
+import { Card, Choice } from '../parts';
 import MinutesWheel from './MinutesWheel';
 import { useSettled } from './useSettled';
 import { useSleepLeft } from './useSleepLeft';

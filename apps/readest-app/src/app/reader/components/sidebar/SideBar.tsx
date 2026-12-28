@@ -267,7 +267,7 @@ const SideBar = ({}) => {
               onHideSearchBar={handleHideSearchBar}
             />
           </div>
-          <div className='border-base-300/50 border-b px-3'>
+          <div className='border-base-content/10 border-b px-4'>
             <BookCard book={book} />
           </div>
         </div>

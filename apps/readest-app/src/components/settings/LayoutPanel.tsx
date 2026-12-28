@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { MdOutlineAutoMode, MdOutlineScreenRotation } from 'react-icons/md';
 import { MdOutlineTextRotationNone, MdTextRotateVertical } from 'react-icons/md';
@@ -18,14 +19,12 @@ import { saveViewSettings } from '@/helpers/settings';
 import { getBookDirFromWritingMode, getBookLangCode } from '@/utils/book';
 import { MIGHT_BE_RTL_LANGS } from '@/services/constants';
 import { SettingsPanelPanelProp } from './SettingsDialog';
-import {
-  BoxedList,
-  SettingLabel,
-  SettingsRow,
-  SettingsSelect,
-  SettingsSwitchRow,
-} from './primitives';
+import { BoxedList, SettingsRow, SettingsSelect, SettingsSwitchRow } from './primitives';
+import SegmentedControl from '../SegmentedControl';
 import NumberInput from './NumberInput';
+
+/** The signs in the groups of choices of this panel. */
+const ICON = 'h-5 w-5';
 
 const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }) => {
   const _ = useTranslation();
@@ -457,58 +456,46 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
 
   return (
     <div className='my-4 w-full space-y-6'>
-      <div
-        data-setting-id='settings.layout.overrideBookLayout'
-        className='flex items-center justify-between px-4'
-      >
-        <SettingLabel>{_('Override Book Layout')}</SettingLabel>
-        <input
-          type='checkbox'
-          className='toggle'
+      <BoxedList>
+        <SettingsSwitchRow
+          label={_('Override Book Layout')}
           checked={overrideLayout}
           onChange={() => setOverrideLayout(!overrideLayout)}
+          data-setting-id='settings.layout.overrideBookLayout'
         />
-      </div>
+      </BoxedList>
       {mightBeRTLBook && (
-        <div
-          data-setting-id='settings.layout.writingMode'
-          className='flex items-center justify-between px-4'
-        >
-          <SettingLabel>{_('Writing Mode')}</SettingLabel>
-          <div className='flex gap-4'>
-            <button
-              title={_('Default')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'auto' ? 'btn-active bg-base-300' : ''}`}
-              onClick={() => setWritingMode('auto')}
-            >
-              <MdOutlineAutoMode />
-            </button>
-
-            <button
-              title={_('Horizontal Direction')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'horizontal-tb' ? 'btn-active bg-base-300' : ''}`}
-              onClick={() => setWritingMode('horizontal-tb')}
-            >
-              <MdOutlineTextRotationNone />
-            </button>
-
-            <button
-              title={_('Vertical Direction')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'vertical-rl' ? 'btn-active bg-base-300' : ''}`}
-              onClick={() => setWritingMode('vertical-rl')}
-            >
-              <MdTextRotateVertical />
-            </button>
-
-            <button
-              title={_('RTL Direction')}
-              className={`btn btn-ghost btn-circle btn-sm ${writingMode === 'horizontal-rl' ? 'btn-active bg-base-300' : ''}`}
-              onClick={() => setWritingMode('horizontal-rl')}
-            >
-              <TbTextDirectionRtl />
-            </button>
-          </div>
-        </div>
+        <BoxedList>
+          <SettingsRow label={_('Writing Mode')} data-setting-id='settings.layout.writingMode'>
+            <SegmentedControl
+              ariaLabel={_('Writing Mode')}
+              value={writingMode}
+              onChange={setWritingMode}
+              options={[
+                {
+                  value: 'auto',
+                  ariaLabel: _('Default'),
+                  label: <MdOutlineAutoMode className={ICON} />,
+                },
+                {
+                  value: 'horizontal-tb',
+                  ariaLabel: _('Horizontal Direction'),
+                  label: <MdOutlineTextRotationNone className={ICON} />,
+                },
+                {
+                  value: 'vertical-rl',
+                  ariaLabel: _('Vertical Direction'),
+                  label: <MdTextRotateVertical className={ICON} />,
+                },
+                {
+                  value: 'horizontal-rl',
+                  ariaLabel: _('RTL Direction'),
+                  label: <TbTextDirectionRtl className={ICON} />,
+                },
+              ]}
+            />
+          </SettingsRow>
+        </BoxedList>
       )}
 
       {viewSettings.vertical && (
@@ -519,15 +506,28 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
             onChange={() => setDoubleBorder(!doubleBorder)}
           />
           <SettingsRow label={_('Border Color')}>
-            <div className='flex gap-4'>
-              <button
-                className={`btn btn-circle btn-sm bg-red-300 hover:bg-red-500 ${borderColor === 'red' ? 'btn-active !bg-red-500' : ''}`}
-                onClick={() => setBorderColor('red')}
-              ></button>
-              <button
-                className={`btn btn-circle btn-sm bg-black/50 hover:bg-black ${borderColor === 'black' ? 'btn-active !bg-black' : ''}`}
-                onClick={() => setBorderColor('black')}
-              ></button>
+            <div className='-me-1.5 flex' role='radiogroup' aria-label={_('Border Color')}>
+              {(['red', 'black'] as const).map((value) => (
+                <button
+                  key={value}
+                  type='button'
+                  role='radio'
+                  aria-checked={borderColor === value}
+                  aria-label={_(value)}
+                  title={_(value)}
+                  onClick={() => setBorderColor(value)}
+                  className='flex h-9 w-9 items-center justify-center'
+                >
+                  <span
+                    className={clsx(
+                      'h-6 w-6 rounded-full',
+                      value === 'red' ? 'bg-red-500' : 'bg-black',
+                      borderColor === value &&
+                        'ring-offset-base-100 ring-2 ring-[#e8c06a] ring-offset-2',
+                    )}
+                  />
+                </button>
+              ))}
             </div>
           </SettingsRow>
         </BoxedList>
@@ -800,32 +800,28 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       {appService?.hasOrientationLock && (
         <BoxedList title={_('Screen')}>
           <SettingsRow label={_('Orientation')}>
-            <div className='flex gap-4'>
-              <div className='lg:tooltip lg:tooltip-bottom' data-tip={_('Auto')}>
-                <button
-                  className={`btn btn-ghost btn-circle btn-sm ${screenOrientation === 'auto' ? 'btn-active bg-base-300' : ''}`}
-                  onClick={() => setScreenOrientation('auto')}
-                >
-                  <MdOutlineScreenRotation />
-                </button>
-              </div>
-              <div className='lg:tooltip lg:tooltip-bottom' data-tip={_('Portrait')}>
-                <button
-                  className={`btn btn-ghost btn-circle btn-sm ${screenOrientation === 'portrait' ? 'btn-active bg-base-300' : ''}`}
-                  onClick={() => setScreenOrientation('portrait')}
-                >
-                  <IoPhonePortraitOutline />
-                </button>
-              </div>
-              <div className='lg:tooltip lg:tooltip-bottom' data-tip={_('Landscape')}>
-                <button
-                  className={`btn btn-ghost btn-circle btn-sm ${screenOrientation === 'landscape' ? 'btn-active bg-base-300' : ''}`}
-                  onClick={() => setScreenOrientation('landscape')}
-                >
-                  <IoPhoneLandscapeOutline />
-                </button>
-              </div>
-            </div>
+            <SegmentedControl
+              ariaLabel={_('Orientation')}
+              value={screenOrientation}
+              onChange={setScreenOrientation}
+              options={[
+                {
+                  value: 'auto',
+                  ariaLabel: _('Auto'),
+                  label: <MdOutlineScreenRotation className={ICON} />,
+                },
+                {
+                  value: 'portrait',
+                  ariaLabel: _('Portrait'),
+                  label: <IoPhonePortraitOutline className={ICON} />,
+                },
+                {
+                  value: 'landscape',
+                  ariaLabel: _('Landscape'),
+                  label: <IoPhoneLandscapeOutline className={ICON} />,
+                },
+              ]}
+            />
           </SettingsRow>
         </BoxedList>
       )}

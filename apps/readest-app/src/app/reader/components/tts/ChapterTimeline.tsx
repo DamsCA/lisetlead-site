@@ -3,7 +3,7 @@ import { IconNext, IconPrevious } from '@/components/icons/lisetlead';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ChapterLine } from '@/utils/ttsChapter';
 import { formatDuration } from '@/utils/ttsPlayer';
-import { RoundButton } from './parts';
+import { RoundButton } from '../parts';
 
 const STEPS = 1000;
 

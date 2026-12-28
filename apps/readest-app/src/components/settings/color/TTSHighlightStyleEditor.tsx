@@ -105,13 +105,13 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
       </SettingsRow>
 
       <SettingsRow label={_('Quick Colors')}>
-        <div className='my-4 flex max-w-[65%] flex-wrap content-center items-center justify-end gap-2'>
+        <div className='flex flex-wrap items-center justify-end gap-2.5'>
           {defaultQuickColors.map(({ color: quickColor }) => (
             <button
               key={quickColor}
               onClick={() => onColorChange(quickColor)}
-              className={`border-base-300 h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
-                color === quickColor ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
+              className={`border-base-300 h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 ${
+                color === quickColor ? 'ring-2 ring-[#e8c06a] ring-offset-2' : ''
               }`}
               style={{ backgroundColor: quickColor }}
             />
@@ -121,8 +121,8 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
             <div key={customColor} className='group relative'>
               <button
                 onClick={() => onColorChange(customColor)}
-                className={`border-base-300 h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
-                  color === customColor ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
+                className={`border-base-300 h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 ${
+                  color === customColor ? 'ring-2 ring-[#e8c06a] ring-offset-2' : ''
                 }`}
                 style={{ backgroundColor: customColor }}
               />

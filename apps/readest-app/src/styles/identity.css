@@ -28,11 +28,7 @@
 /* ---------- Frosted glass for everything that floats ---------- */
 
 html:not([data-eink='true']) .lel-glass,
-html:not([data-eink='true']) .dropdown-content,
-html:not([data-eink='true']) .header-bar,
-html:not([data-eink='true']) .footerbar-font-mobile,
-html:not([data-eink='true']) .footerbar-color-mobile,
-html:not([data-eink='true']) .footerbar-progress-mobile {
+html:not([data-eink='true']) .header-bar {
   background-color: var(--lel-glass) !important;
   -webkit-backdrop-filter: blur(28px) saturate(1.6);
   backdrop-filter: blur(28px) saturate(1.6);
@@ -40,13 +36,30 @@ html:not([data-eink='true']) .footerbar-progress-mobile {
   box-shadow: var(--lel-shadow) !important;
 }
 
-/* Menus and the top bar sit over the text itself: nearly opaque. */
-html:not([data-eink='true']) .dropdown-content,
+/* The top bar sits over the text itself: nearly opaque. */
 html:not([data-eink='true']) .header-bar {
   background-color: var(--lel-glass-strong) !important;
 }
 
-/* ---------- Menus: glass cards, soft rounded rows ---------- */
+/* Menus are solid: Safari does not blur behind them, and the page's lines were
+   read through the menu's own (28 Dec 2026). */
+html:not([data-eink='true']) .dropdown-content {
+  background-color: oklch(var(--b1)) !important;
+  border: 1px solid var(--lel-hairline);
+  box-shadow: var(--lel-shadow) !important;
+}
+
+/* Where the reader's bars stand, the page fades out instead of being cut in the
+   middle of a line. */
+.lel-fade-top {
+  background: linear-gradient(to top, oklch(var(--b1) / 0), oklch(var(--b1)) 1.75rem);
+}
+
+.lel-fade-bottom {
+  background: linear-gradient(to bottom, oklch(var(--b1) / 0), oklch(var(--b1)) 1.75rem);
+}
+
+/* ---------- Menus: soft rounded rows ---------- */
 
 .dropdown-content {
   --rounded-btn: 0.875rem;
@@ -54,9 +67,15 @@ html:not([data-eink='true']) .header-bar {
   padding: 0.5rem;
 }
 
-html:not([data-eink='true']) .dropdown-content .menu li > *:not(ul):hover,
-html:not([data-eink='true']) .dropdown-content button:not(:disabled):hover {
-  background-color: oklch(var(--bc) / 0.06);
+/* Only under a mouse: a finger leaves its last button « hovered », and what was
+   just picked would turn grey instead of gold. */
+@media (hover: hover) {
+  html:not([data-eink='true']) .dropdown-content .menu li > *:not(ul):hover,
+  html:not([data-eink='true'])
+    .dropdown-content
+    button:not(:disabled):not([aria-pressed='true']):not([aria-checked='true']):hover {
+    background-color: oklch(var(--bc) / 0.06);
+  }
 }
 
 /* ---------- The reader's top bar: a floating capsule ---------- */
@@ -77,16 +96,12 @@ html:not([data-eink='true']) .header-bar .header-title {
   background-color: transparent !important;
 }
 
-/* ---------- The reader's panels: floating cards above the dock ---------- */
+/* ---------- The reader's panels: solid cards floating above the dock ---------- */
 
-html:not([data-eink='true']) .footerbar-font-mobile,
-html:not([data-eink='true']) .footerbar-color-mobile,
-html:not([data-eink='true']) .footerbar-progress-mobile {
-  left: 0.75rem !important;
-  right: 0.75rem !important;
-  width: auto !important;
-  border-radius: 1.75rem !important;
-  margin-bottom: 0.625rem;
+html:not([data-eink='true']) .lel-panel {
+  border: 1px solid var(--lel-hairline);
+  border-radius: 1.75rem;
+  box-shadow: var(--lel-shadow);
 }
 
 /* ---------- Sheets: deep rounded tops over a blurred page ---------- */
@@ -161,9 +176,7 @@ html:not([data-eink='true']) .modal-box.settings-content {
 /* ---------- Motion: things settle, they do not snap ---------- */
 
 .dropdown-content,
-.footerbar-font-mobile,
-.footerbar-color-mobile,
-.footerbar-progress-mobile,
+.lel-panel,
 .modal-box {
   transition-timing-function: var(--lel-ease) !important;
 }
@@ -194,16 +207,15 @@ html:not([data-eink='true']) .settings-content .btn-circle:not(.btn-disabled):ho
 }
 
 /* The reader's side panel: the page's own surface, rows that breathe. */
-html:not([data-eink='true']) .sidebar-container {
+html:not([data-eink='true']) .sidebar-container,
+html:not([data-eink='true']) .notebook-container {
   background-color: oklch(var(--b1)) !important;
 }
 
 /* ---------- Bubbles over the text (dictionary, translation…) ---------- */
 
 html:not([data-eink='true']) .popup-container:not(.selection-popup) {
-  background-color: var(--lel-glass-strong) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
+  background-color: oklch(var(--b1)) !important;
   border: 1px solid var(--lel-hairline);
   border-radius: 1.25rem;
   box-shadow: var(--lel-shadow) !important;
@@ -211,7 +223,7 @@ html:not([data-eink='true']) .popup-container:not(.selection-popup) {
 
 html:not([data-eink='true']) .popup-triangle-inner:not([class*='101728']),
 html:not([data-eink='true']) .popup-triangle-outer:not([class*='101728']) {
-  color: oklch(var(--b1) / 0.95);
+  color: oklch(var(--b1));
 }
 
 /* The player over the page: solid, the text must not show through its buttons. */

@@ -83,7 +83,7 @@ import { getScrollGapAttr } from '@/utils/webtoon';
 import { applyPaginatorSwipe, bookTurnActive, preparePageTurn } from '@/utils/pageTurn';
 import { ParagraphControl } from './paragraph';
 import AIProofreadBar from './AIProofreadBar';
-import { barSpace } from './tts/barPlace';
+import { barSpace } from './barPlace';
 import Spinner from '@/components/Spinner';
 import KOSyncConflictResolver from './KOSyncResolver';
 import ImageViewer from './ImageViewer';

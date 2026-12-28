@@ -30,8 +30,9 @@ interface TabProps {
   onClick: () => void;
 }
 
-/** One tool of the bar: an icon in a pill that fills when its panel is open. */
-const Tab: React.FC<TabProps> = ({ label, tuto, icon, active, onClick }) => (
+/** One tool of a dock: an icon in a pill that fills when it is the open one. Its
+ * name keeps its weight, open or not: in bold « Progression » no longer fitted. */
+export const DockTab: React.FC<TabProps> = ({ label, tuto, icon, active, onClick }) => (
   <button
     type='button'
     data-tuto={tuto}
@@ -50,8 +51,8 @@ const Tab: React.FC<TabProps> = ({ label, tuto, icon, active, onClick }) => (
     </span>
     <span
       className={clsx(
-        'max-w-full truncate text-[11px] leading-4',
-        active ? 'text-base-content font-bold' : 'text-neutral-content font-medium',
+        'whitespace-nowrap text-[11px] font-medium leading-4',
+        active ? 'text-base-content' : 'text-neutral-content',
       )}
     >
       {label}
@@ -74,7 +75,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
 
   const viewState = getViewState(bookKey);
-  // 6 + 30 + 2 + 16 + 10 = 64 px above the safe area: the panels open right on top.
+  // 6 + 30 + 2 + 16 + 10 = 64 px above the safe area (barPlace.ts counts on it).
   const navPadding = isMobile ? `${gridInsets.bottom * 0.33 + 10}px` : '0px';
   const iconClass = 'h-5 w-5';
 
@@ -83,7 +84,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       className={clsx(
         // A glass dock floating off the screen's edges (Lis et Lead's look).
         'lel-glass not-eink:mx-3 not-eink:mb-2 not-eink:w-auto not-eink:rounded-[1.75rem]',
-        'eink:bg-base-100 eink:w-full z-30 mt-auto flex justify-between px-2 pt-1.5',
+        'eink:bg-base-100 eink:w-full z-30 mt-auto flex justify-between px-1.5 pt-1.5',
         'eink:border-base-content eink:border-t',
         !forceMobileLayout && 'sm:hidden',
       )}
@@ -94,7 +95,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       }}
     >
       {isSideBarVisible && isSideBarPinned ? null : (
-        <Tab
+        <DockTab
           label={_('Contents')}
           tuto='sommaire'
           icon={<IconContents aria-hidden='true' className={iconClass} />}
@@ -102,26 +103,26 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           onClick={() => onSetActionTab('toc')}
         />
       )}
-      <Tab
+      <DockTab
         label={_('Theme')}
         icon={<IconTheme aria-hidden='true' className={iconClass} />}
         active={actionTab === 'color'}
         onClick={() => onSetActionTab('color')}
       />
-      <Tab
+      <DockTab
         label={_('Progress')}
         icon={<IconProgress aria-hidden='true' className={iconClass} />}
         active={actionTab === 'progress'}
         onClick={() => onSetActionTab('progress')}
       />
-      <Tab
+      <DockTab
         label={_('Text')}
         tuto='texte'
         icon={<IconText aria-hidden='true' className={iconClass} />}
         active={actionTab === 'font'}
         onClick={() => onSetActionTab('font')}
       />
-      <Tab
+      <DockTab
         label={_('Listen')}
         tuto='ecouter'
         icon={<IconListen aria-hidden='true' className={iconClass} />}

@@ -2,7 +2,7 @@ import React from 'react';
 import { getLocale } from '@/utils/misc';
 import { useTranslation } from '@/hooks/useTranslation';
 import { RATE_PRESETS, formatRate } from '@/utils/ttsPlayer';
-import { Card, Choice } from './parts';
+import { Card, Choice } from '../parts';
 import SpeedWheel from './SpeedWheel';
 
 const SpeedTab: React.FC<{ rate: number; haptics?: boolean; onChange: (rate: number) => void }> = ({

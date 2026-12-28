@@ -1,18 +1,24 @@
+import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
-import Popup from '@/components/Popup';
 import { Position } from '@/utils/sel';
 import { useAuth } from '@/context/AuthContext';
+import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTranslator } from '@/hooks/useTranslator';
 import { TRANSLATOR_LANGS } from '@/services/constants';
+import { ReadSettings } from '@/types/settings';
 import {
   UseTranslatorOptions,
   getTranslatorDisplayLabel,
   getTranslators,
   isTranslatorAvailable,
 } from '@/services/translators';
-import Select from '@/components/Select';
+import { saveSysSettings } from '@/helpers/settings';
+import { getLocale } from '@/utils/misc';
+import { SettingsSelect } from '@/components/settings/primitives';
+import { Card } from '../parts';
+import WordSheet from './WordSheet';
 
 const notSupportedLangs = [''];
 
@@ -49,13 +55,13 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
 }) => {
   const _ = useTranslation();
   const { token } = useAuth();
-  const { settings, setSettings } = useSettingsStore();
+  const { envConfig } = useEnv();
+  const { settings } = useSettingsStore();
   const [providers, setProviders] = useState<TranslatorType[]>([]);
   const [sourceLang, setSourceLang] = useState('AUTO');
   const [targetLang, setTargetLang] = useState(settings.globalReadSettings.translateTargetLang);
   const [provider, setProvider] = useState(settings.globalReadSettings.translationProvider);
   const [translation, setTranslation] = useState<string | null>(null);
-  const [detectedSourceLang, setDetectedSourceLang] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,13 +71,19 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
     targetLang,
   } as UseTranslatorOptions);
 
+  // Kept for the next word, and for the next time the app is opened.
+  const remember = (choice: Partial<ReadSettings>) =>
+    saveSysSettings(envConfig, 'globalReadSettings', {
+      ...useSettingsStore.getState().settings.globalReadSettings,
+      ...choice,
+    });
+
   const handleSourceLangChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     setSourceLang(event.target.value);
   };
 
   const handleTargetLangChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    settings.globalReadSettings.translateTargetLang = event.target.value;
-    setSettings(settings);
+    remember({ translateTargetLang: event.target.value });
     setTargetLang(event.target.value);
   };
 
@@ -83,8 +95,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
     const selectedTranslator =
       availableTranslators.find((t) => t.name === requestedProvider) || availableTranslators[0]!;
     if (selectedTranslator) {
-      settings.globalReadSettings.translationProvider = selectedTranslator.name;
-      setSettings(settings);
+      remember({ translationProvider: selectedTranslator.name });
       setProvider(selectedTranslator.name);
     }
   };
@@ -111,16 +122,12 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
         const input = text.replaceAll('\n', '').trim();
         const result = await translate([input]);
         const translatedText = result[0];
-        const detectedSource = null;
 
         if (!translatedText) {
           throw new Error('No translation found');
         }
 
         setTranslation(translatedText);
-        if (sourceLang === 'AUTO' && detectedSource) {
-          setDetectedSourceLang(detectedSource);
-        }
       } catch (err) {
         console.error(err);
         if (!token) {
@@ -137,85 +144,75 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, token, sourceLang, targetLang, provider, translate]);
 
+  // « Langue du système » said nothing: the language itself is written.
+  const locale = getLocale();
+  const deviceLang = [locale, locale.split('-')[0]!].find((code) => code in translatorLangs);
+  const langOptions = Object.entries(translatorLangs)
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([code, name]) => ({ value: code, label: name }));
+
   return (
-    <div>
-      <Popup
-        trianglePosition={trianglePosition}
-        width={popupWidth}
-        minHeight={popupHeight}
-        maxHeight={720}
-        position={position}
-        className='not-eink:text-white grid h-full select-text grid-rows-[1fr,auto,1fr] bg-gray-600'
-        triangleClassName='text-gray-600'
-        onDismiss={onDismiss}
-      >
-        <div className='overflow-y-auto p-4 font-sans'>
-          <div className='mb-2 flex items-center justify-between'>
-            <h1 className='text-sm font-normal'>{_('Original Text')}</h1>
-            <Select
-              className='not-eink:bg-gray-600 not-eink:text-white eink:bg-base-100'
+    <WordSheet
+      title={_('Translation')}
+      sheetHeight={Math.max(420, Math.min(620, 380 + Math.ceil(text.length / 38) * 48))}
+      position={position}
+      trianglePosition={trianglePosition}
+      popupWidth={popupWidth}
+      popupHeight={popupHeight}
+      onDismiss={onDismiss}
+    >
+      <div className='flex flex-col gap-3'>
+        <section className='px-1'>
+          <div className='flex min-h-9 items-center justify-between gap-3'>
+            <h3 className='shrink-0 text-[13px] font-medium opacity-60'>{_('Original Text')}</h3>
+            <SettingsSelect
+              ariaLabel={_('Original Text')}
               value={sourceLang}
               onChange={handleSourceLangChange}
-              options={[
-                { value: 'AUTO', label: _('Auto Detect') },
-                ...Object.entries(translatorLangs)
-                  .sort((a, b) => a[1].localeCompare(b[1]))
-                  .map(([code, name]) => {
-                    const label =
-                      detectedSourceLang && sourceLang === 'AUTO' && code === 'AUTO'
-                        ? `${translatorLangs[detectedSourceLang] || detectedSourceLang} ` +
-                          _('(detected)')
-                        : name;
-                    return { value: code, label };
-                  }),
-              ]}
+              options={[{ value: 'AUTO', label: _('Auto Detect') }, ...langOptions]}
             />
           </div>
-          <p className='not-eink:text-white/90 text-base'>{text}</p>
-        </div>
-
-        <div className='mx-4 flex-shrink-0 border-t border-gray-500/30'></div>
-
-        <div className='overflow-y-auto px-4 pb-8 pt-4 font-sans'>
-          <div className='mb-2 flex items-center justify-between'>
-            <h2 className='text-sm font-normal'>{_('Translated Text')}</h2>
-            <Select
-              className='not-eink:bg-gray-600 not-eink:text-white eink:bg-base-100'
-              value={targetLang}
+          <p dir='auto' className='select-text text-[15px] leading-relaxed opacity-80'>
+            {text}
+          </p>
+        </section>
+        <Card className='!pt-2'>
+          <div className='flex min-h-9 items-center justify-between gap-3'>
+            <h3 className='shrink-0 text-[13px] font-medium opacity-60'>{_('Translated Text')}</h3>
+            <SettingsSelect
+              ariaLabel={_('Translated Text')}
+              value={targetLang || deviceLang || ''}
               onChange={handleTargetLangChange}
               options={[
-                { value: '', label: _('System Language') },
-                ...Object.entries(translatorLangs)
-                  .sort((a, b) => a[1].localeCompare(b[1]))
-                  .map(([code, name]) => ({ value: code, label: name })),
+                ...(deviceLang ? [] : [{ value: '', label: _('System Language') }]),
+                ...langOptions,
               ]}
             />
           </div>
-          {loading ? (
-            <p className='text-base italic text-gray-500'>{_('Loading...')}</p>
-          ) : (
-            <div>
-              {error ? (
-                <p className='text-base text-red-600'>{error}</p>
-              ) : (
-                <p className='not-eink:text-white/90 text-base'>
-                  {translation || _('No translation available.')}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-        <div className='absolute bottom-0 flex h-8 w-full items-center justify-between px-4'>
-          <div className='line-clamp-1 text-xs opacity-60'>
-            {provider &&
-              !loading &&
-              !error &&
-              _('Translated by {{provider}}.', {
-                provider: providers.find((p) => p.name === provider)?.label,
-              })}
+          <div aria-live='polite' aria-busy={loading}>
+            {loading ? (
+              <div className='flex flex-col gap-2.5 py-1.5'>
+                <span className='sr-only'>{_('Loading...')}</span>
+                <span className='bg-base-content/10 h-4 w-full rounded-full motion-safe:animate-pulse' />
+                <span className='bg-base-content/10 h-4 w-3/5 rounded-full motion-safe:animate-pulse' />
+              </div>
+            ) : (
+              <p
+                dir='auto'
+                className={clsx(
+                  'select-text leading-relaxed',
+                  error ? 'text-[15px]' : 'text-lg font-medium',
+                )}
+              >
+                {error || translation || _('No translation available.')}
+              </p>
+            )}
           </div>
-          <Select
-            className='not-eink:bg-gray-600 not-eink:text-white eink:bg-base-100'
+        </Card>
+        <div className='flex min-h-9 items-center justify-between gap-3 px-1'>
+          <h3 className='shrink-0 text-[13px] font-medium opacity-60'>{_('Translated by')}</h3>
+          <SettingsSelect
+            ariaLabel={_('Translation Service')}
             value={provider}
             onChange={handleProviderChange}
             options={providers.map(({ name: value, label, disabled }) => ({
@@ -225,8 +222,8 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
             }))}
           />
         </div>
-      </Popup>
-    </div>
+      </div>
+    </WordSheet>
   );
 };
 

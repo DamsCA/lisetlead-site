@@ -186,7 +186,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
         disabled={viewMode === 'list'}
         siblings={
           <NumberInput
-            className='!h-10 !p-0 !pe-1 !ps-0'
+            className='!h-10 !min-h-0 !p-0 !pe-1 !ps-0'
             inputClassName={`!p-0 text-center text-base sm:text-sm !w-10 !h-6 !pe-0 ${autoColumns ? 'opacity-50' : ''}`}
             label={''}
             value={columns}

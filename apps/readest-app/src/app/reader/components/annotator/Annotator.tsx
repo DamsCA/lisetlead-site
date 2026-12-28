@@ -74,6 +74,7 @@ import { annotationToolButtons } from './AnnotationTools';
 import AnnotationRangeEditor from './AnnotationRangeEditor';
 import SelectionRangeEditor from './SelectionRangeEditor';
 import AnnotationPopup from './AnnotationPopup';
+import { toolbarSize } from './toolbarSize';
 import DictionaryPopup from './DictionaryPopup';
 import DictionarySheet from './DictionarySheet';
 import TranslatorPopup from './TranslatorPopup';
@@ -205,19 +206,21 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets }> = ({
   const proofreadPopupHeight = Math.min(200, maxHeight);
   const canShare = canShareText(appService);
   // The toolbar is now customizable, so size the selection popup to the number
-  // of visible tools (responsive) up to a max — otherwise a 2-tool toolbar
-  // renders a sparse, full-width bar. Annotated selections keep the max width
-  // since they show the wider highlight options / notes instead of the buttons.
+  // of visible tools up to a max — otherwise a 2-tool toolbar renders a sparse,
+  // full-width bar. An annotated selection has its highlight options on top.
+  // Vertical text keeps the narrow bar of icons.
   const annotPopupMaxWidth = Math.min(useResponsiveSize(300), maxWidth);
   const annotPopupToolSize = useResponsiveSize(44);
   const visibleToolCount = getToolbarToolTypes(
     viewSettings.annotationToolbarItems,
     canShare,
   ).length;
-  const annotPopupWidth = selection?.annotated
+  const toolbarCard = toolbarSize(visibleToolCount, !!selection?.annotated, maxWidth);
+  const verticalBarWidth = selection?.annotated
     ? annotPopupMaxWidth
     : Math.min(Math.max(visibleToolCount, 1) * annotPopupToolSize, annotPopupMaxWidth);
-  const annotPopupHeight = useResponsiveSize(44);
+  const annotPopupWidth = viewSettings.vertical ? verticalBarWidth : toolbarCard.width;
+  const annotPopupHeight = viewSettings.vertical ? annotPopupToolSize : toolbarCard.height;
   const androidSelectionHandlerHeight = 0;
 
   // Reposition popups on scroll without dismissing them
@@ -1634,6 +1637,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets }> = ({
       case 'highlight':
         return {
           tooltipText: selectionAnnotated ? _('Delete Highlight') : _(label),
+          caption: selectionAnnotated ? _('Delete') : _(label),
           Icon: selectionAnnotated ? RiDeleteBinLine : Icon,
           onClick: handleHighlight,
         };

@@ -23,7 +23,7 @@ import { SLEEP_CHAPTER_END, SleepState } from '@/utils/sleepTimer';
 import { ChapterLine } from '@/utils/ttsChapter';
 import { baseLang, mergeVoiceGroups } from '@/utils/voiceMenu';
 import { clampRate, formatDuration, formatRate } from '@/utils/ttsPlayer';
-import { PLAY_CLASS, Card, RoundButton } from './parts';
+import { PLAY_CLASS, Card, RoundButton } from '../parts';
 import type { PlayerTab } from './TTSBar';
 import ChapterTimeline from './ChapterTimeline';
 import SpeedTab from './SpeedTab';

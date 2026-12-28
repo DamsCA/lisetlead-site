@@ -440,7 +440,7 @@ const Notebook: React.FC = ({}) => {
             <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
         ) : isNotesTabEmpty ? (
-          <div className='flex flex-grow items-center justify-center overflow-y-auto px-3'>
+          <div className='flex flex-grow items-center justify-center overflow-y-auto px-4'>
             <EmptyState
               Icon={RiQuillPenLine}
               label={_('No Notes')}
@@ -448,7 +448,7 @@ const Notebook: React.FC = ({}) => {
             />
           </div>
         ) : (
-          <div className='flex-grow overflow-y-auto px-3'>
+          <div className='flex-grow overflow-y-auto px-4'>
             {isSearchBarVisible && searchResults && !hasSearchResults && hasAnyNotes && (
               <div className='flex h-32 items-center justify-center text-gray-500'>
                 <p className='font-size-sm text-center'>{_('No notes match your search')}</p>
@@ -456,7 +456,7 @@ const Notebook: React.FC = ({}) => {
             )}
             <div dir='ltr'>
               {filteredExcerptNotes.length > 0 && (
-                <p className='content font-size-base'>
+                <p className='pt-3 text-sm font-semibold'>
                   {_('Excerpts')}
                   {isSearchBarVisible && searchResults && (
                     <span className='font-size-xs ml-2 text-gray-500'>
@@ -477,7 +477,7 @@ const Notebook: React.FC = ({}) => {
                         handleEditNote(item, true);
                       }
                     }}
-                    className='booknote-item collapse-arrow border-base-300 bg-base-100 collapse border'
+                    className='booknote-item collapse-arrow bg-base-content/[0.045] collapse rounded-2xl'
                   >
                     <div
                       className={clsx(
@@ -512,7 +512,7 @@ const Notebook: React.FC = ({}) => {
             </ul>
             <div dir='ltr'>
               {(notebookNewAnnotation || filteredAnnotationNotes.length > 0) && (
-                <p className='content font-size-base'>
+                <p className='pt-3 text-sm font-semibold'>
                   {_('Notes')}
                   {isSearchBarVisible && searchResults && filteredAnnotationNotes.length > 0 && (
                     <span className='font-size-xs ml-2 text-gray-500'>

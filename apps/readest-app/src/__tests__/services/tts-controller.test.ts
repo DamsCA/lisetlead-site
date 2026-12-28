@@ -1600,6 +1600,72 @@ describe('TTSController', () => {
     });
   });
 
+  // A finger on the chapter's line, « Lire cette page ».
+  describe('readFrom', () => {
+    const sentence = (text: string) => `<speak><mark name="0"/>${text}</speak>`;
+
+    test('goes on reading from the place chosen when the voice was reading', async () => {
+      await controller.initViewTTS(0);
+      const from = vi.spyOn(controller, 'wordsFrom').mockResolvedValue(sentence('further on'));
+      const heard: string[] = [];
+      controller.ttsClient.speak = vi.fn(async function* (
+        ssml: string,
+        signal: AbortSignal,
+        preload?: boolean,
+      ) {
+        if (!preload) heard.push(ssml);
+        await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+      }) as unknown as TTSClient['speak'];
+      controller.state = 'playing';
+
+      const place = new Range();
+      await controller.readFrom({ index: 0, range: place });
+      await vi.waitFor(() => expect(heard).toEqual([sentence('further on')]));
+      expect(from).toHaveBeenCalledWith(place);
+      expect(controller.state).toBe('playing');
+    });
+
+    test('waits there, without a sound, when the voice was paused', async () => {
+      await controller.initViewTTS(0);
+      vi.spyOn(controller, 'wordsFrom').mockResolvedValue(sentence('further on'));
+      const marks: string[] = [];
+      controller.addEventListener('tts-speak-mark', (e) => {
+        marks.push((e as CustomEvent).detail.name);
+      });
+      controller.state = 'paused';
+
+      await controller.readFrom({ index: 0, range: new Range() });
+      expect(controller.ttsClient.speak).not.toHaveBeenCalled();
+      expect(marks).toEqual(['0']);
+      expect(controller.state).toBe('forward-paused');
+    });
+
+    test('keeps only the last place when the finger moves on quickly', async () => {
+      await controller.initViewTTS(0);
+      vi.spyOn(controller, 'wordsFrom').mockImplementation(async (range) =>
+        sentence(String((range as unknown as { at: string }).at)),
+      );
+      const heard: string[] = [];
+      controller.ttsClient.speak = vi.fn(async function* (
+        ssml: string,
+        signal: AbortSignal,
+        preload?: boolean,
+      ) {
+        if (!preload) heard.push(ssml);
+        await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+      }) as unknown as TTSClient['speak'];
+      controller.state = 'playing';
+
+      const at = (place: string) => ({ at: place }) as unknown as Range;
+      await Promise.all([
+        controller.readFrom({ index: 0, range: at('one') }),
+        controller.readFrom({ index: 0, range: at('two') }),
+      ]);
+      await vi.waitFor(() => expect(heard).toHaveLength(1));
+      expect(heard[0]).toContain('two');
+    });
+  });
+
   describe('extends EventTarget', () => {
     test('is an instance of EventTarget', () => {
       expect(controller instanceof EventTarget).toBe(true);

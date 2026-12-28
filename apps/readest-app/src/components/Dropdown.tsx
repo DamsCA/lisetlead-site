@@ -121,7 +121,9 @@ const Dropdown: React.FC<DropdownProps> = ({
   return (
     <div ref={containerRef} className={clsx('dropdown-container flex', containerClassName)}>
       {isOpen && <Overlay onDismiss={() => setIsDropdownOpen(false)} />}
-      <div className={clsx('relative', isOpen && 'z-50')}>
+      {/* A column: as a line of text, the button hung a few pixels under its
+          neighbours. */}
+      <div className={clsx('relative flex flex-col', isOpen && 'z-50')}>
         <button
           tabIndex={0}
           aria-haspopup='menu'

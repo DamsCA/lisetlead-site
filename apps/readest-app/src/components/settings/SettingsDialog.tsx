@@ -13,6 +13,7 @@ import {
 } from '@/components/icons/lisetlead';
 import React, { useEffect, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
+import { useThemeStore } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -66,6 +67,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const closeIconSize = useResponsiveSize(16);
+  const { safeAreaInsets } = useThemeStore();
   const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -315,20 +317,22 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const currentPanel = tabConfig.find((tab) => tab.tab === activePanel);
 
   const windowControls = (
-    <div className='flex h-full items-center justify-end gap-x-2'>
+    <div className='flex h-full items-center justify-end sm:gap-x-2'>
       <button
         onClick={handleOpenCommandPalette}
         aria-label={_('Search Settings')}
         title={`${_('Search Settings')} (${getCommandPaletteShortcut()})`}
-        className='btn btn-ghost flex h-8 min-h-8 w-8 items-center justify-center p-0'
+        className='btn btn-ghost flex h-10 min-h-10 w-10 items-center justify-center p-0 sm:h-8 sm:min-h-8 sm:w-8'
       >
-        <IconSearch />
+        <IconSearch className='h-[1.15rem] w-[1.15rem] sm:h-[1em] sm:w-[1em]' />
       </button>
       <Dropdown
         label={_('Settings Menu')}
         className='dropdown-bottom dropdown-end'
-        buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0 flex items-center justify-center'
-        toggleButton={<PiDotsThreeVerticalBold />}
+        buttonClassName='btn btn-ghost h-10 min-h-10 w-10 p-0 flex items-center justify-center sm:h-8 sm:min-h-8 sm:w-8'
+        toggleButton={
+          <PiDotsThreeVerticalBold className='h-5 w-5 sm:h-[1em] sm:w-[1em]' aria-hidden='true' />
+        }
       >
         <DialogMenu
           bookKey={bookKey}
@@ -369,32 +373,31 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       // scrollbars vanish on Android/iOS webviews, so use OverlayScrollbars
       // to keep a visible, theme-aware track on every platform.
       useOverlayScroll
+      contentClassName='max-sm:!px-4'
       header={
         <div className='flex w-full flex-col items-center'>
-          <div className='-mt-2 flex w-full items-center justify-center pb-2 sm:hidden'>
+          <div className='-mt-2 flex h-10 w-full items-center justify-center sm:hidden'>
             <button
               tabIndex={-1}
               aria-label={_('Close')}
               onClick={handleClose}
               className={
-                'btn btn-ghost btn-circle absolute left-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-none'
+                'btn btn-ghost btn-circle absolute left-1 flex h-10 min-h-10 w-10 !bg-transparent focus:outline-none'
               }
             >
-              {isRtl ? <MdArrowForwardIos /> : <MdArrowBackIosNew />}
+              {isRtl ? <MdArrowForwardIos size={18} /> : <MdArrowBackIosNew size={18} />}
             </button>
             <div className='tab-title flex text-base font-semibold'>
               {currentPanel?.label || ''}
             </div>
-            <div className='absolute right-3'>{windowControls}</div>
+            <div className='absolute right-1'>{windowControls}</div>
           </div>
-          <div className='flex w-full flex-row items-center justify-between'>
+          <div className='flex w-full flex-row items-center justify-between px-2 pt-2 sm:px-0 sm:pt-0'>
             <div
               ref={tabsRef}
               role='group'
               aria-label={_('Settings Panels') + ' - ' + (currentPanel?.label || '')}
-              className={clsx(
-                'dialog-tabs ms-1 flex h-10 w-full items-center gap-1 overflow-x-auto sm:ms-0',
-              )}
+              className={clsx('dialog-tabs flex h-10 w-full items-center gap-1 overflow-x-auto')}
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
               {tabConfig
@@ -406,12 +409,14 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                     tabIndex={0}
                     title={label}
                     className={clsx(
-                      'btn btn-ghost text-base-content btn-sm gap-1 px-2 max-[350px]:px-1',
+                      'btn btn-ghost text-base-content btn-sm gap-1',
+                      // On a phone the tabs share the width: all of them in sight, evenly spaced.
+                      'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-0 max-sm:px-0 sm:px-2',
                       activePanel === tab ? 'btn-active' : '',
                     )}
                     onClick={() => handleSetActivePanel(tab)}
                   >
-                    <Icon className='mr-0' />
+                    <Icon className='mr-0 max-sm:h-[1.2rem] max-sm:w-[1.2rem]' />
                     <span
                       className={clsx(
                         window.innerWidth < 640 && 'hidden',
@@ -442,6 +447,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     >
       <div
         ref={panelRef}
+        style={{ paddingBottom: safeAreaInsets?.bottom || 0 }}
         role='group'
         aria-label={`${_(currentPanel?.label || '')} - ${_('Settings')}`}
       >

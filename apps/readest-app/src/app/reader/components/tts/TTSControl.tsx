@@ -13,8 +13,8 @@ import Dialog from '@/components/Dialog';
 import TTSPanel from './TTSPanel';
 import TTSIcon from './TTSIcon';
 import TTSBar, { PlayerTab } from './TTSBar';
-import { barBottom } from './barPlace';
-import { RoundButton } from './parts';
+import { barBottom } from '../barPlace';
+import { RoundButton } from '../parts';
 
 interface TTSControlProps {
   bookKey: string;
@@ -87,6 +87,8 @@ const TTSControl: React.FC<TTSControlProps> = ({
       if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
     };
   }, [hoveredBookKey]);
+
+  const stop = () => eventDispatcher.dispatch('tts-stop', { bookKey });
 
   const openPanel = (next?: PlayerTab) => {
     if (tts.isTTSActive) tts.refreshTtsLang();
@@ -169,6 +171,7 @@ const TTSControl: React.FC<TTSControlProps> = ({
           visible={barVisible}
           bottom={bottom}
           onTogglePlay={tts.handleTogglePlay}
+          onStop={stop}
           onBackward={tts.handleBackward}
           onForward={tts.handleForward}
           onOpen={openPanel}
@@ -190,7 +193,7 @@ const TTSControl: React.FC<TTSControlProps> = ({
             <h2 className='min-w-0 flex-1 truncate text-sm font-medium opacity-75'>{bookTitle}</h2>
             <button
               type='button'
-              onClick={() => eventDispatcher.dispatch('tts-stop', { bookKey })}
+              onClick={stop}
               className='bg-base-content/[0.07] eink:border eink:border-base-content flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium active:scale-95'
             >
               <IconStop size={14} />

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   IconBooksRead,
   IconCrown,
@@ -78,6 +78,21 @@ const FEU = '#ff9a3d';
 
 /** A name is written whole: on a second line rather than cut. */
 const NOM = 'font-display font-bold [overflow-wrap:anywhere] text-balance';
+
+/** The parts of a name that must not be cut: « Jean_Marc » can only break after its « _ ». */
+const morceaux = (texte: string) => texte.match(/[^\s_.-]*[\s_.-]?/g)?.filter(Boolean) ?? [texte];
+const plusLong = (texte: string) => Math.max(...morceaux(texte).map((m) => m.trim().length));
+
+const NomEntier = ({ ligne }: { ligne: { pseudo: string | null } }) => (
+  <>
+    {morceaux(nom(ligne)).map((m, i) => (
+      <Fragment key={i}>
+        {i > 0 && <wbr />}
+        {m}
+      </Fragment>
+    ))}
+  </>
+);
 
 const ClassementDefi = ({ children }: { children?: ReactNode }) => {
   const [donnees, setDonnees] = useState<Reponse | null>(null);
@@ -270,8 +285,12 @@ const Visage = ({
 
 const Medaille = ({ rang, fond }: { rang: number; fond: string }) => (
   <span
-    className='font-display absolute -bottom-2.5 left-1/2 flex h-7 min-w-7 -translate-x-1/2 items-center justify-center rounded-full px-1 text-[15px] font-bold leading-none text-[#101728]'
-    style={{ background: MEDAILLES[rang - 1], boxShadow: `0 0 0 4px ${fond}` }}
+    className={clsx(
+      'font-display absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full px-1 font-bold leading-none text-[#101728]',
+      // Under the letter of the smaller portraits, not over it.
+      rang === 1 ? '-bottom-2.5 h-7 min-w-7 text-[15px]' : '-bottom-3 h-6 min-w-6 text-[13px]',
+    )}
+    style={{ background: MEDAILLES[rang - 1], boxShadow: `0 0 0 ${rang === 1 ? 4 : 3}px ${fond}` }}
   >
     {rang}
   </span>
@@ -285,21 +304,31 @@ const chiffres = (l: Omit<Ligne, 'rang'>) => {
       Icone: IconFlame,
       couleur: serie > 0 ? FEU : undefined,
       valeur: String(serie),
+      court: 'Série',
       legende: serie > 1 ? 'jours d’affilée' : 'jour d’affilée',
     },
     {
       Icone: IconDaysRead,
       valeur: String(l.joursLus),
+      court: l.joursLus > 1 ? 'Jours lus' : 'Jour lu',
       legende: l.joursLus > 1 ? 'jours de lecture' : 'jour de lecture',
     },
     {
       Icone: IconBooksRead,
       valeur: String(l.livres),
+      court: l.livres > 1 ? 'Livres' : 'Livre',
       legende: l.livres > 1 ? 'livres terminés' : 'livre terminé',
     },
     ...(l.minutes === undefined
       ? []
-      : [{ Icone: IconReadingTime, valeur: duree(l.minutes), legende: 'de lecture' }]),
+      : [
+          {
+            Icone: IconReadingTime,
+            valeur: duree(l.minutes),
+            court: 'Temps lu',
+            legende: 'de lecture',
+          },
+        ]),
   ];
 };
 
@@ -315,7 +344,15 @@ const Premier = ({ ligne }: { ligne: Ligne }) => (
       <Visage ligne={ligne} taille='h-20 w-20 text-4xl' anneau={MEDAILLES[0]} />
       <Medaille rang={1} fond='#2c478d' />
     </span>
-    <p className={clsx(NOM, 'mt-5 text-[1.9rem] leading-[1.08] sm:text-4xl')}>{nom(ligne)}</p>
+    <p
+      className={clsx(
+        NOM,
+        'mt-5 leading-[1.08] sm:text-4xl',
+        plusLong(nom(ligne)) > 15 ? 'text-[1.5rem]' : 'text-[1.9rem]',
+      )}
+    >
+      <NomEntier ligne={ligne} />
+    </p>
     <p className='mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1'>
       <span className='font-display text-xl font-bold tabular-nums text-[#e8c06a]'>
         {enPoints(ligne.points)}
@@ -323,16 +360,19 @@ const Premier = ({ ligne }: { ligne: Ligne }) => (
       {ligne.moi && <CestVous />}
     </p>
     <ul className='mt-4 grid w-full auto-cols-fr grid-flow-col rounded-2xl bg-[#0b1120]/45 py-3'>
-      {chiffres(ligne).map(({ Icone, couleur, valeur, legende }) => (
+      {chiffres(ligne).map(({ Icone, couleur, valeur, court, legende }) => (
         <li
           key={legende}
+          title={`${valeur} ${legende}`}
           className='flex min-w-0 flex-col items-center border-s border-white/10 px-1 first:border-s-0'
         >
           <Icone size={20} aria-hidden='true' style={{ color: couleur ?? '#aebfe6' }} />
           <span className='font-display mt-1 whitespace-nowrap text-lg font-bold leading-tight tabular-nums'>
             {valeur}
           </span>
-          <span className='text-[11px] leading-tight text-[#f3ecdd]/75'>{legende}</span>
+          <span className='mt-0.5 whitespace-nowrap text-[11px] leading-tight text-[#f3ecdd]/75'>
+            {court}
+          </span>
         </li>
       ))}
     </ul>
@@ -346,7 +386,19 @@ const Suivant = ({ ligne }: { ligne: Ligne }) => (
       <Visage ligne={ligne} taille='h-14 w-14 text-2xl' anneau={MEDAILLES[ligne.rang - 1]} />
       <Medaille rang={ligne.rang} fond='#1a2a55' />
     </span>
-    <p className={clsx(NOM, 'mt-4 text-lg leading-tight')}>{nom(ligne)}</p>
+    <p
+      className={clsx(
+        NOM,
+        'mt-[1.125rem] leading-tight',
+        plusLong(nom(ligne)) > 13
+          ? 'text-sm sm:text-lg'
+          : plusLong(nom(ligne)) > 10
+            ? 'text-base sm:text-lg'
+            : 'text-lg',
+      )}
+    >
+      <NomEntier ligne={ligne} />
+    </p>
     {ligne.moi && (
       <p className='mt-1'>
         <CestVous />
@@ -388,11 +440,19 @@ const Rangee = ({ ligne }: { ligne: Ligne }) => (
     <Visage ligne={ligne} taille='h-10 w-10 text-lg' />
     <div className='min-w-0 flex-1'>
       <p className='font-semibold leading-snug [overflow-wrap:anywhere]'>
-        {nom(ligne)} {ligne.moi && <CestVous clair />}
+        <NomEntier ligne={ligne} /> {ligne.moi && <CestVous clair />}
       </p>
-      <ul className='mt-1 flex items-center gap-3 text-[13px] leading-none tabular-nums text-[#101728]/65'>
+      <ul className='mt-1 flex items-center text-[13px] leading-none tabular-nums text-[#101728]/65'>
         {chiffres({ ...ligne, minutes: undefined }).map(({ Icone, couleur, valeur, legende }) => (
-          <li key={legende} title={`${valeur} ${legende}`} className='flex items-center gap-1'>
+          // One width for each figure: down the list, they stand in columns.
+          <li
+            key={legende}
+            title={`${valeur} ${legende}`}
+            className={clsx(
+              'flex min-w-[2.875rem] items-center gap-1',
+              valeur === '0' && 'text-[#101728]/40',
+            )}
+          >
             <Icone
               size={15}
               aria-hidden='true'
@@ -436,7 +496,7 @@ const MaCarte = ({
   const place = moi.avance
     ? `${enPoints(moi.avance)} d’avance sur le deuxième.`
     : moi.pourPasser && moi.rang
-      ? `Encore ${enPoints(moi.pourPasser)} pour prendre la place du dessus.`
+      ? `Encore ${enPoints(moi.pourPasser)} pour gagner une place.`
       : null;
   return (
     <>

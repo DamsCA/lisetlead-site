@@ -69,6 +69,7 @@ const SegmentedControl = <T extends string | number>({
             role='radio'
             aria-checked={selected}
             aria-label={option.ariaLabel}
+            title={option.ariaLabel}
             disabled={optionDisabled}
             onClick={() => {
               if (!selected) onChange(option.value);
@@ -78,7 +79,7 @@ const SegmentedControl = <T extends string | number>({
               fullWidth && 'flex-1',
               sizeClasses,
               selected
-                ? 'bg-primary text-primary-content shadow-sm'
+                ? 'eink:bg-base-content eink:text-base-100 bg-[#e8c06a] text-[#101728] shadow-sm'
                 : 'text-base-content/70 hover:text-base-content',
             )}
           >

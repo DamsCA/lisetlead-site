@@ -553,6 +553,63 @@ describe('useTTSControl handleStop resilience (#4676)', () => {
   });
 });
 
+describe('useTTSControl stopped while the voice is on its way', () => {
+  type FakeController = Record<
+    'speak' | 'shutdown' | 'addEventListener' | 'initViewTTS',
+    ReturnType<typeof vi.fn>
+  >;
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+
+  it('does not start to read after all', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const start = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      await settle();
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await start;
+    });
+
+    const controller = ttsControllerInstances[0] as FakeController;
+    expect(controller.initViewTTS).not.toHaveBeenCalled();
+    expect(controller.speak).not.toHaveBeenCalled();
+    // Once at the stop, once more for what opened after it.
+    expect(controller.shutdown).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be started again at once', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const first = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      await settle();
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      const second = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      await settle();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await Promise.all([first, second]);
+    });
+
+    expect(ttsControllerInstances).toHaveLength(2);
+    const [stopped, reading] = ttsControllerInstances as FakeController[];
+    expect(stopped!.speak).not.toHaveBeenCalled();
+    expect(reading!.speak).toHaveBeenCalledTimes(1);
+    // The first one's end must not close the page the second one reads.
+    expect(stopped!.shutdown).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('useTTSControl handleHighlightMark cross-section navigation', () => {
   beforeEach(() => {
     ttsControllerInstances.length = 0;

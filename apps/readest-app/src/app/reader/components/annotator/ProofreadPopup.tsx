@@ -10,8 +10,9 @@ import { ProofreadScope } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import { Position, TextSelection } from '@/utils/sel';
 import { isPunctuationOnly, isWholeWord } from '@/utils/word';
-import Select from '@/components/Select';
-import Popup from '@/components/Popup';
+import { SettingsSelect } from '@/components/settings/primitives';
+import { Card, RoundButton } from '../parts';
+import WordSheet from './WordSheet';
 
 // Text injected by the translator (useTextTranslation) rather than the book's own.
 const isInTranslation = (range?: Range): boolean => {
@@ -19,6 +20,9 @@ const isInTranslation = (range?: Range): boolean => {
   const el = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement;
   return !!el?.closest('.translation-target');
 };
+
+/** These labels also stand before a value (ProofreadRules): here, no colon. */
+const bare = (label: string) => label.replace(/\s*:$/, '');
 
 interface ProofreadPopupProps {
   bookKey: string;
@@ -130,160 +134,118 @@ const ProofreadPopup: React.FC<ProofreadPopupProps> = ({
     { value: 'library', label: _('All occurrences in your library') },
   ];
 
+  const switches = [
+    { label: _('Case sensitive:'), checked: caseSensitive, onChange: setCaseSensitive },
+    {
+      label: _('Whole word:'),
+      checked: isRegex ? false : wholeWord,
+      disabled: isRegex,
+      onChange: setWholeWord,
+    },
+    {
+      label: _('Only for TTS:'),
+      checked: onlyForTTS,
+      // TTS-only rules act on the book's own text; a translation is
+      // spoken as displayed.
+      disabled: scope === 'selection' || inTranslation,
+      onChange: setOnlyForTTS,
+    },
+    { label: _('Regex:'), checked: isRegex, onChange: setIsRegex },
+  ];
+
   return (
-    <div>
-      <Popup
-        trianglePosition={trianglePosition}
-        width={popupWidth}
-        minHeight={popupHeight}
-        position={position}
-        className='not-eink:text-gray-400 flex flex-col justify-between rounded-lg bg-gray-700'
-        triangleClassName='text-gray-700'
-        onDismiss={onDismiss}
-      >
-        <div className='flex flex-col gap-6 p-4'>
-          <div className='not-eink:text-gray-400 flex items-center gap-1 text-xs'>
-            <span className='text-nowrap'>{_('Selected text:')}</span>
-            <span className='not-eink:text-yellow-300 line-clamp-1 flex-1 select-text break-words font-medium'>
-              &quot;{selection?.text || ''}&quot;
-            </span>
-            {onManage && (
-              <button
-                type='button'
-                onClick={onManage}
-                aria-label={_('Proofread Replacement Rules')}
-                title={_('Proofread Replacement Rules')}
-                className='not-eink:text-gray-400 not-eink:hover:bg-gray-600 not-eink:hover:text-white shrink-0 rounded p-1'
-              >
-                <RiListSettingsLine size={16} />
-              </button>
-            )}
-          </div>
-
-          <div className='flex items-center justify-between gap-2'>
-            <label htmlFor='replacement-input' className='text-xs'>
-              {_('Replace with:')}
-            </label>
-            <input
-              ref={inputRef}
-              type='text'
-              value={replacementText}
-              onChange={handleInputChange}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && replacementText) {
-                  handleApply();
-                }
-              }}
-              placeholder={_('Enter text...')}
-              className={clsx(
-                'w-full flex-1 rounded-md p-2 text-sm placeholder-gray-400 focus:outline-none focus:ring-0',
-                'not-eink:bg-gray-600 not-eink:text-white eink:border eink:border-base-content',
-              )}
-            />
-            <button
-              onClick={handleApply}
-              disabled={!replacementText}
-              className={clsx(
-                'btn btn-sm btn-ghost btn-primary disabled:text-base-content/75 text-blue-600 disabled:opacity-75',
-                'bg-transparent hover:bg-transparent disabled:bg-transparent',
-              )}
-            >
-              {_('Apply')}
-            </button>
-          </div>
-        </div>
-
-        <div className='flex flex-wrap items-center gap-4 p-4'>
-          <label className='flex cursor-pointer items-center gap-2'>
-            <span className='line-clamp-1 text-xs' title={_('Case sensitive:')}>
-              {_('Case sensitive:')}
-            </span>
-            <input
-              type='checkbox'
-              className='toggle toggle-sm bg-gray-500 checked:bg-black hover:bg-gray-500 hover:checked:bg-black'
-              style={
-                {
-                  '--tglbg': '#4B5563',
-                } as React.CSSProperties
-              }
-              checked={caseSensitive}
-              onChange={(e) => setCaseSensitive(e.target.checked)}
-            />
+    <WordSheet
+      title={_('Proofread')}
+      action={
+        onManage && (
+          <RoundButton
+            label={_('Proofread Replacement Rules')}
+            onClick={onManage}
+            className='hover:bg-base-content/[0.06] h-10 w-10'
+          >
+            <RiListSettingsLine size={20} />
+          </RoundButton>
+        )
+      }
+      sheetHeight={500}
+      position={position}
+      trianglePosition={trianglePosition}
+      popupWidth={popupWidth}
+      popupHeight={popupHeight}
+      onDismiss={onDismiss}
+    >
+      <div className='flex flex-col gap-3'>
+        <p className='flex items-baseline gap-1.5 px-1 text-[15px]'>
+          <span className='shrink-0 opacity-60'>{_('Selected text:')}</span>
+          <span className='line-clamp-2 min-w-0 select-text break-words font-medium'>
+            &quot;{selection?.text || ''}&quot;
+          </span>
+        </p>
+        <div className='flex items-center gap-2'>
+          <label htmlFor='replacement-input' className='sr-only'>
+            {_('Replace with:')}
           </label>
-
-          <label
+          <input
+            ref={inputRef}
+            id='replacement-input'
+            type='text'
+            value={replacementText}
+            onChange={handleInputChange}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && replacementText) {
+                handleApply();
+              }
+            }}
+            placeholder={_('Enter text...')}
             className={clsx(
-              'flex items-center gap-2',
-              isRegex ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+              'h-11 w-full min-w-0 flex-1 rounded-full px-4 text-base focus:outline-none',
+              'bg-base-content/[0.06] placeholder:text-base-content/50 focus:ring-2 focus:ring-[#e8c06a]',
+              'eink:border eink:border-base-content',
+            )}
+          />
+          <button
+            type='button'
+            onClick={handleApply}
+            disabled={!replacementText}
+            className={clsx(
+              'eink:bg-base-content eink:text-base-100 h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold',
+              'bg-[#e8c06a] text-[#101728] transition-transform active:scale-95 disabled:opacity-40',
             )}
           >
-            <span className='line-clamp-1 text-xs' title={_('Whole word:')}>
-              {_('Whole word:')}
-            </span>
-            <input
-              type='checkbox'
-              disabled={isRegex}
-              className='toggle toggle-sm bg-gray-500 checked:bg-black hover:bg-gray-500 hover:checked:bg-black'
-              style={
-                {
-                  '--tglbg': '#4B5563',
-                } as React.CSSProperties
-              }
-              checked={isRegex ? false : wholeWord}
-              onChange={(e) => setWholeWord(e.target.checked)}
-            />
-          </label>
-
-          <label className='flex cursor-pointer items-center gap-2'>
-            <span className='line-clamp-1 text-xs' title={_('Regex:')}>
-              {_('Regex:')}
-            </span>
-            <input
-              type='checkbox'
-              className='toggle toggle-sm bg-gray-500 checked:bg-black hover:bg-gray-500 hover:checked:bg-black'
-              style={
-                {
-                  '--tglbg': '#4B5563',
-                } as React.CSSProperties
-              }
-              checked={isRegex}
-              onChange={(e) => setIsRegex(e.target.checked)}
-            />
-          </label>
-
-          <label className='flex cursor-pointer items-center gap-2'>
-            <span className='line-clamp-1 text-xs' title={_('Only for TTS:')}>
-              {_('Only for TTS:')}
-            </span>
-            <input
-              type='checkbox'
-              // TTS-only rules act on the book's own text; a translation is
-              // spoken as displayed.
-              disabled={scope === 'selection' || inTranslation}
-              className='toggle toggle-sm bg-gray-500 checked:bg-black hover:bg-gray-500 hover:checked:bg-black'
-              style={
-                {
-                  '--tglbg': '#4B5563',
-                } as React.CSSProperties
-              }
-              checked={onlyForTTS}
-              onChange={(e) => setOnlyForTTS(e.target.checked)}
-            />
-          </label>
+            {_('Apply')}
+          </button>
         </div>
-        <div className='flex flex-1 items-center justify-between gap-2 p-4'>
-          <label htmlFor='scope-select' className='line-clamp-1 text-xs' title={_('Scope:')}>
-            {_('Scope:')}
-          </label>
-          <Select
-            className='not-eink:bg-gray-600 eink:bg-base-100 not-eink:text-white max-w-[85%]'
-            value={scope}
-            onChange={handleScopeChange}
-            options={scopeOptions}
-          />
-        </div>
-      </Popup>
-    </div>
+        <Card className='!px-3 !py-1'>
+          <div className='flex min-h-12 items-center justify-between gap-3'>
+            <span className='shrink-0 text-[15px]'>{bare(_('Scope:'))}</span>
+            <SettingsSelect
+              ariaLabel={_('Scope:')}
+              value={scope}
+              onChange={handleScopeChange}
+              options={scopeOptions}
+            />
+          </div>
+          {switches.map(({ label, checked, disabled, onChange }) => (
+            <label
+              key={label}
+              className={clsx(
+                'border-base-content/[0.07] flex min-h-12 items-center justify-between gap-3 border-t',
+                disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
+              )}
+            >
+              <span className='text-[15px] leading-snug'>{bare(label)}</span>
+              <input
+                type='checkbox'
+                className='toggle shrink-0'
+                checked={checked}
+                disabled={disabled}
+                onChange={(e) => onChange(e.target.checked)}
+              />
+            </label>
+          ))}
+        </Card>
+      </div>
+    </WordSheet>
   );
 };
 

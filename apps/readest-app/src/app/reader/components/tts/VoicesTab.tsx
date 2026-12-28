@@ -10,7 +10,7 @@ import { TTSVoicesGroup } from '@/services/tts';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { useTranslation } from '@/hooks/useTranslation';
 import { languageLabel, voicesForLang } from '@/utils/voiceMenu';
-import { Card } from './parts';
+import { Card } from '../parts';
 
 interface VoicesTabProps {
   /** The languages read aloud, the book's first. */

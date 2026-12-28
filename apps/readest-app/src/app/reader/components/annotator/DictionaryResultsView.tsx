@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdArrowBack, MdChevronRight, MdSettings } from 'react-icons/md';
+import { MdArrowBack, MdChevronRight } from 'react-icons/md';
 import clsx from 'clsx';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+import { IconExpand, IconSettings } from '@/components/icons/lisetlead';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
@@ -21,6 +22,7 @@ import type {
   DictionaryProvider,
   WebSearchEntry,
 } from '@/services/dictionaries/types';
+import { RoundButton } from '../parts';
 
 const isTauri = isTauriAppPlatform();
 
@@ -324,6 +326,8 @@ interface DictionaryResultsHeaderProps {
   canGoBack: boolean;
   goBack: () => void;
   onManage?: () => void;
+  /** A sheet can be closed from its header; a bubble closes when the page is touched. */
+  onClose?: () => void;
 }
 
 export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = ({
@@ -332,36 +336,30 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
   canGoBack,
   goBack,
   onManage,
+  onClose,
 }) => {
   const _ = useTranslation();
   return (
-    <div className={clsx('flex h-8 w-full items-center justify-between px-2', headerClassName)}>
-      <div className='flex h-8 w-8 items-center justify-center'>
+    <div className={clsx('flex h-11 w-full items-center justify-between', headerClassName)}>
+      <div className='flex h-11 w-11 shrink-0 items-center justify-center'>
         {canGoBack ? (
-          <button
-            type='button'
-            aria-label={_('Back')}
-            onClick={goBack}
-            className='btn btn-ghost btn-circle h-8 min-h-8 w-8'
-          >
-            <MdArrowBack size={20} />
-          </button>
+          <RoundButton label={_('Back')} onClick={goBack}>
+            <MdArrowBack size={22} />
+          </RoundButton>
+        ) : onClose ? (
+          <RoundButton label={_('Close')} onClick={onClose}>
+            <IconExpand size={24} />
+          </RoundButton>
         ) : null}
       </div>
       <span data-testid='dict-title' className='line-clamp-1 flex-1 text-center font-bold'>
         {currentWord}
       </span>
-      <div className='flex h-8 w-8 items-center justify-center'>
+      <div className='flex h-11 w-11 shrink-0 items-center justify-center'>
         {onManage ? (
-          <button
-            type='button'
-            aria-label={_('Manage Dictionaries')}
-            title={_('Manage Dictionaries')}
-            onClick={onManage}
-            className='btn btn-ghost btn-square btn-xs text-base-content/60 hover:text-base-content not-eink:hover:bg-base-200/60'
-          >
-            <MdSettings size={16} />
-          </button>
+          <RoundButton label={_('Manage Dictionaries')} onClick={onManage}>
+            <IconSettings size={22} className='opacity-70' />
+          </RoundButton>
         ) : null}
       </div>
     </div>

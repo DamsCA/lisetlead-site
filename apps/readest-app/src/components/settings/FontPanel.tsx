@@ -1,4 +1,3 @@
-import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 
 import {
@@ -28,7 +27,7 @@ import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { saveViewSettings } from '@/helpers/settings';
 import { SettingsPanelPanelProp } from './SettingsDialog';
-import { BoxedList, NavigationRow, SettingLabel, SettingsRow } from './primitives';
+import { BoxedList, NavigationRow, SettingsRow, SettingsSwitchRow } from './primitives';
 import NumberInput from './NumberInput';
 import FontDropdown from './FontDropDown';
 import CustomFonts from './CustomFonts';
@@ -44,7 +43,6 @@ const isSymbolicFontName = (font: string) =>
   /emoji|icons|symbol|dingbats|ornaments|webdings|wingdings|miuiex/i.test(font);
 
 interface FontFaceProps {
-  className?: string;
   family: string;
   label: string;
   options: string[];
@@ -63,7 +61,6 @@ const filterNonFreeFonts = (font: string) => {
 };
 
 const FontFace = ({
-  className,
   family,
   label,
   options,
@@ -74,11 +71,7 @@ const FontFace = ({
 }: FontFaceProps) => {
   const _ = useTranslation();
   return (
-    <div
-      className={clsx('flex h-14 items-center justify-between pe-4', className)}
-      data-setting-id={settingId}
-    >
-      <SettingLabel className='min-w-10'>{label}</SettingLabel>
+    <SettingsRow label={label} data-setting-id={settingId}>
       <FontDropdown
         family={family}
         options={options.map((option) => ({ option, label: _(option) }))}
@@ -87,7 +80,7 @@ const FontFace = ({
         onSelect={onSelect}
         onGetFontFamily={handleFontFaceFont}
       />
-    </div>
+    </SettingsRow>
   );
 };
 
@@ -278,6 +271,13 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrideFont]);
 
+  // Most books carry a font of their own: a font picked here is meant to be seen,
+  // so picking one lays it over the book's.
+  const choose = (set: (font: string) => void) => (font: string) => {
+    set(font);
+    setOverrideFont(true);
+  };
+
   const handleFontFamilyFont = (option: string) => {
     switch (option) {
       case 'Serif':
@@ -301,20 +301,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
 
   return (
     <div className='my-4 w-full space-y-6'>
-      <label
-        data-setting-id='settings.font.overrideBookFont'
-        className='flex cursor-pointer items-center justify-between px-4'
-      >
-        <SettingLabel>{_('Override Book Font')}</SettingLabel>
-        <input
-          type='checkbox'
-          className='toggle'
-          checked={overrideFont}
-          onChange={() => setOverrideFont(!overrideFont)}
-        />
-      </label>
-
-      <BoxedList title={_('Font Size')}>
+      <BoxedList title={_('Text')}>
         <NumberInput
           label={_('Default Font Size')}
           value={defaultFontSize}
@@ -331,9 +318,6 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           max={120}
           data-setting-id='settings.font.minimumFontSize'
         />
-      </BoxedList>
-
-      <BoxedList title={_('Font Weight')} data-setting-id='settings.font.fontWeight'>
         <NumberInput
           label={_('Font Weight')}
           value={fontWeight}
@@ -341,15 +325,22 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           min={100}
           max={900}
           step={100}
+          data-setting-id='settings.font.fontWeight'
         />
       </BoxedList>
 
-      <BoxedList title={_('Font Family')}>
+      <BoxedList title={_('Font')}>
+        <SettingsSwitchRow
+          label={_('Override Book Font')}
+          checked={overrideFont}
+          onChange={() => setOverrideFont(!overrideFont)}
+          data-setting-id='settings.font.overrideBookFont'
+        />
         <SettingsRow label={_('Default Font')} data-setting-id='settings.font.defaultFont'>
           <FontDropdown
             options={fontFamilyOptions}
             selected={defaultFont}
-            onSelect={setDefaultFont}
+            onSelect={choose(setDefaultFont)}
             onGetFontFamily={handleFontFamilyFont}
           />
         </SettingsRow>
@@ -363,16 +354,13 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
             data-setting-id='settings.font.cjkFont'
           />
         )}
-      </BoxedList>
-
-      <BoxedList title={_('Font Face')}>
         <FontFace
           family='serif'
           label={_('Serif Font')}
           options={[...customFonts, ...SERIF_FONTS.filter(filterNonFreeFonts), ...CJK_SERIF_FONTS]}
           moreOptions={sysFonts}
           selected={serifFont}
-          onSelect={setSerifFont}
+          onSelect={choose(setSerifFont)}
           data-setting-id='settings.font.serifFont'
         />
         <FontFace
@@ -385,7 +373,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           ]}
           moreOptions={sysFonts}
           selected={sansSerifFont}
-          onSelect={setSansSerifFont}
+          onSelect={choose(setSansSerifFont)}
           data-setting-id='settings.font.sansSerifFont'
         />
         <FontFace
@@ -397,10 +385,9 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           onSelect={setMonospaceFont}
           data-setting-id='settings.font.monospaceFont'
         />
-      </BoxedList>
-
-      <BoxedList title={_('Custom Fonts')} data-setting-id='settings.font.fonts'>
-        <NavigationRow title={_('Manage Fonts')} onClick={handleManageCustomFonts} />
+        <div data-setting-id='settings.font.fonts'>
+          <NavigationRow title={_('Manage Fonts')} onClick={handleManageCustomFonts} />
+        </div>
       </BoxedList>
     </div>
   );

@@ -84,6 +84,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const previousSectionLabelRef = useRef<string | undefined>(undefined);
   const ttsControllerRef = useRef<TTSController | null>(null);
   const isStartingTTSRef = useRef(false);
+  // The current start: a start whose number is no longer this one was stopped.
+  const startIdRef = useRef(0);
   // Last broadcast playback state, so a follower engaging mid-session can be
   // replayed the current state on demand (see handleTTSSyncRequest).
   const playbackStateRef = useRef<'playing' | 'paused' | 'stopped'>('stopped');
@@ -274,12 +276,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (!bookData || !bookData.book) return;
     const { title, author, coverImageUrl } = bookData.book;
 
+    // The standard voices could not be reached without an account. Said only when
+    // no other voice takes over: a premium voice refused next (401) says it
+    // better, and a voice that does read needs no notice at all.
+    let needsAuth = false;
     const handleNeedAuth = () => {
-      eventDispatcher.dispatch('toast', {
-        message: _('Please log in to use advanced TTS features'),
-        type: 'info',
-        timeout: 5000,
-      });
+      needsAuth = true;
     };
 
     // The voice engine refused the ACCOUNT (no credit, access denied, quota), or
@@ -369,11 +371,13 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
               ? _('quota exceeded')
               : _('access refused');
       eventDispatcher.dispatch('toast', {
-        message: _('{{engine}} voice unavailable ({{reason}}). Reading stopped.', {
-          engine: engine || 'TTS',
-          reason,
-        }),
-        type: 'error',
+        message: needsAuth
+          ? _('Please log in to use advanced TTS features')
+          : _('{{engine}} voice unavailable ({{reason}}). Reading stopped.', {
+              engine: engine || 'TTS',
+              reason,
+            }),
+        type: needsAuth ? 'info' : 'error',
         timeout: 10000,
       });
       // Same path as the Stop button, so every piece of state is unwound the
@@ -815,6 +819,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       // observed with iOS system TTS (Edge TTS was unaffected). See #4676.
       ttsControllerRef.current = null;
       setTtsController(null);
+      // Stopped while the voice was still on its way: that start is over, and a
+      // new one may begin at once.
+      startIdRef.current++;
+      isStartingTTSRef.current = false;
       setIsPlaying(false);
       emitPlaybackState('stopped');
       onRequestHidePanel?.();
@@ -859,6 +867,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // end up creating two TTSController instances that speak simultaneously.
     if (isStartingTTSRef.current) return;
     isStartingTTSRef.current = true;
+    const startId = ++startIdRef.current;
+    const stopped = () => startIdRef.current !== startId;
 
     try {
       const view = getView(bookKey);
@@ -1049,6 +1059,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         followChapterEnd();
 
         await ttsController.init();
+        if (stopped()) {
+          // What it opened after the stop is closed too, unless another reading
+          // has the page by now.
+          if (!ttsControllerRef.current) await ttsController.shutdown().catch(() => {});
+          return;
+        }
         const sharedVoice = (await ourBook) && (await ttsController.readWithSharedBookVoice());
         // The premium voice he picked is refused for now: straight to the
         // standard one, without a word (handleEngineDown said it once).
@@ -1074,6 +1090,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           oneTime && ttsSpeakRange
             ? genSSMLRaw(ttsSpeakRange.toString().trim())
             : await ttsController.wordsFrom(ttsFromRange);
+        if (stopped()) return;
         // A comic, a scanned PDF: said, instead of an icon moving over silence.
         if (!ssml) throw new Error('No words to read aloud from here on');
         const lang = parseSSMLLang(ssml, primaryLang) || 'en';
@@ -1091,16 +1108,17 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         setTtsClientsInitialized(true);
         setTTSEnabled(bookKey, true);
       } catch (error) {
+        console.error(error);
+        if (stopped()) return;
         eventDispatcher.dispatch('toast', {
           message: _('TTS not supported for this document'),
           type: 'error',
         });
-        console.error(error);
         // The icon and the panel go with the voice that did not come.
         await handleStop(bookKey);
       }
     } finally {
-      isStartingTTSRef.current = false;
+      if (!stopped()) isStartingTTSRef.current = false;
     }
   };
 

@@ -89,7 +89,7 @@ describe('ProofreadPopup Component', () => {
     it('should render the case sensitive checkbox', () => {
       const { container } = renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
-      expect(screen.getByText('Case sensitive:')).toBeTruthy();
+      expect(screen.getByText('Case sensitive')).toBeTruthy();
       expect(container.querySelector('input[type="checkbox"]')).toBeTruthy();
     });
 
@@ -276,7 +276,7 @@ describe('ProofreadPopup Component', () => {
     it('should render the regex checkbox (off by default)', () => {
       renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
-      const regexLabel = screen.getByText('Regex:');
+      const regexLabel = screen.getByText('Regex');
       expect(regexLabel).toBeTruthy();
       const checkbox = regexLabel
         .closest('label')!
@@ -288,7 +288,7 @@ describe('ProofreadPopup Component', () => {
     it('should call onConfirm with isRegex true when regex is enabled', async () => {
       renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
-      const regexLabel = screen.getByText('Regex:');
+      const regexLabel = screen.getByText('Regex');
       const regexCheckbox = regexLabel
         .closest('label')!
         .querySelector('input[type="checkbox"]') as HTMLInputElement;

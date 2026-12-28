@@ -1,68 +1,51 @@
-import clsx from 'clsx';
-import { IconLineSpacing, IconMargins } from '@/components/icons/lisetlead';
 import React, { useCallback } from 'react';
+import { IconNext, IconReadingSettings } from '@/components/icons/lisetlead';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { saveViewChoices, saveViewSettings } from '@/helpers/settings';
-import Slider from '@/components/Slider';
+import { getLocale } from '@/utils/misc';
+import { Adjuster } from './Adjuster';
+import { DockPanel } from './DockPanel';
 
-const FONT_SIZE_LIMITS = {
-  MIN: 8,
-  MAX: 30,
-  DEFAULT: 16,
-} as const;
-
-const LINE_HEIGHT_LIMITS = {
-  MIN: 8,
-  MAX: 24,
-  DEFAULT: 16,
-  MULTIPLIER: 10,
-} as const;
-
-const MARGIN_CONSTANTS = {
-  MAX_MARGIN_PX: 88,
-  MAX_GAP_PERCENT: 10,
-  MARGIN_RATIO: 50,
-} as const;
+const FONT_SIZE = { MIN: 8, MAX: 30, DEFAULT: 16 } as const;
+const LINE_HEIGHT = { MIN: 0.8, MAX: 2.4, DEFAULT: 1.6 } as const;
+const MARGIN = { MAX_PX: 88, MAX_GAP_PERCENT: 10, STEP: 10 } as const;
 
 interface FontLayoutPanelProps {
   bookKey: string;
   actionTab: string;
   bottomOffset: string;
-  marginIconSize: number;
   forceMobileLayout: boolean;
 }
+
+/** The page's margins and the gap between its columns, as one share of the most. */
+const marginShare = (marginPx: number, gapPercent: number) => {
+  const share = ((marginPx / MARGIN.MAX_PX + gapPercent / MARGIN.MAX_GAP_PERCENT) / 2) * 100;
+  return Math.min(100, Math.round(share / MARGIN.STEP) * MARGIN.STEP);
+};
 
 export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
   bookKey,
   actionTab,
   bottomOffset,
-  marginIconSize,
   forceMobileLayout,
 }) => {
   const _ = useTranslation();
-  const { envConfig, appService } = useEnv();
-  const { getView, getViewSettings } = useReaderStore();
+  const { envConfig } = useEnv();
+  const { getView, getViewSettings, setHoveredBookKey } = useReaderStore();
+  const { setSettingsDialogBookKey, setSettingsDialogOpen } = useSettingsStore();
   const viewSettings = getViewSettings(bookKey);
   const view = getView(bookKey);
-
-  const handleFontSizeChange = useCallback(
-    (value: number) => {
-      saveViewSettings(envConfig, bookKey, 'defaultFontSize', value);
-    },
-    [envConfig, bookKey],
-  );
 
   const handleMarginChange = useCallback(
     (value: number) => {
       const currentViewSettings = getViewSettings(bookKey);
       if (!currentViewSettings) return;
 
-      const { MAX_MARGIN_PX, MAX_GAP_PERCENT } = MARGIN_CONSTANTS;
-      const marginPx = Math.round((value / 100) * MAX_MARGIN_PX);
-      const gapPercent = Math.round((value / 100) * MAX_GAP_PERCENT);
-
+      const marginPx = Math.round((value / 100) * MARGIN.MAX_PX);
+      const gapPercent = Math.round((value / 100) * MARGIN.MAX_GAP_PERCENT);
       const margins = {
         marginTopPx: marginPx,
         marginBottomPx: marginPx / 2,
@@ -81,74 +64,55 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
     [envConfig, bookKey, view, getViewSettings],
   );
 
-  const handleLineHeightChange = useCallback(
-    (value: number) => {
-      saveViewSettings(envConfig, bookKey, 'lineHeight', value / LINE_HEIGHT_LIMITS.MULTIPLIER);
-    },
-    [envConfig, bookKey],
-  );
-
-  const getMarginProgressValue = useCallback((marginPx: number, gapPercent: number) => {
-    const { MAX_MARGIN_PX, MAX_GAP_PERCENT, MARGIN_RATIO } = MARGIN_CONSTANTS;
-    return (marginPx / MAX_MARGIN_PX + gapPercent / MAX_GAP_PERCENT) * MARGIN_RATIO;
-  }, []);
-
-  const classes = clsx(
-    'footerbar-font-mobile not-eink:bg-base-100 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-5 transition-all',
-    // A sheet rising from the bottom bar, in one piece with it.
-    'rounded-t-[2rem] not-eink:shadow-[0_-16px_40px_rgba(0,0,0,0.12)]',
-    'eink:border-base-content eink:border-t',
-    !forceMobileLayout && 'sm:hidden',
-    actionTab === 'font'
-      ? 'pointer-events-auto translate-y-0 pb-4 pt-8 ease-out'
-      : 'pointer-events-none invisible translate-y-full overflow-hidden pb-0 pt-0 ease-in',
-  );
+  const openSettings = () => {
+    setHoveredBookKey('');
+    setSettingsDialogBookKey(bookKey);
+    setSettingsDialogOpen(true);
+  };
 
   return (
-    <div
-      className={classes}
-      style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
-      }}
+    <DockPanel
+      open={actionTab === 'font'}
+      label={_('Text')}
+      bottomOffset={bottomOffset}
+      forceMobileLayout={forceMobileLayout}
     >
-      <Slider
+      <Adjuster
         label={_('Font Size')}
-        initialValue={viewSettings?.defaultFontSize ?? FONT_SIZE_LIMITS.DEFAULT}
-        bubbleLabel={`${viewSettings?.defaultFontSize ?? FONT_SIZE_LIMITS.DEFAULT}`}
-        minLabel={_('Small')}
-        maxLabel={_('Large')}
-        onChange={handleFontSizeChange}
-        min={FONT_SIZE_LIMITS.MIN}
-        max={FONT_SIZE_LIMITS.MAX}
+        value={viewSettings?.defaultFontSize ?? FONT_SIZE.DEFAULT}
+        min={FONT_SIZE.MIN}
+        max={FONT_SIZE.MAX}
+        step={1}
+        format={String}
+        onChange={(value) => saveViewSettings(envConfig, bookKey, 'defaultFontSize', value)}
       />
-      {/* One under the other: side by side on a phone, each was too narrow
-          for its two labels and its thumb. */}
-      <div className='flex w-full flex-col gap-y-4'>
-        <Slider
-          label={_('Page Margin')}
-          initialValue={getMarginProgressValue(
-            viewSettings?.marginTopPx ?? 44,
-            viewSettings?.gapPercent ?? 5,
-          )}
-          bubbleElement={<IconMargins size={marginIconSize} />}
-          minLabel={_('Small')}
-          maxLabel={_('Large')}
-          step={10}
-          onChange={handleMarginChange}
-        />
-        <Slider
-          label={_('Line Spacing')}
-          initialValue={(viewSettings?.lineHeight ?? 1.6) * LINE_HEIGHT_LIMITS.MULTIPLIER}
-          bubbleElement={<IconLineSpacing size={marginIconSize} />}
-          minLabel={_('Small')}
-          maxLabel={_('Large')}
-          min={LINE_HEIGHT_LIMITS.MIN}
-          max={LINE_HEIGHT_LIMITS.MAX}
-          onChange={handleLineHeightChange}
-        />
-      </div>
-    </div>
+      <Adjuster
+        label={_('Line Spacing')}
+        value={viewSettings?.lineHeight ?? LINE_HEIGHT.DEFAULT}
+        min={LINE_HEIGHT.MIN}
+        max={LINE_HEIGHT.MAX}
+        step={0.1}
+        format={(value) => value.toLocaleString(getLocale(), { minimumFractionDigits: 1 })}
+        onChange={(value) => saveViewSettings(envConfig, bookKey, 'lineHeight', value)}
+      />
+      <Adjuster
+        label={_('Page Margin')}
+        value={marginShare(viewSettings?.marginTopPx ?? 44, viewSettings?.gapPercent ?? 5)}
+        min={0}
+        max={100}
+        step={MARGIN.STEP}
+        format={(value) => `${value} %`}
+        onChange={handleMarginChange}
+      />
+      <button
+        type='button'
+        onClick={openSettings}
+        className='bg-base-content/[0.045] eink:border eink:border-base-content flex h-12 w-full items-center gap-3 rounded-2xl px-4 text-[0.95rem] active:scale-[0.99]'
+      >
+        <IconReadingSettings size={20} aria-hidden='true' className='shrink-0' />
+        <span className='min-w-0 flex-1 text-start'>{_('Font & Layout')}</span>
+        <IconNext size={18} aria-hidden='true' className='shrink-0 opacity-60 rtl:-scale-x-100' />
+      </button>
+    </DockPanel>
   );
 };

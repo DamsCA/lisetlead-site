@@ -4,16 +4,31 @@ import { isLivreFourni } from '@/libs/ouiread/livresFournis';
 import React, { useEffect } from 'react';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BiMoon, BiSun } from 'react-icons/bi';
-import { TbSunMoon } from 'react-icons/tb';
-import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline } from 'react-icons/md';
-import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
-import { MdSync, MdSyncProblem } from 'react-icons/md';
-import { IoMdExpand } from 'react-icons/io';
-import { IoShareOutline } from 'react-icons/io5';
-import { TbArrowAutofitWidth } from 'react-icons/tb';
-import { TbColumns1, TbColumns2 } from 'react-icons/tb';
+import type { IconType } from 'react-icons';
 
+import {
+  IconAutoTheme,
+  IconBookmark,
+  IconFullscreen,
+  IconImage,
+  IconInfo,
+  IconMinus,
+  IconMoon,
+  IconNext,
+  IconParagraph,
+  IconPlus,
+  IconReadingSettings,
+  IconScrolling,
+  IconSearch,
+  IconShare,
+  IconSpeedReading,
+  IconStrip,
+  IconSun,
+  IconSync,
+  IconSyncProblem,
+  IconText,
+  IconTheme,
+} from '@/components/icons/lisetlead';
 import {
   MAX_ZOOM_LEVEL,
   MIN_ZOOM_LEVEL,
@@ -38,14 +53,119 @@ import dayjs from 'dayjs';
 import { saveViewChoices, saveViewSettings } from '@/helpers/settings';
 import { switchPdfTextMode } from '../utils/pdfTextMode';
 import { tauriHandleToggleFullScreen } from '@/utils/window';
-import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
+import { Choice, RoundButton } from './parts';
 
 interface ViewMenuProps {
   bookKey: string;
   setIsDropdownOpen?: (open: boolean) => void;
   onShowMetaHashDialog?: () => void;
 }
+
+/** One line of the menu: an icon, a name, and at its end what it does. */
+const ROW =
+  'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-start text-[0.95rem] leading-snug';
+
+interface RowProps {
+  Icon: IconType;
+  iconClassName?: string;
+  label: string;
+  shortcut?: string;
+}
+
+const RowStart: React.FC<RowProps> = ({ Icon, iconClassName, label, shortcut }) => (
+  <>
+    <Icon size={20} aria-hidden='true' className={clsx('shrink-0', iconClassName)} />
+    <span className='min-w-0 flex-1'>{label}</span>
+    {shortcut && (
+      <kbd className='text-neutral-content bg-base-content/[0.07] hidden shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium sm:block'>
+        {shortcut}
+      </kbd>
+    )}
+  </>
+);
+
+/** Something to do; a small arrow when it opens another screen. */
+const Row: React.FC<RowProps & { opens?: boolean; onClick: () => void }> = ({
+  opens,
+  onClick,
+  ...row
+}) => (
+  <button type='button' role='menuitem' onClick={onClick} className={ROW}>
+    <RowStart {...row} />
+    {opens && (
+      <IconNext size={16} aria-hidden='true' className='shrink-0 opacity-50 rtl:rotate-180' />
+    )}
+  </button>
+);
+
+/** Something that is on or off. */
+const SwitchRow: React.FC<
+  RowProps & { checked: boolean; disabled?: boolean; hint?: string; onChange: () => void }
+> = ({ checked, disabled, hint, onChange, ...row }) => (
+  <label
+    title={hint}
+    className={clsx(ROW, disabled ? 'opacity-40' : 'hover:bg-base-content/[0.06] cursor-pointer')}
+  >
+    <RowStart {...row} />
+    <input
+      type='checkbox'
+      role='switch'
+      aria-checked={checked}
+      className='toggle toggle-sm shrink-0'
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  </label>
+);
+
+/** A percentage, between a − and a +; touching it puts it back to 100 %. */
+const PercentRow: React.FC<
+  RowProps & {
+    value: number;
+    min: number;
+    max: number;
+    lessLabel: string;
+    moreLabel: string;
+    resetLabel: string;
+    onLess: () => void;
+    onMore: () => void;
+    onReset: () => void;
+  }
+> = ({ value, min, max, lessLabel, moreLabel, resetLabel, onLess, onMore, onReset, ...row }) => (
+  <div className={ROW}>
+    <RowStart {...row} />
+    <span className='flex shrink-0 items-center'>
+      <RoundButton
+        label={lessLabel}
+        disabled={value <= min}
+        onClick={onLess}
+        className='bg-base-content/[0.07] h-9 w-9'
+      >
+        <IconMinus size={14} />
+      </RoundButton>
+      <button
+        type='button'
+        title={resetLabel}
+        onClick={onReset}
+        className='h-9 w-14 rounded-full text-center text-sm font-medium tabular-nums'
+      >
+        {Math.round(value)} %
+      </button>
+      <RoundButton
+        label={moreLabel}
+        disabled={value >= max}
+        onClick={onMore}
+        className='bg-base-content/[0.07] h-9 w-9'
+      >
+        <IconPlus size={14} />
+      </RoundButton>
+    </span>
+  </div>
+);
+
+const Line = () => <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />;
 
 const ViewMenu: React.FC<ViewMenuProps> = ({
   bookKey,
@@ -100,11 +220,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     setIsDropdownOpen?.(false);
     setSettingsDialogBookKey(bookKey);
     setSettingsDialogOpen(true);
-  };
-
-  const cycleThemeMode = () => {
-    const nextMode = themeMode === 'auto' ? 'light' : themeMode === 'light' ? 'dark' : 'auto';
-    setThemeMode(nextMode);
   };
 
   const handleFullScreen = () => {
@@ -222,10 +337,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     config?.lastPushedAtNotes || 0,
   );
 
+  const themeModes = [
+    { mode: 'light', label: _('Light'), Icon: IconSun },
+    { mode: 'dark', label: _('Dark'), Icon: IconMoon },
+    { mode: 'auto', label: _('Auto'), Icon: IconAutoTheme },
+  ] as const;
+
   return (
     <Menu
       className={clsx(
-        'view-menu dropdown-content dropdown-right no-triangle z-20 mt-1.5 border',
+        'view-menu dropdown-content dropdown-right no-triangle z-20 mt-1.5 w-[21rem] border',
         'bgcolor-base-200 shadow-2xl',
       )}
       style={{
@@ -234,217 +355,129 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       }}
       onCancel={() => setIsDropdownOpen?.(false)}
     >
+      <div role='radiogroup' aria-label={_('Theme')} className='mb-2 grid grid-cols-3 gap-2'>
+        {themeModes.map(({ mode, label, Icon }) => {
+          const selected = themeMode === mode;
+          return (
+            <button
+              key={mode}
+              type='button'
+              role='radio'
+              aria-checked={selected}
+              onClick={() => setThemeMode(mode)}
+              className={clsx(
+                'flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium',
+                selected
+                  ? 'eink:!bg-base-content eink:!text-base-100 !bg-[#e8c06a] !text-[#101728]'
+                  : 'bg-base-content/[0.06] eink:border eink:border-base-content',
+              )}
+            >
+              <Icon size={22} aria-hidden='true' />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
       {bookData.bookDoc?.rendition?.layout === 'pre-paginated' && (
         <>
-          <div
-            title={_('Zoom Level')}
-            className={clsx('flex items-center justify-between rounded-md')}
-          >
-            <button
-              title={_('Zoom Out')}
-              onClick={zoomOut}
-              className={clsx(
-                'hover:bg-base-300 text-base-content rounded-full p-2',
-                zoomLevel <= MIN_ZOOM_LEVEL && 'btn-disabled text-gray-400',
-              )}
-            >
-              <MdZoomOut />
-            </button>
-            <button
-              title={_('Reset Zoom')}
-              className={clsx(
-                'hover:bg-base-300 text-base-content h-8 min-h-8 w-[50%] rounded-md p-1 text-center',
-              )}
-              onClick={resetZoom}
-            >
-              {Math.round(zoomLevel)}%
-            </button>
-            <button
-              title={_('Zoom In')}
-              onClick={zoomIn}
-              className={clsx(
-                'hover:bg-base-300 text-base-content rounded-full p-2',
-                zoomLevel >= MAX_ZOOM_LEVEL && 'btn-disabled text-gray-400',
-              )}
-            >
-              <MdZoomIn />
-            </button>
+          <PercentRow
+            Icon={IconSearch}
+            label={_('Zoom')}
+            value={zoomLevel}
+            min={MIN_ZOOM_LEVEL}
+            max={MAX_ZOOM_LEVEL}
+            lessLabel={_('Zoom Out')}
+            moreLabel={_('Zoom In')}
+            resetLabel={_('Reset Zoom')}
+            onLess={zoomOut}
+            onMore={zoomIn}
+            onReset={resetZoom}
+          />
+          <PercentRow
+            Icon={IconAutoTheme}
+            label={_('Contrast')}
+            value={contrast}
+            min={MIN_CONTRAST}
+            max={MAX_CONTRAST}
+            lessLabel={_('Decrease Contrast')}
+            moreLabel={_('Increase Contrast')}
+            resetLabel={_('Reset Contrast')}
+            onLess={decreaseContrast}
+            onMore={increaseContrast}
+            onReset={resetContrast}
+          />
+          <div className='grid grid-cols-2 gap-2 px-3 py-1.5'>
+            <Choice selected={spreadMode === 'none'} onClick={() => setSpreadMode('none')}>
+              {_('One Page')}
+            </Choice>
+            <Choice selected={spreadMode === 'auto'} onClick={() => setSpreadMode('auto')}>
+              {_('Two Pages')}
+            </Choice>
+            <Choice selected={zoomMode === 'fit-page'} onClick={() => setZoomMode('fit-page')}>
+              {_('Whole Page')}
+            </Choice>
+            <Choice selected={zoomMode === 'fit-width'} onClick={() => setZoomMode('fit-width')}>
+              {_('Full Width')}
+            </Choice>
           </div>
-
-          <div
-            title={_('Contrast')}
-            className={clsx('mt-2 flex items-center justify-between rounded-md')}
-          >
-            <button
-              title={_('Decrease Contrast')}
-              onClick={decreaseContrast}
-              className={clsx(
-                'hover:bg-base-300 text-base-content rounded-full p-2',
-                contrast <= MIN_CONTRAST && 'btn-disabled text-gray-400',
-              )}
-            >
-              <MdRemove />
-            </button>
-            <button
-              title={_('Reset Contrast')}
-              className={clsx(
-                'hover:bg-base-300 text-base-content flex h-8 min-h-8 w-[50%] items-center justify-center gap-1 rounded-md p-1 text-center',
-              )}
-              onClick={resetContrast}
-            >
-              <MdContrast size={16} />
-              {Math.round(contrast)}%
-            </button>
-            <button
-              title={_('Increase Contrast')}
-              onClick={increaseContrast}
-              className={clsx(
-                'hover:bg-base-300 text-base-content rounded-full p-2',
-                contrast >= MAX_CONTRAST && 'btn-disabled text-gray-400',
-              )}
-            >
-              <MdAdd />
-            </button>
-          </div>
-
-          <>
-            <div
-              title={_('Zoom Mode')}
-              className={clsx('my-2 flex items-center justify-between rounded-md')}
-            >
-              <button
-                title={_('Single Page')}
-                onClick={setSpreadMode.bind(null, 'none')}
-                className={clsx(
-                  'hover:bg-base-300 text-base-content rounded-full p-2',
-                  spreadMode === 'none' && 'bg-base-300/75',
-                )}
-              >
-                <TbColumns1 />
-              </button>
-              <button
-                title={_('Auto Spread')}
-                onClick={setSpreadMode.bind(null, 'auto')}
-                className={clsx(
-                  'hover:bg-base-300 text-base-content rounded-full p-2',
-                  spreadMode === 'auto' && 'bg-base-300/75',
-                )}
-              >
-                <TbColumns2 />
-              </button>
-              <div className='bg-base-300 mx-2 h-6 w-[1px]' />
-              <button
-                title={_('Fit Page')}
-                onClick={setZoomMode.bind(null, 'fit-page')}
-                className={clsx(
-                  'hover:bg-base-300 text-base-content rounded-full p-2',
-                  zoomMode === 'fit-page' && 'bg-base-300/75',
-                )}
-              >
-                <IoMdExpand />
-              </button>
-              <button
-                title={_('Fit Width')}
-                onClick={setZoomMode.bind(null, 'fit-width')}
-                className={clsx(
-                  'hover:bg-base-300 text-base-content rounded-full p-2',
-                  zoomMode === 'fit-width' && 'bg-base-300/75',
-                )}
-              >
-                <TbArrowAutofitWidth />
-              </button>
-            </div>
-
-            <MenuItem
-              label={_('Separate Cover Page')}
-              Icon={keepCoverSpread ? MdCheck : undefined}
-              onClick={() => setKeepCoverSpread(!keepCoverSpread)}
-              disabled={spreadMode === 'none'}
-            />
-            <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
-          </>
-          <hr aria-hidden='true' className='border-base-300 my-1' />
+          <SwitchRow
+            Icon={IconBookmark}
+            label={_('Separate Cover Page')}
+            checked={keepCoverSpread}
+            disabled={spreadMode === 'none'}
+            onChange={() => setKeepCoverSpread(!keepCoverSpread)}
+          />
+          <SwitchRow
+            Icon={IconStrip}
+            label={_('Webtoon Mode')}
+            checked={webtoonMode}
+            onChange={toggleWebtoonMode}
+          />
+          <Line />
         </>
       )}
 
-      <MenuItem label={_('Font & Layout')} shortcut='Shift+F' onClick={openFontLayoutMenu} />
-
-      <MenuItem
+      <Row
+        Icon={IconReadingSettings}
+        label={_('Font & Layout')}
+        shortcut='Shift+F'
+        opens
+        onClick={openFontLayoutMenu}
+      />
+      <SwitchRow
+        Icon={IconScrolling}
         label={_('Scrolled Mode')}
         shortcut='Shift+J'
-        Icon={isScrolledMode ? MdCheck : undefined}
-        onClick={toggleScrolledMode}
+        checked={isScrolledMode}
+        onChange={toggleScrolledMode}
       />
-
-      <hr aria-hidden='true' className='border-base-300 my-1' />
-
-      <MenuItem
-        label={_('Paragraph Mode')}
-        shortcut='Shift+P'
-        Icon={isParagraphMode ? MdCheck : undefined}
-        onClick={toggleParagraphMode}
-        disabled={bookData.isFixedLayout}
-      />
-
-      <MenuItem
-        label={_('Speed Reading Mode')}
-        shortcut='Shift+V'
-        onClick={handleStartRSVP}
-        disabled={bookData.isFixedLayout}
-      />
-
-      <hr aria-hidden='true' className='border-base-300 my-1' />
-
-      {READEST_CLOUD_ENABLED && (
-        <MenuItem
-          label={
-            !user
-              ? _('Sign in to Sync')
-              : lastSyncTime
-                ? _('Synced {{time}}', {
-                    time: dayjs(lastSyncTime).fromNow(),
-                  })
-                : _('Never synced')
-          }
-          Icon={user ? MdSync : MdSyncProblem}
-          iconClassName={user && viewState?.syncing ? 'animate-reverse-spin' : ''}
-          onClick={handleSync}
-          siblings={
-            <button
-              aria-label={_('Sync Info')}
-              title={_('Sync Info')}
-              className='hover:bg-base-300 text-base-content/70 mx-1 rounded-md px-2'
-              onClick={() => {
-                setIsDropdownOpen?.(false);
-                onShowMetaHashDialog?.();
-              }}
-            >
-              <MdInfoOutline size={16} />
-            </button>
-          }
-        />
+      {/* Neither exists on a comic or a scanned PDF: they are not shown there. */}
+      {!bookData.isFixedLayout && (
+        <>
+          <SwitchRow
+            Icon={IconParagraph}
+            label={_('Paragraph Mode')}
+            shortcut='Shift+P'
+            checked={isParagraphMode}
+            onChange={toggleParagraphMode}
+          />
+          <Row
+            Icon={IconSpeedReading}
+            label={_('Speed Reading Mode')}
+            shortcut='Shift+V'
+            opens
+            onClick={handleStartRSVP}
+          />
+        </>
       )}
-
-      {READEST_CLOUD_ENABLED && <hr aria-hidden='true' className='border-base-300 my-1' />}
-
-      {appService?.hasWindow && <MenuItem label={_('Fullscreen')} onClick={handleFullScreen} />}
-      <MenuItem
-        label={
-          themeMode === 'dark'
-            ? _('Dark Mode')
-            : themeMode === 'light'
-              ? _('Light Mode')
-              : _('Auto Mode')
-        }
-        Icon={themeMode === 'dark' ? BiMoon : themeMode === 'light' ? BiSun : TbSunMoon}
-        onClick={cycleThemeMode}
-      />
       {bookData.book?.format === 'PDF' && (
-        <MenuItem
+        <SwitchRow
+          Icon={IconText}
           label={_('Text Mode')}
-          tooltip={_('Reflow the text like an ebook: translation, voice and text size')}
-          Icon={bookData.bookDoc?.isPdfText ? MdCheck : undefined}
-          onClick={() => {
+          hint={_('Reflow the text like an ebook: translation, voice and text size')}
+          checked={!!bookData.bookDoc?.isPdfText}
+          onChange={() => {
             setIsDropdownOpen?.(false);
             switchPdfTextMode(envConfig, bookKey, !bookData.bookDoc?.isPdfText);
           }}
@@ -453,23 +486,57 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       {bookData.book?.format === 'PDF' &&
         bookData.isFixedLayout &&
         appService?.supportsCanvasContext2DFilter && (
-          <MenuItem
+          <SwitchRow
+            Icon={IconTheme}
             label={_('Apply Theme Colors to PDF')}
-            Icon={applyThemeToPDF ? MdCheck : undefined}
-            onClick={() => setApplyThemeToPDF(!applyThemeToPDF)}
+            checked={applyThemeToPDF}
+            onChange={() => setApplyThemeToPDF(!applyThemeToPDF)}
           />
         )}
-      <MenuItem
-        label={_('Invert Image In Dark Mode')}
-        disabled={!isDarkMode}
-        Icon={invertImgColorInDark ? MdCheck : undefined}
-        onClick={() => setInvertImgColorInDark(!invertImgColorInDark)}
-      />
+      {isDarkMode && (
+        <SwitchRow
+          Icon={IconImage}
+          label={_('Invert Image In Dark Mode')}
+          checked={!!invertImgColorInDark}
+          onChange={() => setInvertImgColorInDark(!invertImgColorInDark)}
+        />
+      )}
+      {appService?.hasWindow && (
+        <Row Icon={IconFullscreen} label={_('Fullscreen')} onClick={handleFullScreen} />
+      )}
 
-      {READEST_CLOUD_ENABLED && bookData?.book && !isLivreFourni(bookData.book) && (
+      {READEST_CLOUD_ENABLED && (
         <>
-          <hr aria-hidden='true' className='border-base-300 my-1' />
-          <MenuItem label={_('Share Book')} Icon={IoShareOutline} onClick={handleShare} />
+          <Line />
+          <div className='flex items-center'>
+            <Row
+              Icon={user ? IconSync : IconSyncProblem}
+              iconClassName={user && viewState?.syncing ? 'animate-reverse-spin' : ''}
+              label={
+                !user
+                  ? _('Sign in to Sync')
+                  : lastSyncTime
+                    ? _('Synced {{time}}', {
+                        time: dayjs(lastSyncTime).fromNow(),
+                      })
+                    : _('Never synced')
+              }
+              onClick={handleSync}
+            />
+            <RoundButton
+              label={_('Sync Info')}
+              className='me-[3px] h-9 w-9'
+              onClick={() => {
+                setIsDropdownOpen?.(false);
+                onShowMetaHashDialog?.();
+              }}
+            >
+              <IconInfo size={18} className='opacity-60' />
+            </RoundButton>
+          </div>
+          {bookData?.book && !isLivreFourni(bookData.book) && (
+            <Row Icon={IconShare} label={_('Share Book')} onClick={handleShare} />
+          )}
         </>
       )}
     </Menu>

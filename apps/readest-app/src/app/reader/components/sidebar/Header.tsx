@@ -21,36 +21,38 @@ const SidebarHeader: React.FC<{
   const { isTrafficLightVisible } = useTrafficLight(headerRef);
   const iconSize15 = useResponsiveSize(15);
   const iconSize18 = useResponsiveSize(18);
-  const iconSize22 = useResponsiveSize(22);
 
   return (
     <div
       ref={headerRef}
       className={clsx(
-        'sidebar-header flex h-11 items-center justify-between pe-2',
-        isTrafficLightVisible ? 'ps-1.5 sm:ps-20' : 'ps-1.5',
+        // 40 px buttons whose icons fall on the panel's edges, 16 px from the
+        // screen, like the book, the chapters and their pages under them.
+        'sidebar-header flex h-12 items-center justify-between pe-[7px]',
+        isTrafficLightVisible ? 'ps-[7px] sm:ps-20' : 'ps-[7px]',
       )}
       dir='ltr'
     >
-      <div className='flex items-center gap-x-8'>
+      <div className='flex items-center'>
         <button
           title={_('Close')}
           onClick={onClose}
-          className={'btn btn-ghost btn-circle flex h-6 min-h-6 w-6 hover:bg-transparent sm:hidden'}
+          className='btn btn-ghost btn-circle flex h-10 min-h-10 w-10 hover:bg-transparent sm:hidden'
         >
-          <IconBack size={iconSize22} />
+          <IconBack size={iconSize18} />
         </button>
         <div className='hidden sm:flex'>
           <SidebarToggler bookKey={bookKey} />
         </div>
       </div>
-      <div className='flex min-w-24 max-w-32 items-center justify-between sm:size-[70%]'>
+      <div className='flex items-center gap-x-1 sm:gap-x-2'>
         <button
           title={isSearchBarVisible ? _('Hide Search Bar') : _('Show Search Bar')}
+          aria-pressed={isSearchBarVisible}
           onClick={onToggleSearchBar}
           className={clsx(
-            'btn btn-ghost left-0 h-8 min-h-8 w-8 p-0',
-            isSearchBarVisible ? 'bg-base-300' : '',
+            'btn btn-ghost btn-circle h-10 min-h-10 w-10 p-0',
+            isSearchBarVisible && 'bg-[#e8c06a]/30',
           )}
         >
           <IconSearch size={iconSize18} className='text-base-content' />
@@ -63,19 +65,18 @@ const SidebarHeader: React.FC<{
             'dropdown-bottom',
           )}
           menuClassName={clsx('no-triangle mt-1', window.innerWidth < 640 ? '' : '!relative')}
-          buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
-          containerClassName='h-8'
-          toggleButton={<IconMenu className='fill-base-content' />}
+          buttonClassName='btn btn-ghost btn-circle h-10 min-h-10 w-10 p-0'
+          toggleButton={<IconMenu size={iconSize18} className='text-base-content' />}
         >
           <BookMenu />
         </Dropdown>
-        <div className='right-0 hidden h-8 w-8 items-center justify-center sm:flex'>
+        <div className='hidden h-10 w-10 items-center justify-center sm:flex'>
           <button
             title={isPinned ? _('Unpin Sidebar') : _('Pin Sidebar')}
             onClick={onTogglePin}
             className={clsx(
-              'sidebar-pin-btn btn btn-ghost btn-circle hidden h-6 min-h-6 w-6 sm:flex',
-              isPinned ? 'bg-base-300' : 'bg-base-300/65',
+              'sidebar-pin-btn btn btn-ghost btn-circle hidden h-8 min-h-8 w-8 sm:flex',
+              isPinned && 'bg-[#e8c06a]/30',
             )}
           >
             {isPinned ? <IconPinned size={iconSize15} /> : <IconPin size={iconSize15} />}

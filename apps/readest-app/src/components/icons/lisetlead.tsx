@@ -3,6 +3,7 @@ import type { IconBaseProps, IconType } from 'react-icons';
 import {
   PiArrowsClockwiseDuotone,
   PiArrowsDownUpDuotone,
+  PiArrowsVerticalDuotone,
   PiArrowsOutLineVerticalDuotone,
   PiArrowSquareOutDuotone,
   PiArrowUUpLeftDuotone,
@@ -36,6 +37,7 @@ import {
   PiCloudWarningDuotone,
   PiCompassDuotone,
   PiCopyDuotone,
+  PiCornersOutDuotone,
   PiCrownSimpleFill,
   PiEyedropperDuotone,
   PiFastForwardDuotone,
@@ -52,8 +54,10 @@ import {
   PiHandPointingDuotone,
   PiHeadphonesDuotone,
   PiHighlighterDuotone,
+  PiImageDuotone,
   PiInfoDuotone,
   PiLayoutDuotone,
+  PiLightningDuotone,
   PiLinkDuotone,
   PiListBulletsDuotone,
   PiListDuotone,
@@ -64,6 +68,7 @@ import {
   PiMoonStarsFill,
   PiNotePencilDuotone,
   PiPaletteDuotone,
+  PiParagraphDuotone,
   PiPauseFill,
   PiPencilSimpleDuotone,
   PiPenNibDuotone,
@@ -74,6 +79,7 @@ import {
   PiPushPinFill,
   PiRadioButtonFill,
   PiRewindDuotone,
+  PiRowsDuotone,
   PiSelectionDuotone,
   PiShareNetworkDuotone,
   PiSkipBackDuotone,
@@ -168,6 +174,14 @@ export const IconLineSpacing = brand(PiArrowsOutLineVerticalDuotone, 'IconLineSp
 export const IconChat = brand(PiChatCircleDuotone, 'IconChat');
 export const IconPin = brand(PiPushPinDuotone, 'IconPin');
 export const IconPinned = brand(PiPushPinFill, 'IconPinned');
+
+// The reader's view menu.
+export const IconScrolling = brand(PiArrowsVerticalDuotone, 'IconScrolling');
+export const IconParagraph = brand(PiParagraphDuotone, 'IconParagraph');
+export const IconSpeedReading = brand(PiLightningDuotone, 'IconSpeedReading');
+export const IconImage = brand(PiImageDuotone, 'IconImage');
+export const IconFullscreen = brand(PiCornersOutDuotone, 'IconFullscreen');
+export const IconStrip = brand(PiRowsDuotone, 'IconStrip');
 
 // A selected passage.
 export const IconCopy = brand(PiCopyDuotone, 'IconCopy');

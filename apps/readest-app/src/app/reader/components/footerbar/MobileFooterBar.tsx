@@ -1,5 +1,6 @@
 import React from 'react';
-import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useEnv } from '@/context/EnvContext';
+import { panelBottom } from '../barPlace';
 import { FooterBarChildProps } from './types';
 import { NavigationPanel } from './NavigationPanel';
 import { FontLayoutPanel } from './FontLayoutPanel';
@@ -16,10 +17,9 @@ const MobileFooterBar: React.FC<FooterBarChildProps> = ({
   forceMobileLayout,
   onSetActionTab,
 }) => {
+  const { appService } = useEnv();
   const isMobile = forceMobileLayout || window.innerWidth < 640 || window.innerHeight < 640;
-  const sliderHeight = useResponsiveSize(28);
-  const marginIconSize = useResponsiveSize(20);
-  const bottomOffset = isMobile ? `${gridInsets.bottom * 0.33 + 64}px` : '64px';
+  const bottomOffset = panelBottom(isMobile ? gridInsets.bottom : 0, appService?.isAndroidApp);
 
   return (
     <>
@@ -35,14 +35,12 @@ const MobileFooterBar: React.FC<FooterBarChildProps> = ({
         progressValid={progressValid}
         navigationHandlers={navigationHandlers}
         bottomOffset={bottomOffset}
-        sliderHeight={sliderHeight}
         forceMobileLayout={forceMobileLayout}
       />
       <FontLayoutPanel
         bookKey={bookKey}
         actionTab={actionTab}
         bottomOffset={bottomOffset}
-        marginIconSize={marginIconSize}
         forceMobileLayout={forceMobileLayout}
       />
       <NavigationBar

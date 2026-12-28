@@ -15,7 +15,8 @@ export const Toast = () => {
   const toastDismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toastClassMap = {
-    info: 'toast-info toast-center toast-middle',
+    // Under the bars, never in the middle of the page being read.
+    info: 'toast-info toast-top toast-center',
     success: 'toast-success toast-top sm:toast-end toast-center',
     warning: 'toast-warning toast-top sm:toast-end toast-center',
     error: 'toast-error toast-top sm:toast-end toast-center',
@@ -124,7 +125,7 @@ export const Toast = () => {
         )}
         style={{
           top: toastClassMap[toastType].includes('toast-top')
-            ? `${(safeAreaInsets?.top || 0) + 44}px`
+            ? `${(safeAreaInsets?.top || 0) + 56}px`
             : undefined,
         }}
       >

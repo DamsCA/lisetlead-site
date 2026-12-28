@@ -21,7 +21,7 @@ const TextButton: React.FC<TextButtonProps> = ({
   type = 'button',
 }) => {
   const variantClasses = {
-    primary: 'text-blue-500 hover:text-blue-600',
+    primary: 'lel-accent-text',
     secondary: 'text-gray-500 hover:text-gray-600',
     danger: 'text-red-500 hover:text-red-600',
     success: 'text-green-500 hover:text-green-600',

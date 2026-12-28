@@ -5,6 +5,7 @@ import {
   IconPlay,
   IconSkipBack,
   IconSkipForward,
+  IconStop,
   IconTimer,
   IconTimerOn,
 } from '@/components/icons/lisetlead';
@@ -13,8 +14,8 @@ import { ChapterLine } from '@/utils/ttsChapter';
 import { SLEEP_CHAPTER_END, SleepState } from '@/utils/sleepTimer';
 import { formatDuration, formatRate } from '@/utils/ttsPlayer';
 import { getLocale } from '@/utils/misc';
-import { BAR_HEIGHT } from './barPlace';
-import { PLAY_CLASS, RoundButton } from './parts';
+import { BAR_HEIGHT } from '../barPlace';
+import { PLAY_CLASS, RoundButton } from '../parts';
 import { useBankedMinutes } from './useBankedMinutes';
 import { useSleepLeft } from './useSleepLeft';
 
@@ -22,7 +23,7 @@ export type PlayerTab = 'speed' | 'timer' | 'voice';
 
 interface TTSBarProps {
   bookKey: string;
-  /** The voice is on its way: nothing to command yet. */
+  /** The voice is on its way: nothing to command yet, but it can be stopped. */
   loading: boolean;
   isPlaying: boolean;
   rate: number;
@@ -33,6 +34,7 @@ interface TTSBarProps {
   /** From the bottom of the page, in px. */
   bottom: number;
   onTogglePlay: () => void;
+  onStop: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
   onOpen: (tab?: PlayerTab) => void;
@@ -84,6 +86,7 @@ const TTSBar: React.FC<TTSBarProps> = ({
   visible,
   bottom,
   onTogglePlay,
+  onStop,
   onBackward,
   onForward,
   onOpen,
@@ -166,13 +169,18 @@ const TTSBar: React.FC<TTSBarProps> = ({
           <IconSkipBack size={28} />
         </RoundButton>
         <RoundButton
-          label={loading ? _('Loading') : isPlaying ? _('Pause') : _('Play')}
-          disabled={loading}
-          onClick={onTogglePlay}
-          className={clsx('h-12 w-12 justify-self-center disabled:opacity-100', PLAY_CLASS)}
+          label={loading ? _('Stop') : isPlaying ? _('Pause') : _('Play')}
+          onClick={loading ? onStop : onTogglePlay}
+          className={clsx('relative h-12 w-12 justify-self-center', PLAY_CLASS)}
         >
           {loading ? (
-            <span className='loading loading-spinner loading-sm' />
+            <>
+              <span
+                aria-hidden='true'
+                className='absolute inset-1 animate-spin rounded-full border-2 border-[#101728]/20 border-t-[#101728]'
+              />
+              <IconStop size={14} />
+            </>
           ) : isPlaying ? (
             <IconPause size={26} />
           ) : (

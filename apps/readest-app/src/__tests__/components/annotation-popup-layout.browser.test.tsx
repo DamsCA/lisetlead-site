@@ -1,15 +1,14 @@
 /**
- * Visual regression test for the AnnotationPopup component.
+ * Layout test for the AnnotationPopup component, in a real browser.
  *
  * Renders the *real* AnnotationPopup + HighlightOptions with actual
  * annotationToolButtons, DEFAULT_HIGHLIGHT_COLORS, and optional user
- * colors.  Tailwind CSS is loaded so the screenshot matches the live app.
+ * colors.  Tailwind CSS is loaded so the sizes are those of the live app.
  *
- * Guards against the layout regression from PR #3741 (missing
- * `justify-between`, unwanted `flex-1` on the color strip).
+ * Measured, not compared with a picture: every tool with its name, every
+ * color in reach, nothing out of the card.
  */
 
-import React from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { page } from 'vitest/browser';
@@ -80,22 +79,13 @@ vi.mock('@/app/reader/utils/annotatorUtil', () => ({
 
 import AnnotationPopup from '@/app/reader/components/annotator/AnnotationPopup';
 import { annotationToolButtons } from '@/app/reader/components/annotator/AnnotationTools';
+import { toolbarSize } from '@/app/reader/components/annotator/toolbarSize';
 import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
 
 // ── Constants ───────────────────────────────────────────────────────────
 
-const POPUP_W = 300;
-const POPUP_H = 44;
-
-// Highlight options float above the popup by (28 + 16) = 44px
-const OPTIONS_OFFSET = 28 + 16;
-
-// Position the popup so both it and the floating options are visible:
-//   y=0..OPTIONS_OFFSET: highlight-options row
-//   y=OPTIONS_OFFSET..OPTIONS_OFFSET+POPUP_H: toolbar
-const POPUP_Y = OPTIONS_OFFSET;
-const POPUP_X = 0;
-const WRAPPER_H = POPUP_Y + POPUP_H + 14; // +14 for triangle below
+/** A 360 px phone, with the bubble's air on both sides. */
+const PHONE = 335;
 
 // Render the default-enabled tools (Share is hidden by default; users add it
 // via Customize Toolbar), matching what the popup shows out of the box.
@@ -107,52 +97,34 @@ const toolButtons = annotationToolButtons
     onClick: vi.fn(),
   }));
 
-// Browser-mode matcher types are unavailable to tsgo; cast once here.
-const expectElement = (locator: unknown) =>
-  // @ts-expect-error -- expect.element() exists in vitest browser mode
-  expect.element(locator) as { toMatchScreenshot: (name: string) => Promise<void> };
-
-/**
- * Fixed-size wrapper that contains both the popup and the absolutely
- * positioned highlight-options row above it, matching the real app
- * where the triangle points up and highlight options float above.
- */
-const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div
-    data-theme='dark'
-    style={{
-      position: 'relative',
-      width: POPUP_W,
-      height: WRAPPER_H,
-      overflow: 'visible',
-    }}
-  >
-    {children}
-  </div>
-);
-
 const renderPopup = (userColors: UserHighlightColor[] = []) => {
   mockUserColors = userColors;
-  return render(
-    <Wrapper>
+  const { width, height } = toolbarSize(toolButtons.length, true, PHONE);
+  render(
+    <div data-theme='dark' style={{ position: 'relative', width: PHONE, height: 400 }}>
       <AnnotationPopup
         bookKey='test'
         dir='ltr'
         isVertical={false}
         buttons={toolButtons}
         notes={[]}
-        position={{ dir: 'up', point: { x: POPUP_X, y: POPUP_Y } }}
-        trianglePosition={{ dir: 'up', point: { x: POPUP_X + POPUP_W / 2, y: POPUP_Y + POPUP_H } }}
+        position={{ dir: 'down', point: { x: 0, y: 0 } }}
+        trianglePosition={{ dir: 'down', point: { x: width / 2, y: 0 } }}
         highlightOptionsVisible
         selectedStyle='highlight'
         selectedColor='yellow'
-        popupWidth={POPUP_W}
-        popupHeight={POPUP_H}
+        popupWidth={width}
+        popupHeight={height}
+        globalToggleAvailable
         onHighlight={vi.fn()}
         onDismiss={vi.fn()}
       />
-    </Wrapper>,
+    </div>,
   );
+  const card = document.querySelector('#popup-container')!.getBoundingClientRect();
+  const colors = [...document.querySelectorAll<HTMLElement>('[aria-label$=" color"]')];
+  const strip = colors[0]!.closest<HTMLElement>('.overflow-x-auto')!;
+  return { card, colors, strip };
 };
 
 // ── Lifecycle ───────────────────────────────────────────────────────────
@@ -171,45 +143,41 @@ afterEach(() => {
 
 // ── Tests ───────────────────────────────────────────────────────────────
 
-describe('AnnotationPopup layout screenshot', () => {
-  it('default 5 colors — compact color strip, large gap', async () => {
-    const { container } = renderPopup();
-    const wrapper = container.firstElementChild as HTMLElement;
-    await expectElement(page.elementLocator(wrapper)).toMatchScreenshot(
-      'annotation-popup-5-colors',
-    );
+describe('AnnotationPopup layout', () => {
+  it('writes every name whole, on two rows of the same height', () => {
+    const { card } = renderPopup();
+    const tools = [...document.querySelectorAll<HTMLElement>('.selection-buttons button')];
+    expect(tools).toHaveLength(8);
+    for (const tool of tools) {
+      const name = tool.querySelector('span')!;
+      expect(name.scrollWidth, name.textContent!).toBeLessThanOrEqual(name.clientWidth);
+      const box = tool.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(card.left);
+      expect(box.right).toBeLessThanOrEqual(card.right);
+      expect(box.bottom).toBeLessThanOrEqual(card.bottom);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(new Set(tools.map((tool) => Math.round(tool.getBoundingClientRect().top))).size).toBe(2);
   });
 
-  it('5+5 user colors — color strip grows, gap shrinks', async () => {
-    const { container } = renderPopup([
-      { hex: '#f97316' },
-      { hex: '#06b6d4' },
-      { hex: '#ec4899' },
-      { hex: '#14b8a6' },
-      { hex: '#f43f5e' },
-    ]);
-    const wrapper = container.firstElementChild as HTMLElement;
-    await expectElement(page.elementLocator(wrapper)).toMatchScreenshot(
-      'annotation-popup-10-colors',
-    );
+  it('shows the five colors in the card, without scrolling', () => {
+    const { card, colors, strip } = renderPopup();
+    expect(colors).toHaveLength(5);
+    expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
+    expect(colors.at(-1)!.getBoundingClientRect().right).toBeLessThanOrEqual(card.right);
   });
 
-  it('5+10 user colors — color strip at max, overflow scrolls', async () => {
-    const { container } = renderPopup([
-      { hex: '#f97316' },
-      { hex: '#06b6d4' },
-      { hex: '#ec4899' },
-      { hex: '#14b8a6' },
-      { hex: '#f43f5e' },
-      { hex: '#a855f7' },
-      { hex: '#84cc16' },
-      { hex: '#0ea5e9' },
-      { hex: '#e11d48' },
-      { hex: '#6366f1' },
-    ]);
-    const wrapper = container.firstElementChild as HTMLElement;
-    await expectElement(page.elementLocator(wrapper)).toMatchScreenshot(
-      'annotation-popup-15-colors',
+  it('scrolls when there are more, from the first one', () => {
+    const { card, colors, strip } = renderPopup(
+      ['#f97316', '#06b6d4', '#ec4899', '#14b8a6', '#f43f5e', '#a855f7', '#84cc16'].map((hex) => ({
+        hex,
+      })),
+    );
+    expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
+    expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(card.right);
+    // Nothing lost before the start of the line.
+    expect(colors[0]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      strip.getBoundingClientRect().left - 1,
     );
   });
 });
