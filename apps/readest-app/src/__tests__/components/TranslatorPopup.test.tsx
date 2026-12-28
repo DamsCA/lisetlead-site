@@ -26,16 +26,26 @@ vi.mock('@/store/settingsStore', () => {
   useSettingsStore.getState = () => state;
   return { useSettingsStore };
 });
+const translator = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useTranslator', () => {
   const translators = [
     { name: 'google', label: 'Google' },
     { name: 'azure', label: 'Azure' },
+    { name: 'ai', label: 'IA' },
   ];
-  return { useTranslator: () => ({ translate, translators }) };
+  return {
+    useTranslator: (options: unknown) => {
+      translator(options);
+      return { translate, translators };
+    },
+  };
 });
 vi.mock('@/services/translators', () => ({
-  getTranslators: () => [{ name: 'google' }, { name: 'azure' }],
+  getTranslators: () => [{ name: 'google' }, { name: 'azure' }, { name: 'ai' }],
   isTranslatorAvailable: () => true,
+  // « ai » needs an account: a visitor is given Google.
+  resolveTranslator: (name: string, signedIn: boolean) =>
+    name === 'ai' && !signedIn ? { name: 'google' } : { name },
   getTranslatorDisplayLabel: (t: { label: string }) => t.label,
 }));
 vi.mock('@/utils/misc', async (importOriginal) => ({
@@ -53,12 +63,13 @@ vi.stubGlobal(
   },
 );
 
-import TranslatorPopup from '@/app/reader/components/annotator/TranslatorPopup';
+import TranslatorPopup, { wordTargetLang } from '@/app/reader/components/annotator/TranslatorPopup';
 
-const show = () =>
+const show = (bookLang = 'en') =>
   render(
     <TranslatorPopup
       text='Down the Rabbit Hole'
+      bookLang={bookLang}
       position={{ dir: 'down', point: { x: 10, y: 10 } }}
       trianglePosition={{ dir: 'down', point: { x: 150, y: 10 } }}
       popupWidth={480}
@@ -69,6 +80,9 @@ const show = () =>
 
 beforeEach(() => {
   saveSysSettings.mockClear();
+  translator.mockClear();
+  readSettings.translateTargetLang = '';
+  readSettings.translationProvider = 'google';
 });
 afterEach(cleanup);
 
@@ -85,6 +99,30 @@ describe('the translation of a chosen passage', () => {
     await screen.findByText('Au fond du terrier du lapin');
     const to = screen.getByRole('combobox', { name: 'Translated Text' }) as HTMLSelectElement;
     expect(to.selectedOptions[0]!.textContent).toBe('Français');
+  });
+
+  test('goes to French, and never stays in the language of the book', async () => {
+    // What every reader who had chosen nothing had until 28 Dec 2026: « EN », so
+    // that « looked » was translated « looked ».
+    readSettings.translateTargetLang = 'EN';
+    show('en');
+    await screen.findByText('Au fond du terrier du lapin');
+    expect(translator).toHaveBeenLastCalledWith(expect.objectContaining({ targetLang: 'fr' }));
+    const to = screen.getByRole('combobox', { name: 'Translated Text' }) as HTMLSelectElement;
+    expect(to.value).toBe('fr');
+
+    // A French phone: a French book goes to English, a picked language stays.
+    expect(wordTargetLang('', 'en-US')).toBe('fr');
+    expect(wordTargetLang('', 'fr')).toBe('en');
+    expect(wordTargetLang('es', 'en')).toBe('es');
+  });
+
+  test('names the service at work, not one that needs an account', async () => {
+    readSettings.translationProvider = 'ai';
+    show();
+    await screen.findByText('Au fond du terrier du lapin');
+    const by = screen.getByRole('combobox', { name: 'Translation Service' }) as HTMLSelectElement;
+    expect(by.value).toBe('google');
   });
 
   test('keeps the language and the service for the next time', async () => {

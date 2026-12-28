@@ -76,7 +76,7 @@ describe('ProofreadPopup Component', () => {
     it('should render default replacement scope options', () => {
       renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
-      expect(screen.getByText('Current selection')).toBeTruthy();
+      expect(screen.getByRole('option', { name: 'Current selection' })).toBeTruthy();
     });
 
     it('should render the replacement text input field', () => {

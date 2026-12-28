@@ -105,7 +105,7 @@ const TTSHighlightStyleEditor: React.FC<TTSHighlightStyleEditorProps> = ({
       </SettingsRow>
 
       <SettingsRow label={_('Quick Colors')}>
-        <div className='flex flex-wrap items-center justify-end gap-2.5'>
+        <div className='flex flex-wrap items-center justify-end gap-1.5'>
           {defaultQuickColors.map(({ color: quickColor }) => (
             <button
               key={quickColor}

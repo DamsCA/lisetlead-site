@@ -158,7 +158,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
             role='switch'
             aria-label={_('Follow the phone (light / dark)')}
             aria-checked={themeMode === 'auto'}
-            className='toggle toggle-primary'
+            className='toggle'
             checked={themeMode === 'auto'}
             onChange={(e) =>
               setThemeMode(e.target.checked ? 'auto' : isDarkMode ? 'dark' : 'light')

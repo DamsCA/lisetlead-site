@@ -121,3 +121,17 @@ export const saveSysSettings = async <K extends keyof SystemSettings>(
     await saveSettings(envConfig, settings);
   }
 };
+
+/**
+ * « Traduire » switched on (or off) in a book: the next one in another language,
+ * never opened yet, starts the same way (bookService, loadBookConfig). It was to
+ * be switched on again in every new book (28 Dec 2026).
+ */
+export const rememberTranslating = (envConfig: EnvConfigType, on: boolean) => {
+  const { globalReadSettings } = useSettingsStore.getState().settings;
+  if (!!globalReadSettings.translateNewBooks === on) return;
+  return saveSysSettings(envConfig, 'globalReadSettings', {
+    ...globalReadSettings,
+    translateNewBooks: on,
+  });
+};

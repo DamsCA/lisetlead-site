@@ -334,7 +334,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
   );
 
   const resetSearch = useCallback(() => {
-    setSearchResults(bookKey, []);
+    // Nothing was looked for: null, and not an empty list, which reads « No results
+    // found » under a field still empty (28 Dec 2026).
+    setSearchResults(bookKey, null);
     view?.clearSearch();
   }, [bookKey, view, setSearchResults]);
 

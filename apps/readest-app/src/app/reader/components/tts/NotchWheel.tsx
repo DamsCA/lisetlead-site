@@ -44,7 +44,9 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
   const ref = useRef<HTMLDivElement>(null);
   const lastNotch = useRef(notch);
   const rolling = useRef(false);
-  const programmatic = useRef(false);
+  /** Where a value put the wheel: the scroll event that follows is not a choice.
+   * (A key pressed several times took one notch only, 28 Dec 2026.) */
+  const placedAt = useRef<number | null>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frame = useRef(0);
 
@@ -53,11 +55,8 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
     const el = ref.current;
     if (!el || rolling.current) return;
     lastNotch.current = notch;
-    programmatic.current = true;
     el.scrollLeft = notch * notchPx;
-    requestAnimationFrame(() => {
-      programmatic.current = false;
-    });
+    placedAt.current = el.scrollLeft;
   }, [notch, notchPx]);
 
   const select = (next: number) => {
@@ -69,7 +68,9 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
   };
 
   const handleScroll = () => {
-    if (programmatic.current) return;
+    const at = ref.current?.scrollLeft ?? 0;
+    if (placedAt.current !== null && Math.abs(at - placedAt.current) < 1) return;
+    placedAt.current = null;
     rolling.current = true;
     if (idle.current) clearTimeout(idle.current);
     idle.current = setTimeout(() => {
@@ -83,18 +84,21 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    const from = lastNotch.current;
     const next =
       e.key === 'ArrowRight' || e.key === 'ArrowUp'
-        ? notch + 1
+        ? from + 1
         : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
-          ? notch - 1
+          ? from - 1
           : e.key === 'PageUp'
-            ? leap(notch, 1)
+            ? leap(from, 1)
             : e.key === 'PageDown'
-              ? leap(notch, -1)
+              ? leap(from, -1)
               : null;
     if (next === null) return;
     e.preventDefault();
+    // The wheel follows the keys, even just after a finger.
+    rolling.current = false;
     select(next);
   };
 

@@ -33,6 +33,7 @@ import { DEFAULT_BOOK_SEARCH_CONFIG, DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS } from '
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
 import { withLastChoices } from '@/utils/viewChoices';
+import { isTranslationAvailable } from './translators/utils';
 import { ClosableFile } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
@@ -680,6 +681,22 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+/** A book in another language, never opened: translated from its first page when
+ * the reader had the last one translated. Not a PDF: its page would be changed
+ * for text without being asked. */
+const opensTranslated = (book: Book, config: BookConfig, settings: SystemSettings) => {
+  const { translateTargetLang, translationProvider } = config.viewSettings ?? {};
+  return (
+    !!settings.globalReadSettings?.translateNewBooks &&
+    !config.progress &&
+    !config.location &&
+    !FIXED_LAYOUT_FORMATS.has(book.format) &&
+    !!book.primaryLanguage &&
+    translationProvider !== 'ai-rewrite' &&
+    isTranslationAvailable(book, translateTargetLang, translationProvider)
+  );
+};
+
 export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
@@ -696,6 +713,7 @@ export async function loadBookConfig(
       globalViewSettings,
       Object.keys(fixedLayoutSettings),
     );
+    if (opensTranslated(book, config, settings)) config.viewSettings.translationEnabled = true;
     return config;
   };
   try {

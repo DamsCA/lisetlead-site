@@ -181,6 +181,18 @@ html:not([data-eink='true']) .modal-box.settings-content {
   transition-timing-function: var(--lel-ease) !important;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-eink='true']) .lel-appear {
+    animation: lel-appear 0.16s var(--lel-ease);
+  }
+}
+
+@keyframes lel-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* ---------- Inside the settings ---------- */
 
 /* Soft filled cards, no hairline frame. */

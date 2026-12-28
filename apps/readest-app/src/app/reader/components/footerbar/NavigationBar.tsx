@@ -99,7 +99,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           label={_('Contents')}
           tuto='sommaire'
           icon={<IconContents aria-hidden='true' className={iconClass} />}
-          active={actionTab === 'toc'}
+          active={actionTab === 'toc' && isSideBarVisible}
           onClick={() => onSetActionTab('toc')}
         />
       )}

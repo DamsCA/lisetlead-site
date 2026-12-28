@@ -24,8 +24,6 @@ const SidebarContent: React.FC<{
   const { settings } = useSettingsStore();
   const config = getConfig(sideBarBookKey);
   const [activeTab, setActiveTab] = useState(config?.viewSettings?.sideBarTab || 'toc');
-  const [fade, setFade] = useState(false);
-  const [targetTab, setTargetTab] = useState(activeTab);
   const isMobile = window.innerWidth < 640 || window.innerHeight < 640;
   const aiEnabled = settings?.aiSettings?.enabled ?? false;
 
@@ -38,11 +36,8 @@ const SidebarContent: React.FC<{
 
   // reset to toc if history tab was active but AI is now disabled
   useEffect(() => {
-    if ((activeTab === 'history' || targetTab === 'history') && !aiEnabled) {
-      setActiveTab('toc');
-      setTargetTab('toc');
-    }
-  }, [aiEnabled, activeTab, targetTab]);
+    if (activeTab === 'history' && !aiEnabled) setActiveTab('toc');
+  }, [aiEnabled, activeTab]);
 
   const handleTabChange = (tab: string) => {
     if (activeTab === tab) {
@@ -53,17 +48,12 @@ const SidebarContent: React.FC<{
       return;
     }
 
-    setFade(true);
-    const timeout = setTimeout(() => {
-      setTargetTab(tab);
-      setFade(false);
-      setConfig(sideBarBookKey!, config);
-      clearTimeout(timeout);
-    }, 300);
-
+    // At once: the old list used to fade out before the new one faded in, 600 ms
+    // of a blank panel at every touch.
     setActiveTab(tab);
     const config = getConfig(sideBarBookKey!)!;
     config.viewSettings!.sideBarTab = tab;
+    setConfig(sideBarBookKey!, config);
   };
 
   return (
@@ -74,7 +64,7 @@ const SidebarContent: React.FC<{
           'font-sans text-base font-normal sm:text-sm',
         )}
       >
-        {targetTab === 'history' ? (
+        {activeTab === 'history' ? (
           <ChatHistoryView bookKey={sideBarBookKey} />
         ) : (
           <OverlayScrollbarsComponent
@@ -85,22 +75,14 @@ const SidebarContent: React.FC<{
             }}
             defer
           >
-            <div
-              className={clsx(
-                'scroll-container h-full transition-opacity duration-300 ease-in-out',
-                {
-                  'opacity-0': fade,
-                  'opacity-100': !fade,
-                },
-              )}
-            >
-              {targetTab === 'toc' && bookDoc.toc && (
+            <div key={activeTab} className='scroll-container lel-appear h-full'>
+              {activeTab === 'toc' && bookDoc.toc && (
                 <TOCView toc={bookDoc.toc} bookKey={sideBarBookKey} />
               )}
-              {targetTab === 'annotations' && (
+              {activeTab === 'annotations' && (
                 <BooknoteView type='annotation' toc={bookDoc.toc ?? []} bookKey={sideBarBookKey} />
               )}
-              {targetTab === 'bookmarks' && (
+              {activeTab === 'bookmarks' && (
                 <BooknoteView type='bookmark' toc={bookDoc.toc ?? []} bookKey={sideBarBookKey} />
               )}
             </div>

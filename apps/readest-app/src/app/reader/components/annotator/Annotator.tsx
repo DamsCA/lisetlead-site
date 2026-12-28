@@ -1713,6 +1713,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets }> = ({
       {showDeepLPopup && trianglePosition && translatorPopupPosition && (
         <TranslatorPopup
           text={selection?.text as string}
+          bookLang={bookData.bookDoc?.metadata.language as string}
           position={translatorPopupPosition}
           trianglePosition={trianglePosition}
           popupWidth={transPopupWidth}

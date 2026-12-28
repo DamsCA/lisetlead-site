@@ -314,9 +314,39 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
               }),
             );
         }
-        if (!fenetrePlus) {
-          eventDispatcher.dispatch('toast', {
-            message:
+        const announce = (message: string) => {
+          if (fenetrePlus) return;
+          eventDispatcher.dispatch('toast', { message, type: 'info', timeout: 10000 });
+        };
+        // Out of the engine's own call stack, the same way the voice menu
+        // switches voices while reading (handleSetVoice).
+        setTimeout(async () => {
+          const controller = ttsControllerRef.current;
+          if (!controller) return;
+          const lang = controller.getSpeakingLang() || '';
+          // The premium voice the reader picked himself stays his choice: it was
+          // replaced for good by this switch. Refused for the month, it is not
+          // asked again, nor announced again, at every listening.
+          const refused = status === 401 || status === 402 || status === 429;
+          const picked = TTSUtils.getPreferredClient() === controller.ttsFishClient.name;
+          if (picked && refused) rememberPremiumRefusal(premiumAccount());
+          try {
+            const standardVoice = await controller.getStandardVoiceId(lang);
+            if (!standardVoice) {
+              // Some phones have no voice of their own in this browser (the one
+              // inside TikTok on Android): « reading goes on » was said there, and
+              // nothing was read.
+              announce(
+                status === 401
+                  ? _('Sign in to listen: this device has no voice of its own here.')
+                  : _(
+                      'The premium voice is unavailable, and this device has no voice of its own here: reading stopped.',
+                    ),
+              );
+              eventDispatcher.dispatch('tts-stop', { bookKey });
+              return;
+            }
+            announce(
               status === 402
                 ? _(
                     'Your free taste of the premium voices is over for this month: reading goes on with the standard voice. Go Plus to listen with the premium voices.',
@@ -332,25 +362,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
                     : _(
                         'The premium voice is unavailable right now: reading goes on with the standard voice.',
                       ),
-            type: 'info',
-            timeout: 10000,
-          });
-        }
-        // Out of the engine's own call stack, the same way the voice menu
-        // switches voices while reading (handleSetVoice).
-        setTimeout(async () => {
-          const controller = ttsControllerRef.current;
-          if (!controller) return;
-          const lang = controller.getSpeakingLang() || '';
-          // The premium voice the reader picked himself stays his choice: it was
-          // replaced for good by this switch. Refused for the month, it is not
-          // asked again, nor announced again, at every listening.
-          const refused = status === 401 || status === 402 || status === 429;
-          const picked = TTSUtils.getPreferredClient() === controller.ttsFishClient.name;
-          if (picked && refused) rememberPremiumRefusal(premiumAccount());
-          try {
-            const standardVoice = await controller.getStandardVoiceId(lang);
-            if (!standardVoice) throw new Error('No standard voice for ' + lang);
+            );
             await controller.stop();
             await controller.setVoice(standardVoice, lang, { keep: refused && !picked });
             await controller.start();

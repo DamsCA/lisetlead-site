@@ -45,6 +45,11 @@ const OPTIONS_HEIGHT_PIX = 28;
 const OPTIONS_PADDING_PIX = 16;
 const LABEL_PREVIEW_MS = 2200;
 
+/** Four of these and five colours fill a 335 px card (a 360 px phone) to the
+ * pixel: any wider and the last colour is cut. */
+const STYLE_BUTTON =
+  'eink-bordered flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full';
+
 const HighlightOptions: React.FC<HighlightOptionsProps> = ({
   isVertical,
   popupWidth,
@@ -181,10 +186,10 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
   if (!isVertical) {
     return (
       <div
-        className='highlight-options mb-1.5 flex shrink-0 items-center gap-2 border-b border-white/10 px-1.5 pb-1.5'
+        className='highlight-options mb-1.5 flex shrink-0 items-center gap-1.5 border-b border-white/10 px-1 pb-1.5'
         style={{ height: STYLES_HEIGHT - 6 }}
       >
-        <div className='flex shrink-0 items-center gap-1.5'>
+        <div className='flex shrink-0 items-center gap-1'>
           {styles.map((style) => {
             const active = selectedStyle === style;
             const ink = isBwEink ? einkFgColor : getColorHex(customColors, selectedColor);
@@ -195,10 +200,7 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
                 aria-label={_('Select {{style}} style', { style: _(style) })}
                 aria-pressed={active}
                 onClick={() => handleSelectStyle(style)}
-                className={clsx(
-                  'eink-bordered flex h-9 w-9 items-center justify-center rounded-full',
-                  active ? 'bg-white/20' : 'bg-white/[0.07]',
-                )}
+                className={clsx(STYLE_BUTTON, active ? 'bg-white/20' : 'bg-white/[0.07]')}
               >
                 <span
                   aria-hidden='true'
@@ -231,7 +233,7 @@ const HighlightOptions: React.FC<HighlightOptionsProps> = ({
               title={_('Apply to every occurrence in the book')}
               onClick={() => onToggleGlobal?.()}
               className={clsx(
-                'eink-bordered flex h-9 w-9 items-center justify-center rounded-full',
+                STYLE_BUTTON,
                 globalToggleActive ? 'bg-white/20 text-[#e8c06a]' : 'bg-white/[0.07]',
               )}
             >

@@ -395,11 +395,13 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           <>
             {visibleDefinitionProviders.length > 0 && (
               <section className='px-4 pt-2'>
-                <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
-                  {_('Dictionaries')}
-                </h3>
+                {visibleDefinitionProviders.length > 1 && (
+                  <h3 className='not-eink:opacity-60 mb-2 text-sm font-semibold'>
+                    {_('Dictionaries')}
+                  </h3>
+                )}
                 <ul className='flex flex-col gap-3'>
-                  {visibleDefinitionProviders.map((p) => {
+                  {visibleDefinitionProviders.map((p, index) => {
                     const card = cards[p.id];
                     const isLoading = !card || card.state === 'loading';
                     const expanded = card?.expanded ?? false;
@@ -457,7 +459,13 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                             )}
                           />
                           {!isLoading && (
-                            <div className='border-base-content/10 -me-4 mt-2 border-b pb-2'>
+                            <div
+                              className={clsx(
+                                'mt-2 pb-2',
+                                index < visibleDefinitionProviders.length - 1 &&
+                                  'border-base-content/10 border-b',
+                              )}
+                            >
                               <span className='not-eink:opacity-60 text-xs'>{sourceLabel}</span>
                             </div>
                           )}
@@ -471,7 +479,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
 
             {webSearchProviders.length > 0 && (
               <section className='px-4 pt-4'>
-                <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
+                <h3 className='not-eink:opacity-60 mb-2 text-sm font-semibold'>
                   {_('Search the web')}
                 </h3>
                 <ul className='flex flex-col'>

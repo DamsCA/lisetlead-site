@@ -1,13 +1,14 @@
 import clsx from 'clsx';
 import React from 'react';
-import { IoIosList, IoMdCloseCircle } from 'react-icons/io';
-import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
+import { IoIosList } from 'react-icons/io';
 
 import { Insets } from '@/types/misc';
+import { IconBack, IconClose, IconNext } from '@/components/icons/lisetlead';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useReaderStore } from '@/store/readerStore';
+import { BAR_AIR, BAR_HEIGHT, barBottom } from '../barPlace';
+import { RoundButton } from '../parts';
 
 interface ContentNavBarProps {
   bookKey: string;
@@ -30,6 +31,10 @@ interface ContentNavBarProps {
   onNext: () => void;
 }
 
+/**
+ * From one result to the next, over the page: the same capsule as the voice's
+ * player, and above it while the voice reads.
+ */
 const ContentNavBar: React.FC<ContentNavBarProps> = ({
   bookKey,
   gridInsets,
@@ -50,95 +55,71 @@ const ContentNavBar: React.FC<ContentNavBarProps> = ({
 }) => {
   const { appService } = useEnv();
   const _ = useTranslation();
-  const { getViewSettings } = useReaderStore();
+  const { getViewSettings, getViewState } = useReaderStore();
   const viewSettings = getViewSettings(bookKey);
-  const iconSize16 = useResponsiveSize(16);
-  const iconSize20 = useResponsiveSize(20);
 
   const showSection = appService?.isMobile || !viewSettings?.showHeader;
+  const overPlayer = !!getViewState(bookKey)?.ttsEnabled && !!viewSettings?.showTTSBar;
+  const bottom =
+    barBottom(gridInsets.bottom, appService?.isAndroidApp) +
+    (overPlayer ? BAR_HEIGHT + BAR_AIR : 0);
+  const canShowList = showListButton && !!onShowResults;
 
   return (
     <div
-      className='results-nav-bar pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-end'
-      style={{
-        top: gridInsets.top,
-        right: gridInsets.right,
-        bottom: gridInsets.bottom / 4,
-        left: gridInsets.left,
-      }}
+      className='results-nav-bar pointer-events-none absolute inset-x-0 z-20 mx-auto flex justify-center px-3 sm:w-[440px]'
+      style={{ bottom: `${bottom}px` }}
     >
-      <div className='mx-auto flex items-center justify-center px-4'>
-        {/* Bottom bar: Navigation buttons and Info */}
-        <div className='pointer-events-auto flex h-[52px] max-w-3xl items-center gap-2'>
-          {/* Previous button */}
-          <button
-            title={previousTitle || _('Previous')}
-            onClick={onPrevious}
-            disabled={!hasPrevious}
-            className={clsx(
-              'flex h-10 w-10 items-center justify-center rounded-full shadow-lg transition-all disabled:opacity-40',
-              'bg-base-200 hover:bg-base-300 hover:disabled:bg-base-200',
-            )}
+      <div
+        className={clsx(
+          'lel-player text-base-content pointer-events-auto relative flex w-full items-center px-1.5',
+          'eink:border-base-content eink:bg-base-100 eink:border rounded-[1.875rem]',
+        )}
+        style={{ height: `${BAR_HEIGHT}px` }}
+      >
+        {progress !== undefined && progress < 1 && (
+          <div
+            aria-hidden='true'
+            className='bg-base-content/10 pointer-events-none absolute inset-x-[1.875rem] top-0 h-[3px] overflow-hidden rounded-full'
           >
-            <MdChevronLeft
-              size={iconSize20}
-              className={clsx('text-base-content', !hasPrevious && 'opacity-40')}
+            <div
+              className='eink:bg-base-content absolute inset-y-0 left-0 bg-[#e8c06a] transition-[width] duration-300'
+              style={{ width: `${progress * 100}%` }}
             />
-          </button>
-
-          {/* Info bar */}
-          <div className='bg-base-100 relative flex flex-1 items-center justify-between overflow-hidden rounded-xl px-2 py-1 shadow-lg sm:gap-6'>
-            {progress !== undefined && progress < 1 && (
-              <div
-                className='bg-base-200 absolute inset-y-0 left-0 transition-all duration-300'
-                style={{ width: `${progress * 100}%` }}
-              />
-            )}
-            {progress === 1 && <div className='bg-base-200 absolute inset-0' />}
-            {showListButton && onShowResults ? (
-              <button
-                title={showResultsTitle || _('Show Results')}
-                onClick={onShowResults}
-                className='btn btn-ghost relative z-10 h-8 min-h-8 w-8 p-0 hover:bg-transparent'
-              >
-                <IoIosList size={iconSize20} className='text-base-content' />
-              </button>
-            ) : (
-              <div className='relative z-10 w-8' />
-            )}
-
-            <div className='relative z-10 flex flex-1 flex-col items-center px-2'>
-              <span className='line-clamp-1 text-sm font-medium'>{title}</span>
-              {section && showSection && (
-                <span className='text-base-content/70 line-clamp-1 text-xs'>{section}</span>
-              )}
-            </div>
-
-            <button
-              title={closeTitle || _('Close')}
-              onClick={onClose}
-              className='btn btn-ghost relative z-10 h-8 min-h-8 w-8 p-0 hover:bg-transparent'
-            >
-              <IoMdCloseCircle size={iconSize16} />
-            </button>
           </div>
-
-          {/* Next button */}
-          <button
-            title={nextTitle || _('Next')}
-            onClick={onNext}
-            disabled={!hasNext}
-            className={clsx(
-              'flex h-10 w-10 items-center justify-center rounded-full shadow-lg transition-all',
-              'bg-base-200 hover:bg-base-300 hover:disabled:bg-base-200',
+        )}
+        <RoundButton
+          label={previousTitle || _('Previous')}
+          onClick={onPrevious}
+          disabled={!hasPrevious}
+        >
+          <IconBack size={22} className='rtl:-scale-x-100' />
+        </RoundButton>
+        <button
+          type='button'
+          title={canShowList ? showResultsTitle || _('Show Results') : undefined}
+          aria-label={canShowList ? showResultsTitle || _('Show Results') : undefined}
+          onClick={onShowResults}
+          disabled={!canShowList}
+          className='flex h-full min-w-0 flex-1 items-center justify-center gap-2 px-1 active:scale-[0.99]'
+        >
+          {canShowList && (
+            <IoIosList size={20} aria-hidden='true' className='shrink-0 opacity-60' />
+          )}
+          <span className='flex min-w-0 flex-col text-start'>
+            <span className='truncate text-[15px] font-semibold leading-5'>{title}</span>
+            {section && showSection && (
+              <span className='truncate text-xs leading-4 opacity-65'>{section}</span>
             )}
-          >
-            <MdChevronRight
-              size={iconSize20}
-              className={clsx('text-base-content', !hasNext && 'opacity-40')}
-            />
-          </button>
-        </div>
+          </span>
+        </button>
+        <RoundButton label={nextTitle || _('Next')} onClick={onNext} disabled={!hasNext}>
+          <IconNext size={22} className='rtl:-scale-x-100' />
+        </RoundButton>
+        <span aria-hidden='true' className='bg-base-content/10 mx-0.5 h-6 w-px shrink-0' />
+        <RoundButton label={closeTitle || _('Close')} onClick={onClose}>
+          <IconClose size={18} />
+        </RoundButton>
       </div>
     </div>
   );

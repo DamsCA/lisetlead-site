@@ -74,6 +74,41 @@ describe('what is chosen stays, from one book to the next', () => {
     expect(viewSettings).toMatchObject({ isGlobal: false, scrolled: false });
   });
 
+  describe('translation, switched on in the last foreign book', () => {
+    const english = { ...book('e'), primaryLanguage: 'en' } as Book;
+    const translating = (choices = {}, on = true) =>
+      ({
+        ...settingsWith({ translateTargetLang: 'fr', ...choices }),
+        globalReadSettings: { translateNewBooks: on },
+      }) as unknown as SystemSettings;
+    const opened = async (b: Book, settings: SystemSettings, config?: object) => {
+      const files: Record<string, string> = config
+        ? { [`${b.hash}/config.json`]: JSON.stringify(config) }
+        : {};
+      return (await loadBookConfig(memoryFs(files), b, settings)).viewSettings?.translationEnabled;
+    };
+
+    test('is on in the next one, from its first page', async () => {
+      expect(await opened(english, translating())).toBe(true);
+      // What an import writes before the book is ever opened.
+      expect(await opened(english, translating(), { schemaVersion: 1, updatedAt: 0 })).toBe(true);
+    });
+
+    test('stays off once the reader switched it off, there or in the last book', async () => {
+      const read = { progress: [3, 200], location: 'epubcfi(/6/4!/4/2)' };
+      expect(await opened(english, translating(), read)).toBe(false);
+      expect(await opened(english, translating({}, false))).toBe(false);
+    });
+
+    test('never touches a book in his own language, a PDF, or a rewrite', async () => {
+      expect(await opened({ ...english, primaryLanguage: 'fr' }, translating())).toBe(false);
+      expect(await opened({ ...english, primaryLanguage: undefined }, translating())).toBe(false);
+      expect(await opened({ ...english, format: 'PDF' }, translating())).toBe(false);
+      const rewriting = { viewSettings: { translationProvider: 'ai-rewrite' } };
+      expect(await opened(english, translating(), rewriting)).toBe(false);
+    });
+  });
+
   test('the place where the voice stopped stays the book’s', async () => {
     const files = {
       'd/config.json': JSON.stringify({ viewSettings: { ttsLocation: 'epubcfi(/6/4!/4/2)' } }),

@@ -274,7 +274,9 @@ const FooterBar: React.FC<FooterBarProps> = ({
           aria-hidden='true'
           className={clsx(
             'lel-fade-bottom eink:hidden pointer-events-none absolute inset-x-0 bottom-0',
-            playerOnDock ? '-top-24' : '-top-7',
+            // Under an open panel it is solid up to its round corners: no slice of
+            // text between the panel and the dock.
+            playerOnDock ? '-top-24' : panelOpen ? '-top-16' : '-top-7',
             !forceMobileLayout && 'sm:hidden',
           )}
         />

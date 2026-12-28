@@ -203,7 +203,11 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
         </MenuItem>
       )}
       <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
-      <MenuItem label={_('Proofread')} Icon={IconEdit} onClick={showProofreadRulesWindow} />
+      <MenuItem
+        label={_('Proofread Replacement Rules')}
+        Icon={IconEdit}
+        onClick={showProofreadRulesWindow}
+      />
       <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
       <MenuItem
         label={_('Export Annotations')}

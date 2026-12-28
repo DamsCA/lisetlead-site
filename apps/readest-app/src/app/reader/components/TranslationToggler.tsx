@@ -6,7 +6,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
-import { saveViewSettings } from '@/helpers/settings';
+import { rememberTranslating, saveViewSettings } from '@/helpers/settings';
 import { isTranslationAvailable } from '@/services/translators/utils';
 import Button from '@/components/Button';
 import { mesurer } from '@/utils/mesure';
@@ -70,6 +70,8 @@ const TranslationToggler = ({ bookKey }: { bookKey: string }) => {
       onClick={() => {
         if (!translationEnabled) mesurer('traduction_lancee');
         setTranslationEnabled(!translationEnabled);
+        if (viewSettings.translationProvider !== 'ai-rewrite')
+          void rememberTranslating(envConfig, !translationEnabled);
       }}
       label={
         translationAvailable

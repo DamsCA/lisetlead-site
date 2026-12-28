@@ -1,11 +1,13 @@
 import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useThemeStore } from '@/store/themeStore';
+import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error';
 
 export const Toast = () => {
+  const _ = useTranslation();
   const { safeAreaInsets } = useThemeStore();
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<ToastType>('info');
@@ -22,11 +24,12 @@ export const Toast = () => {
     error: 'toast-error toast-top sm:toast-end toast-center',
   };
 
-  const alertClassMap = {
-    info: 'alert-primary border-base-300',
-    success: 'alert-success not-eink:from-green-500 not-eink:to-emerald-500',
-    warning: 'alert-warning not-eink:from-amber-500 not-eink:to-orange-500',
-    error: 'alert-error not-eink:from-red-500 not-eink:to-rose-500',
+  // One dark capsule (light on a dark page) for them all; the icon says which.
+  const iconClassMap = {
+    info: 'text-[#e8c06a]',
+    success: 'text-green-500',
+    warning: 'text-amber-500',
+    error: 'text-red-500',
   };
 
   const iconMap = {
@@ -95,7 +98,8 @@ export const Toast = () => {
     const { message, type = 'info', timeout, className = '', callback = null } = event.detail;
     setToastMessage(message);
     setToastType(type);
-    if (timeout) setToastTimeout(timeout);
+    // The length of the one before used to stay for all that followed.
+    setToastTimeout(timeout || 5000);
     if (callback && typeof callback === 'function') {
       setTimeout(() => callback(), timeout || 5000);
     }
@@ -125,31 +129,29 @@ export const Toast = () => {
         )}
         style={{
           top: toastClassMap[toastType].includes('toast-top')
-            ? `${(safeAreaInsets?.top || 0) + 56}px`
+            ? // Under the reader's bar: 8 px of air, the bar, and the toast's own 16.
+              `${(safeAreaInsets?.top || 0) + 48}px`
             : undefined,
         }}
       >
         <div
+          role={toastType === 'error' ? 'alert' : 'status'}
           className={clsx(
-            'alert flex items-center gap-3 shadow-2xl backdrop-blur-sm',
-            'min-h-0 rounded-2xl px-5 py-4',
-            'not-eink:bg-gradient-to-r border-0',
-            alertClassMap[toastType],
-            'eink:bg-base-100 eink:border eink:border-base-content',
-            toastType !== 'info' && 'text-white',
+            'flex w-max max-w-[min(calc(100vw-2rem),26rem)] items-center gap-3 rounded-[1.375rem] px-4 py-3',
+            'bg-base-content text-base-100 shadow-[0_18px_40px_-16px_rgba(3,6,13,0.55)]',
+            'eink:bg-base-100 eink:text-base-content eink:border eink:border-base-content eink:shadow-none',
           )}
         >
           {/* Icon */}
-          <div className='flex-shrink-0'>{iconMap[toastType]}</div>
+          <div className={clsx('eink:text-base-content flex-shrink-0', iconClassMap[toastType])}>
+            {iconMap[toastType]}
+          </div>
 
           {/* Message */}
           <span
             className={clsx(
-              'max-h-[50vh] flex-1 overflow-y-auto',
-              'font-sans text-base font-medium leading-snug sm:text-sm',
-              toastType === 'info'
-                ? 'w-max max-w-[min(80vw,22rem)] whitespace-normal break-words'
-                : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
+              'max-h-[50vh] min-w-0 flex-1 overflow-y-auto whitespace-normal break-words text-start',
+              'font-sans text-[0.95rem] font-medium leading-snug sm:text-sm',
               messageClass,
             )}
           >
@@ -165,12 +167,12 @@ export const Toast = () => {
           <button
             onClick={handleDismiss}
             className={clsx(
-              'flex-shrink-0 rounded-lg p-1 transition-colors',
-              toastType === 'info'
-                ? 'hover:bg-base-300 hidden'
-                : 'hover:bg-white/20 active:bg-white/30',
+              '-me-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full opacity-70',
+              'hover:bg-base-100/15',
+              // A short notice leaves by itself; one that stays can be closed.
+              toastType === 'info' && toastTimeout < 8000 && 'hidden',
             )}
-            aria-label='Dismiss'
+            aria-label={_('Close')}
           >
             <svg className='h-4 w-4' fill='currentColor' viewBox='0 0 20 20'>
               <path

@@ -13,9 +13,11 @@ import {
   getTranslatorDisplayLabel,
   getTranslators,
   isTranslatorAvailable,
+  resolveTranslator,
 } from '@/services/translators';
 import { saveSysSettings } from '@/helpers/settings';
-import { getLocale } from '@/utils/misc';
+import { isSameLang } from '@/utils/lang';
+import { getTargetLang } from '@/utils/misc';
 import { SettingsSelect } from '@/components/settings/primitives';
 import { Card } from '../parts';
 import WordSheet from './WordSheet';
@@ -30,8 +32,26 @@ const generateTranslatorLangs = () => {
 
 const translatorLangs = generateTranslatorLangs();
 
+/** Untouched, the setting said « EN »: every word of an English book came back
+ * in English, under a menu that showed another language (until 28 Dec 2026). */
+const UNTOUCHED = ['', 'EN'];
+
+/**
+ * The language a word is put into: the one the reader picked, else his own. A
+ * reader whose phone speaks the book's language gets French (English for a
+ * French book): the same word again would be no translation.
+ */
+export const wordTargetLang = (picked: string, bookLang?: string) => {
+  if (!UNTOUCHED.includes(picked)) return picked;
+  const own = getTargetLang();
+  if (own in translatorLangs && !isSameLang(own, bookLang)) return own;
+  return isSameLang(bookLang, 'fr') ? 'en' : 'fr';
+};
+
 interface TranslatorPopupProps {
   text: string;
+  /** The book's language. */
+  bookLang?: string;
   position: Position;
   trianglePosition: Position;
   popupWidth: number;
@@ -47,6 +67,7 @@ interface TranslatorType {
 
 const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   text,
+  bookLang,
   position,
   trianglePosition,
   popupWidth,
@@ -59,7 +80,9 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   const { settings } = useSettingsStore();
   const [providers, setProviders] = useState<TranslatorType[]>([]);
   const [sourceLang, setSourceLang] = useState('AUTO');
-  const [targetLang, setTargetLang] = useState(settings.globalReadSettings.translateTargetLang);
+  const [targetLang, setTargetLang] = useState(() =>
+    wordTargetLang(settings.globalReadSettings.translateTargetLang, bookLang),
+  );
   const [provider, setProvider] = useState(settings.globalReadSettings.translationProvider);
   const [translation, setTranslation] = useState<string | null>(null);
 
@@ -144,9 +167,6 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, token, sourceLang, targetLang, provider, translate]);
 
-  // « Langue du système » said nothing: the language itself is written.
-  const locale = getLocale();
-  const deviceLang = [locale, locale.split('-')[0]!].find((code) => code in translatorLangs);
   const langOptions = Object.entries(translatorLangs)
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([code, name]) => ({ value: code, label: name }));
@@ -181,12 +201,9 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
             <h3 className='shrink-0 text-[13px] font-medium opacity-60'>{_('Translated Text')}</h3>
             <SettingsSelect
               ariaLabel={_('Translated Text')}
-              value={targetLang || deviceLang || ''}
+              value={targetLang}
               onChange={handleTargetLangChange}
-              options={[
-                ...(deviceLang ? [] : [{ value: '', label: _('System Language') }]),
-                ...langOptions,
-              ]}
+              options={langOptions}
             />
           </div>
           <div aria-live='polite' aria-busy={loading}>
@@ -213,7 +230,8 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           <h3 className='shrink-0 text-[13px] font-medium opacity-60'>{_('Translated by')}</h3>
           <SettingsSelect
             ariaLabel={_('Translation Service')}
-            value={provider}
+            // The one at work: a visitor's choice may need an account.
+            value={resolveTranslator(provider, !!token)?.name ?? provider}
             onChange={handleProviderChange}
             options={providers.map(({ name: value, label, disabled }) => ({
               value,

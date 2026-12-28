@@ -26,8 +26,9 @@ interface TTSControlProps {
 }
 
 // What the player needs on a phone: the chapter, the transport and the open tab,
-// without scrolling; the page still shows above it.
-const PLAYER_HEIGHT = 612;
+// without scrolling; the page still shows above it. With room for a title on two
+// lines, and what the phone keeps at the bottom counted apart.
+const PLAYER_HEIGHT = 644;
 
 const TTSControl: React.FC<TTSControlProps> = ({
   bookKey,
@@ -183,7 +184,10 @@ const TTSControl: React.FC<TTSControlProps> = ({
         id='tts-player'
         isOpen={showPanel && tts.ttsClientsInited}
         onClose={() => setShowPanel(false)}
-        snapHeight={Math.min(0.94, PLAYER_HEIGHT / window.innerHeight)}
+        snapHeight={Math.min(
+          0.94,
+          (PLAYER_HEIGHT + (safeAreaInsets?.bottom ?? 0)) / window.innerHeight,
+        )}
         title={_('Read Aloud')}
         header={
           <div className='flex h-11 w-full items-center gap-1 ps-1 pe-2'>

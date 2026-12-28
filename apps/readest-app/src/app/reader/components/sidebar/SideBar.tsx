@@ -38,6 +38,7 @@ const SideBar = ({}) => {
   const { getBookData } = useBookDataStore();
   const { getView, getViewSettings } = useReaderStore();
   const searchTermRef = useRef(searchTerm);
+  const isSearching = isSearchBarVisible && !!searchResults;
   const isMobile = window.innerWidth < 640;
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(isMobile);
   const {
@@ -267,11 +268,17 @@ const SideBar = ({}) => {
               onHideSearchBar={handleHideSearchBar}
             />
           </div>
-          <div className='border-base-content/10 border-b px-4'>
+          <div
+            className={clsx(
+              'border-base-content/10 border-b px-4',
+              // On a phone the results need the room; the title comes back after.
+              isSearching && 'max-sm:hidden',
+            )}
+          >
             <BookCard book={book} />
           </div>
         </div>
-        {isSearchBarVisible && searchResults ? (
+        {isSearching ? (
           <SearchResults
             bookKey={sideBarBookKey!}
             results={searchResults}

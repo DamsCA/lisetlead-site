@@ -379,38 +379,41 @@ const Premier = ({ ligne }: { ligne: Ligne }) => (
   </li>
 );
 
-/** The second and the third, side by side. */
+/** The second and the third, side by side: portrait, name, points and figures on
+ * the same lines in both, even when one name takes two lines and not the other. */
 const Suivant = ({ ligne }: { ligne: Ligne }) => (
-  <li className='flex min-w-0 flex-col items-center rounded-[1.75rem] bg-[#1a2a55] px-3 pb-3 pt-5 text-center ring-1 ring-white/15'>
+  <li className='row-span-4 grid min-w-0 grid-rows-[auto_1fr_auto_auto] justify-items-center rounded-[1.75rem] bg-[#1a2a55] px-3 pb-3 pt-5 text-center ring-1 ring-white/15 supports-[grid-template-rows:subgrid]:grid-rows-subgrid supports-[grid-template-rows:subgrid]:gap-y-0'>
     <span className='relative'>
       <Visage ligne={ligne} taille='h-14 w-14 text-2xl' anneau={MEDAILLES[ligne.rang - 1]} />
       <Medaille rang={ligne.rang} fond='#1a2a55' />
     </span>
-    <p
-      className={clsx(
-        NOM,
-        'mt-[1.125rem] leading-tight',
-        plusLong(nom(ligne)) > 13
-          ? 'text-sm sm:text-lg'
-          : plusLong(nom(ligne)) > 10
-            ? 'text-base sm:text-lg'
-            : 'text-lg',
-      )}
-    >
-      <NomEntier ligne={ligne} />
-    </p>
-    {ligne.moi && (
-      <p className='mt-1'>
-        <CestVous />
+    <div className='mt-[1.125rem] self-center'>
+      <p
+        className={clsx(
+          NOM,
+          'leading-tight',
+          plusLong(nom(ligne)) > 13
+            ? 'text-sm sm:text-lg'
+            : plusLong(nom(ligne)) > 10
+              ? 'text-base sm:text-lg'
+              : 'text-lg',
+        )}
+      >
+        <NomEntier ligne={ligne} />
       </p>
-    )}
+      {ligne.moi && (
+        <p className='mt-1'>
+          <CestVous />
+        </p>
+      )}
+    </div>
     <p
       className='font-display mb-3 mt-0.5 font-bold tabular-nums'
       style={{ color: MEDAILLES[ligne.rang - 1] }}
     >
       {enPoints(ligne.points)}
     </p>
-    <ul className='mt-auto grid w-full grid-cols-2 gap-1.5'>
+    <ul className='grid w-full grid-cols-2 gap-1.5'>
       {chiffres(ligne).map(({ Icone, couleur, valeur, legende }) => (
         <li
           key={legende}

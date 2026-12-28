@@ -203,7 +203,8 @@ export const DEFAULT_READSETTINGS: ReadSettings = {
   // AI = natural translation through the relay (see translators/providers/ai.ts);
   // builds without the relay fall back to the first available provider.
   translationProvider: 'ai',
-  translateTargetLang: 'EN',
+  // '' : the reader's own language (TranslatorPopup, wordTargetLang).
+  translateTargetLang: '',
   wordLensAutoDownload: true,
 
   customThemes: [],

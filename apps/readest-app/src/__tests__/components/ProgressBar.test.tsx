@@ -17,6 +17,7 @@ let currentBookData: {
 let currentRenderer: { page: number; pages: number };
 let currentSectionFractions: number[] = [];
 let currentTocHrefIndex: Record<string, number> = {};
+let isVoiceOn = false;
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, values?: Record<string, unknown>) =>
@@ -37,6 +38,9 @@ vi.mock('@/store/readerStore', () => {
   const state = {
     getProgress: () => currentProgress,
     getViewSettings: () => currentViewSettings,
+    get viewStates() {
+      return { 'book-1': { ttsEnabled: isVoiceOn } };
+    },
     getView: () => ({
       renderer: currentRenderer,
       getSectionFractions: () => currentSectionFractions,
@@ -225,6 +229,28 @@ describe('ProgressBar — decorative footer is not focusable', () => {
     const progressInfo = container.querySelector('.progressinfo');
     expect(progressInfo).not.toBeNull();
     expect(progressInfo!.hasAttribute('tabindex')).toBe(false);
+  });
+});
+
+describe('ProgressBar — while the voice reads', () => {
+  afterEach(() => {
+    isVoiceOn = false;
+  });
+
+  it('leaves its place to the player, and stays when the player is hidden', () => {
+    isVoiceOn = true;
+    currentProgress = makeProgress(2, 5);
+    currentBookData = { isFixedLayout: false };
+    currentRenderer = { page: 1, pages: 4 };
+    const isHidden = (showTTSBar: boolean) => {
+      currentViewSettings = { ...baseSettings, showTTSBar } as ViewSettings;
+      const { container, unmount } = renderProgressBar();
+      const hidden = container.querySelector('.progressinfo')!.classList.contains('invisible');
+      unmount();
+      return hidden;
+    };
+    expect(isHidden(true)).toBe(true);
+    expect(isHidden(false)).toBe(false);
   });
 });
 
