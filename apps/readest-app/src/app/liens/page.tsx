@@ -23,7 +23,8 @@ import type { Metadata } from 'next';
 // The Google Play button (owner's ask, 20 Dec 2026, the day the app went live on
 // Google Play: « faire toutes les modifications maintenant sur les liens »): the
 // same script (data-lel-play) shows #lel-aide-play when Google Play did not open,
-// and #lel-aide-play-ios on an iPhone.
+// and #lel-aide-play-ios on an iPhone. In TikTok on Android, it asks the phone for
+// the Google Play app (owner's ask, 28 Dec 2026), reading the address below.
 
 const TITRE = 'Lis et Lead — trois livres offerts, lus en français';
 const DESCRIPTION =

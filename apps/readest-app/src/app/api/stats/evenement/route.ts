@@ -114,7 +114,10 @@ const EVENEMENTS = new Set([
   'liens_app_store_bloque',
   'liens_app_store_android',
   // The same for its Google Play button (20 Dec 2026, the day the app went live there).
+  // « web », « question »: in TikTok on Android, its web page opened, not the app.
   'liens_play_parti',
+  'liens_play_web',
+  'liens_play_question',
   'liens_play_bloque',
   'liens_play_ios',
   // The bell with the news, and the opinions and ideas button (30 Nov 2026).

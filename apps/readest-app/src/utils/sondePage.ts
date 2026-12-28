@@ -26,7 +26,10 @@
 //   is an Android;
 // - liens_play_parti, liens_play_bloque, liens_play_ios: the same for its Google
 //   Play button (live on Google Play since 20 Dec 2026), the wrong phone being an
-//   iPhone.
+//   iPhone. In TikTok on Android, « parti » says the Google Play app came to the
+//   front, liens_play_web that its web page was opened instead, and
+//   liens_play_question the same with something of TikTok's in front of the page
+//   (a question or a refusal: the app may have opened after it).
 //
 // That App Store button (owner's go, 4 Dec 2026: « Oui, occupe-t'en »): TikTok's
 // browser on an iPhone does not open App Store links. From 30 Nov to 3 Dec, the
@@ -35,13 +38,21 @@
 // March 2023. On Android the App Store is no use. So on Android the button says so
 // at once (#lel-aide-android, which points to Google Play); elsewhere it opens the
 // App Store as before, and if the page is still in front 1.5 s later, the page
-// shows how to find the app in the App Store (#lel-aide-ios). No way around
-// TikTok's block is tried. The Google Play button (owner's ask, 20 Dec 2026, once
-// the app was on Google Play) works the same way: on an iPhone it points to the
+// shows how to find the app in the App Store (#lel-aide-ios): no address opens the
+// App Store from a bio link there. The Google Play button (owner's ask, 20 Dec 2026,
+// once the app was on Google Play) works the same way: on an iPhone it points to the
 // App Store (#lel-aide-play-ios), elsewhere it opens Google Play and, if the page
 // is still in front 1.5 s later, shows how to find the app there (#lel-aide-play).
-// Whether TikTok's browser on Android opens Google Play is not known yet: these
-// events will say.
+//
+// In TikTok on Android (owner's ask, 28 Dec 2026: « au lieu que ça reste dans TikTok…
+// ça ouvre Play Store directement »): the usual address opens Google Play's web page
+// inside TikTok (seen on his phone that day), where nobody is signed in. So the button
+// asks the phone for the Google Play app, with the address Google's own page uses for
+// « Voir dans l'appli Play Store ». Some versions of TikTok let it through, others
+// ignore it: a second address is then tried in a hidden frame (an address the browser
+// does not know shows its error in there, not over the page), and 2 s after the tap
+// the web page opens as it did before. A phone may take longer than that to show
+// Google Play: the web page is then behind it, and « parti » is a minimum.
 //
 // Comments inside SONDE_PAGE are sent with every page: keep them short there.
 //
@@ -52,10 +63,12 @@ export const SONDE_PAGE = `(function () {
     var l = window.location;
     if (l.pathname.indexOf('/stats') === 0) return;
     if (l.pathname.indexOf('/auth') === 0 && /redirect=(%2F|\\/)stats/i.test(l.search)) return;
-    try { if (localStorage.getItem('lel-moi') === '1') return; } catch (e) {}
+    var muet = false;
+    try { muet = localStorage.getItem('lel-moi') === '1'; } catch (e) {}
     var connecte = false;
     try { connecte = !!localStorage.getItem('token'); } catch (e) {}
     var envoyer = function (evenement, chemin) {
+      if (muet) return;
       try {
         var corps = JSON.stringify({ e: evenement, p: chemin || l.pathname, r: document.referrer, c: connecte });
         if (navigator.sendBeacon && navigator.sendBeacon('/api/stats/evenement', corps)) return;
@@ -74,22 +87,23 @@ export const SONDE_PAGE = `(function () {
     var ua = navigator.userAgent || '';
     var android = /Android/i.test(ua);
     var pomme = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    var tiktok = /musical_ly|BytedanceWebview|TikTok|trill_/i.test(ua);
     var essais = {};
     var dites = {};
     var montrer = function (id) {
       var aide = document.getElementById(id);
       if (aide) aide.hidden = false;
     };
+    var dire = function (nom, evenement) {
+      if (dites[nom]) return;
+      dites[nom] = true;
+      envoyer(evenement);
+    };
     var boutique = function (ev, nom, mauvais, aideMauvais, aideBloque, evMauvais) {
-      var dire = function (evenement) {
-        if (dites[nom]) return;
-        dites[nom] = true;
-        envoyer(evenement);
-      };
       if (mauvais) {
         ev.preventDefault();
         montrer(aideMauvais);
-        dire(evMauvais);
+        dire(nom, evMauvais);
         return;
       }
       if (essais[nom]) return;
@@ -111,17 +125,68 @@ export const SONDE_PAGE = `(function () {
         window.removeEventListener('pagehide', partir);
         if (parti || document.visibilityState === 'hidden') return;
         montrer(aideBloque);
-        dire('liens_' + nom + '_bloque');
+        dire(nom, 'liens_' + nom + '_bloque');
       }, 1500);
+    };
+    // The Google Play app first, then its web page.
+    var appliPlay = function (ev, bouton) {
+      ev.preventDefault();
+      if (essais.play) return;
+      essais.play = true;
+      var page = bouton.href;
+      var devant = document.hasFocus();
+      // The page lost the focus: something in front of it is asking the reader.
+      var question = function () { return devant && !document.hasFocus(); };
+      var cadre = null;
+      var fini = false;
+      var finir = function (evenement) {
+        if (fini) return;
+        fini = true;
+        envoyer(evenement);
+      };
+      var siCachee = function () {
+        if (document.visibilityState === 'hidden') finir('liens_play_parti');
+      };
+      var siRemplacee = function () { finir('liens_play_web'); };
+      document.addEventListener('visibilitychange', siCachee);
+      window.addEventListener('pagehide', siRemplacee);
+      bouton.style.opacity = '0.6';
+      setTimeout(function () {
+        if (fini || document.visibilityState === 'hidden' || question()) return;
+        cadre = document.createElement('iframe');
+        cadre.style.display = 'none';
+        cadre.src = 'market://details' + page.slice(page.indexOf('?'));
+        document.body.appendChild(cadre);
+      }, 900);
+      setTimeout(function () {
+        essais.play = false;
+        document.removeEventListener('visibilitychange', siCachee);
+        window.removeEventListener('pagehide', siRemplacee);
+        bouton.style.opacity = '';
+        if (cadre && cadre.parentNode) cadre.parentNode.removeChild(cadre);
+        if (fini || document.visibilityState === 'hidden') return;
+        finir(question() ? 'liens_play_question' : 'liens_play_web');
+        l.href = page;
+        setTimeout(function () {
+          if (document.visibilityState === 'hidden') return;
+          montrer('lel-aide-play');
+          dire('play', 'liens_play_bloque');
+        }, 1500);
+      }, 2000);
+      l.href = 'intent://' + page.replace(/^https:\\/\\//, '') +
+        '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.vending;S.browser_fallback_url=' +
+        encodeURIComponent(page) + ';end';
     };
     document.addEventListener('click', function (ev) {
       try {
         if (!ev.target || !ev.target.closest) return;
         if (ev.target.closest('[data-lel-app-store]')) {
           boutique(ev, 'app_store', android, 'lel-aide-android', 'lel-aide-ios', 'liens_app_store_android');
-        } else if (ev.target.closest('[data-lel-play]')) {
-          boutique(ev, 'play', pomme, 'lel-aide-play-ios', 'lel-aide-play', 'liens_play_ios');
+          return;
         }
+        var play = ev.target.closest('[data-lel-play]');
+        if (play && android && tiktok) appliPlay(ev, play);
+        else if (play) boutique(ev, 'play', pomme, 'lel-aide-play-ios', 'lel-aide-play', 'liens_play_ios');
       } catch (e) {}
     }, false);
     var sorte = 'navigate';
