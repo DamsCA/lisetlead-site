@@ -36,7 +36,8 @@ const SearchResultsNav: React.FC<SearchResultsNavProps> = ({ bookKey, gridInsets
     <ContentNavBar
       bookKey={bookKey}
       gridInsets={gridInsets}
-      title={_("Search results for '{{term}}'", { term: searchTerm })}
+      // The words alone: « Résultats pour… » left them no room on a phone.
+      title={searchTerm}
       section={currentSection}
       progress={searchProgress}
       hasPrevious={hasPreviousPage}

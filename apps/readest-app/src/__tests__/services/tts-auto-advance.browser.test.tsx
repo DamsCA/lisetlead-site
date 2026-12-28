@@ -82,6 +82,12 @@ vi.mock('@/services/tts/EdgeTTSClient', () => ({
     Object.assign(this, makeMockTTSClient('edge'));
   }),
 }));
+// The premium voice answers « not signed in » here, and the reading stops on it.
+vi.mock('@/services/tts/FishAudioTTSClient', () => ({
+  FishAudioTTSClient: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    Object.assign(this, makeMockTTSClient('fish-audio'));
+  }),
+}));
 vi.mock('@/services/tts/NativeTTSClient', () => ({
   NativeTTSClient: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
     Object.assign(this, makeMockTTSClient('native'));

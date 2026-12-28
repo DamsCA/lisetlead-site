@@ -122,8 +122,13 @@ html:not([data-eink='true']) .dialog-overlay {
   }
 }
 
+/* The line along the top says where the sheet starts: in the dark it has the
+   page's own colour. */
 html:not([data-eink='true']) .modal-box.settings-content {
-  box-shadow: var(--lel-shadow-up), var(--lel-shadow) !important;
+  box-shadow:
+    inset 0 1px 0 oklch(var(--bc) / 0.13),
+    var(--lel-shadow-up),
+    var(--lel-shadow) !important;
 }
 
 .modal-box .drag-handle > div {
@@ -231,6 +236,13 @@ html:not([data-eink='true']) .popup-container:not(.selection-popup) {
   border: 1px solid var(--lel-hairline);
   border-radius: 1.25rem;
   box-shadow: var(--lel-shadow) !important;
+}
+
+/* The bar over a chosen word is midnight: a hairline keeps it off a dark page. */
+html[data-theme$='-dark']:not([data-eink='true']) .selection-popup {
+  box-shadow:
+    0 0 0 1px rgba(243, 236, 221, 0.14),
+    var(--lel-shadow) !important;
 }
 
 html:not([data-eink='true']) .popup-triangle-inner:not([class*='101728']),

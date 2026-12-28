@@ -68,6 +68,7 @@ import { useTextTranslation } from '../hooks/useTextTranslation';
 import { usePdfTranslationSwitch } from '../hooks/usePdfTranslationSwitch';
 import { consumePendingPdfLocation } from '../utils/pdfTextMode';
 import { openAtLocation } from '../utils/openAtLocation';
+import { installFoundMark } from '../utils/foundMark';
 import { pdfTocItemAt } from '@/libs/pdfText/position';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
@@ -639,6 +640,7 @@ const FoliateViewer: React.FC<{
     const openBook = async () => {
       console.log('Opening book', bookKey);
       await import('foliate-js/view.js');
+      installFoundMark();
       const view = wrappedFoliateView(document.createElement('foliate-view') as FoliateView);
       view.id = `foliate-view-${bookKey}`;
       containerRef.current?.appendChild(view);

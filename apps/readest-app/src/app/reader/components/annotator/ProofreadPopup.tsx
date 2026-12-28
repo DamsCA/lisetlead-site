@@ -177,8 +177,8 @@ const ProofreadPopup: React.FC<ProofreadPopupProps> = ({
       <div className='flex flex-col gap-3'>
         <p className='flex items-baseline gap-1.5 px-1 text-[15px]'>
           <span className='shrink-0 opacity-60'>{_('Selected text:')}</span>
-          <span className='line-clamp-2 min-w-0 select-text break-words font-medium'>
-            &quot;{selection?.text || ''}&quot;
+          <span className='line-clamp-2 min-w-0 select-text break-words font-semibold'>
+            {selection?.text}
           </span>
         </p>
         <div className='flex items-center gap-2'>

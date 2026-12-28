@@ -26,6 +26,11 @@ import { saveViewSettings } from '@/helpers/settings';
 import { AnnotationToolType } from '@/types/annotator';
 import { annotationToolButtons } from '@/app/reader/components/annotator/AnnotationTools';
 import {
+  TOOL_HEIGHT,
+  TOOL_WIDTH,
+  toolColumns,
+} from '@/app/reader/components/annotator/toolbarSize';
+import {
   ALL_ANNOTATION_TOOL_TYPES,
   getAvailableToolTypes,
   getToolbarToolTypes,
@@ -58,7 +63,9 @@ const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate })
     id: type,
   });
   const Icon = toolButtonOf(type)?.Icon;
+  const isToolbar = variant === 'toolbar';
   const style: React.CSSProperties = {
+    height: isToolbar ? TOOL_HEIGHT : undefined,
     // `transform` is a relative translate, so the chip tracks the pointer
     // correctly even though the settings dialog is a transformed container
     // (a `position: fixed` DragOverlay would be offset by that transform).
@@ -67,7 +74,6 @@ const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate })
     zIndex: isDragging ? 20 : undefined,
     opacity: isDragging ? 0.85 : 1,
   };
-  const isToolbar = variant === 'toolbar';
   return (
     <button
       ref={setNodeRef}
@@ -80,10 +86,9 @@ const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate })
       className={clsx(
         'flex cursor-grab touch-none select-none items-center active:cursor-grabbing',
         isToolbar
-          ? // Mirror the live toolbar's AnnotationToolButton: icon-only 32×32.
-            'h-8 min-h-8 w-8 justify-center rounded-md p-0 not-eink:hover:bg-gray-500 eink:hover:border'
-          : // Available tools are labeled so they're identifiable off the bar.
-            'eink-bordered border-base-300 bg-base-100 gap-1.5 rounded-md border px-2.5 py-1.5 text-sm',
+          ? // The same cell as in the live card (AnnotationToolButton), its name under it.
+            'w-full min-w-0 flex-col justify-center gap-1.5 rounded-2xl px-0.5 not-eink:hover:bg-white/10 eink:hover:border'
+          : 'eink-bordered bg-base-content/[0.07] h-10 gap-2 rounded-full pe-4 ps-3.5 text-[15px]',
         isDragging && 'shadow-lg',
       )}
       aria-label={label}
@@ -91,8 +96,18 @@ const ToolChip: React.FC<ToolChipProps> = ({ type, label, variant, onActivate })
       {...attributes}
       {...listeners}
     >
-      {Icon ? <Icon className={isToolbar ? undefined : 'h-4 w-4 shrink-0'} /> : null}
-      {isToolbar ? null : <span className='whitespace-nowrap'>{label}</span>}
+      {Icon ? (
+        <Icon className={isToolbar ? 'h-[1.375rem] w-[1.375rem] shrink-0' : 'h-5 w-5 shrink-0'} />
+      ) : null}
+      <span
+        className={
+          isToolbar
+            ? 'max-w-full truncate text-[11px] font-medium leading-none'
+            : 'whitespace-nowrap'
+        }
+      >
+        {label}
+      </span>
     </button>
   );
 };
@@ -110,17 +125,26 @@ const Zone: React.FC<{
       <div
         ref={setNodeRef}
         className={clsx(
-          'flex min-h-12 flex-wrap items-center gap-2 rounded-lg p-2',
           isToolbar
-            ? // A faithful, content-width preview of the real popup, start-aligned
-              // with the Available row below it.
-              'selection-popup bg-gray-600 text-white w-fit max-w-full'
-            : 'bg-base-200/60',
+            ? // The card itself, as it opens over a chosen word.
+              'selection-popup eink:bg-base-100 eink:text-base-content grid min-h-16 max-w-full items-center rounded-[1.625rem] bg-[#101728] p-1.5 text-[#f3ecdd]'
+            : 'bg-base-content/[0.045] flex min-h-16 flex-wrap items-center gap-2 rounded-[1.375rem] p-3',
         )}
+        style={
+          isToolbar && items.length > 0
+            ? {
+                gridTemplateColumns: `repeat(${toolColumns(items.length)}, minmax(0, 1fr))`,
+                width: toolColumns(items.length) * TOOL_WIDTH + 12,
+              }
+            : undefined
+        }
       >
         {items.length === 0 ? (
           <span
-            className={clsx('px-1 text-sm', isToolbar ? 'text-white/70' : 'text-base-content/50')}
+            className={clsx(
+              'px-2 text-[15px]',
+              isToolbar ? 'px-4 text-[#f3ecdd]/80' : 'text-base-content/65',
+            )}
           >
             {emptyHint}
           </span>
@@ -131,6 +155,26 @@ const Zone: React.FC<{
     </SortableContext>
   );
 };
+
+/** The name of a row of tools, and what can be done with all of it. */
+const ZoneTitle: React.FC<{
+  title: string;
+  action: string;
+  disabled: boolean;
+  onAction: () => void;
+}> = ({ title, action, disabled, onAction }) => (
+  <div className='flex h-10 items-center justify-between gap-3'>
+    <span className='font-medium'>{title}</span>
+    <button
+      type='button'
+      onClick={onAction}
+      disabled={disabled}
+      className='lel-accent-text -me-3 h-10 rounded-full px-3 text-[15px] font-medium disabled:opacity-40'
+    >
+      {action}
+    </button>
+  </div>
+);
 
 const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = ({
   bookKey,
@@ -306,26 +350,6 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
           'Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.',
         )}
         onBack={onBack}
-        rightSlot={
-          <div className='flex shrink-0 items-center gap-1'>
-            <button
-              type='button'
-              className='btn btn-ghost btn-xs'
-              onClick={addAll}
-              disabled={items.available.length === 0}
-            >
-              {_('Add all')}
-            </button>
-            <button
-              type='button'
-              className='btn btn-ghost btn-xs'
-              onClick={clearAll}
-              disabled={items.toolbar.length === 0}
-            >
-              {_('Clear all')}
-            </button>
-          </div>
-        }
       />
       <DndContext
         sensors={sensors}
@@ -336,9 +360,14 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
         onDragCancel={handleDragCancel}
       >
         {/* px-4 matches SubPageHeader so the zone labels align with the breadcrumb. */}
-        <div className='my-4 space-y-5 px-4'>
-          <div className='space-y-2'>
-            <div className='text-base-content/70 text-sm font-medium'>{_('In toolbar')}</div>
+        <div className='my-4 space-y-6 px-4'>
+          <div className='space-y-1'>
+            <ZoneTitle
+              title={_('In toolbar')}
+              action={_('Clear all')}
+              disabled={items.toolbar.length === 0}
+              onAction={clearAll}
+            />
             <Zone
               id='toolbar'
               items={items.toolbar}
@@ -346,8 +375,13 @@ const AnnotationToolbarCustomizer: React.FC<AnnotationToolbarCustomizerProps> = 
               renderChip={renderToolbarChip}
             />
           </div>
-          <div className='space-y-2'>
-            <div className='text-base-content/70 text-sm font-medium'>{_('Available')}</div>
+          <div className='space-y-1'>
+            <ZoneTitle
+              title={_('Available')}
+              action={_('Add all')}
+              disabled={items.available.length === 0}
+              onAction={addAll}
+            />
             <Zone
               id='available'
               items={items.available}

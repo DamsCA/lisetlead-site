@@ -1030,7 +1030,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets }> = ({
       handleDismissPopupAndSelection();
     }
 
-    if (!viewSettings?.copyToNotebook) return;
+    if (!viewSettings?.copyToNotebook) {
+      // Android says it itself, at the bottom of the screen.
+      if (osPlatform !== 'android') {
+        eventDispatcher.dispatch('toast', { type: 'info', message: _('Copied'), timeout: 1500 });
+      }
+      return;
+    }
 
     eventDispatcher.dispatch('toast', {
       type: 'info',

@@ -135,8 +135,10 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({ bookKey, item, isNearest, o
             spellCheck={false}
           />
         </div>
-        <div className='flex justify-end gap-4 pt-3' dir='ltr'>
-          <TextButton onClick={() => setInlineEditMode(false)}>{_('Cancel')}</TextButton>
+        <div className='flex items-center justify-end gap-1 pt-3' dir='ltr'>
+          <TextButton variant='secondary' onClick={() => setInlineEditMode(false)}>
+            {_('Cancel')}
+          </TextButton>
           <TextButton onClick={handleSaveBookmark} disabled={!editorDraft}>
             {_('Save')}
           </TextButton>

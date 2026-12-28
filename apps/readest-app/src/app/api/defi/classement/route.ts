@@ -25,7 +25,8 @@ import { baseDuClassement, ordre, type Profil, type Score } from '../cache';
 // GET [?manche=YYYY-MM] -> the leaderboard of the reading challenge: the first
 // TOP readers (pseudo, photo, points) and, when the request carries the
 // reader's token, their own rank and figures. Public: lisetlead.com/defi and
-// the app show it. Only pseudos and photos are shown, never names or e-mails.
+// the app show it: pseudo, photo, points, minutes, days read, streak, finished
+// books (the rules say so), never names or e-mails.
 // The leaderboard itself is computed at most every 45 seconds (../cache.ts);
 // the reader's own figures are read fresh.
 export const dynamic = 'force-dynamic';

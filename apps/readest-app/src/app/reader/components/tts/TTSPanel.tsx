@@ -194,7 +194,7 @@ const TTSPanel: React.FC<TTSPanelProps> = ({
       ? _('Chapter')
       : left > 0
         ? formatDuration(Math.max(60, Math.ceil(left / 60_000) * 60))
-        : _('Off');
+        : _('No sleep timer set');
 
   return (
     <div className='flex flex-col gap-4'>

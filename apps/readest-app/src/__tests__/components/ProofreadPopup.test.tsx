@@ -103,7 +103,7 @@ describe('ProofreadPopup Component', () => {
       renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
       expect(screen.getByText(/Selected text:/)).toBeTruthy();
-      expect(screen.getByText(/"test word"/)).toBeTruthy();
+      expect(screen.getByText('test word')).toBeTruthy();
     });
   });
 

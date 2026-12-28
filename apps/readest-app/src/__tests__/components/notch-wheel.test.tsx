@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('@tauri-apps/plugin-haptics', () => ({ selectionFeedback: vi.fn(async () => {}) }));
@@ -30,6 +30,19 @@ const Minutes = () => {
   );
 };
 
+/** The player's sheet: like every Dialog, it lets no key go further up. */
+const Sheet = () => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.addEventListener('keydown', (e) => e.stopPropagation());
+  }, []);
+  return (
+    <div ref={ref}>
+      <Minutes />
+    </div>
+  );
+};
+
 afterEach(() => {
   cleanup();
   chosen.mockClear();
@@ -40,7 +53,7 @@ const now = () => screen.getByRole('slider').getAttribute('aria-valuenow');
 
 describe('the wheel of the minutes and of the speed', () => {
   test('goes on by one notch at every press of a key', async () => {
-    render(<Minutes />);
+    render(<Sheet />);
     const wheel = screen.getByRole('slider');
     for (let i = 0; i < 7; i++) {
       await act(async () => {

@@ -359,7 +359,12 @@ const Premier = ({ ligne }: { ligne: Ligne }) => (
       </span>
       {ligne.moi && <CestVous />}
     </p>
-    <ul className='mt-4 grid w-full auto-cols-fr grid-flow-col rounded-2xl bg-[#0b1120]/45 py-3'>
+    <ul
+      className={clsx(
+        'mt-4 grid w-full rounded-2xl bg-[#0b1120]/45 py-3',
+        ligne.minutes === undefined ? 'grid-cols-3' : 'grid-cols-[1fr_1fr_1fr_1.35fr]',
+      )}
+    >
       {chiffres(ligne).map(({ Icone, couleur, valeur, court, legende }) => (
         <li
           key={legende}
@@ -382,7 +387,7 @@ const Premier = ({ ligne }: { ligne: Ligne }) => (
 /** The second and the third, side by side: portrait, name, points and figures on
  * the same lines in both, even when one name takes two lines and not the other. */
 const Suivant = ({ ligne }: { ligne: Ligne }) => (
-  <li className='row-span-4 grid min-w-0 grid-rows-[auto_1fr_auto_auto] justify-items-center rounded-[1.75rem] bg-[#1a2a55] px-3 pb-3 pt-5 text-center ring-1 ring-white/15 supports-[grid-template-rows:subgrid]:grid-rows-subgrid supports-[grid-template-rows:subgrid]:gap-y-0'>
+  <li className='row-span-4 grid min-w-0 grid-rows-[auto_1fr_auto_auto] justify-items-center rounded-[1.75rem] bg-[#1a2a55] px-2.5 pb-2.5 pt-5 text-center ring-1 ring-white/15 supports-[grid-template-rows:subgrid]:grid-rows-subgrid supports-[grid-template-rows:subgrid]:gap-y-0'>
     <span className='relative'>
       <Visage ligne={ligne} taille='h-14 w-14 text-2xl' anneau={MEDAILLES[ligne.rang - 1]} />
       <Medaille rang={ligne.rang} fond='#1a2a55' />
@@ -413,12 +418,13 @@ const Suivant = ({ ligne }: { ligne: Ligne }) => (
     >
       {enPoints(ligne.points)}
     </p>
-    <ul className='grid w-full grid-cols-2 gap-1.5'>
+    {/* The time is the longest of the four: « 12 h 45 ». */}
+    <ul className='grid w-full grid-cols-[5fr_8fr] gap-1.5'>
       {chiffres(ligne).map(({ Icone, couleur, valeur, legende }) => (
         <li
           key={legende}
           title={`${valeur} ${legende}`}
-          className='flex h-8 items-center justify-center gap-1.5 rounded-xl bg-[#0b1120]/45 text-sm font-semibold tabular-nums'
+          className='flex h-8 items-center justify-center gap-1 rounded-xl bg-[#0b1120]/45 text-sm font-semibold tabular-nums'
         >
           <Icone size={16} aria-hidden='true' style={{ color: couleur ?? '#aebfe6' }} />
           <span className='whitespace-nowrap'>{valeur}</span>

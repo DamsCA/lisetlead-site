@@ -127,8 +127,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ onSave, onEdit }) => {
         </div>
       </div>
 
-      <div className='flex justify-end gap-4 pt-3' dir='ltr'>
-        <TextButton onClick={handleEscape}>{_('Cancel')}</TextButton>
+      <div className='flex items-center justify-end gap-1 pt-3' dir='ltr'>
+        <TextButton variant='secondary' onClick={handleEscape}>
+          {_('Cancel')}
+        </TextButton>
         <TextButton onClick={handleSaveNote} disabled={!canSave}>
           {_('Save')}
         </TextButton>

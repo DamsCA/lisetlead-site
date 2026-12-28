@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { selectionFeedback } from '@tauri-apps/plugin-haptics';
 
 export type NotchKind = 'major' | 'mid' | 'minor';
@@ -83,7 +83,7 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
     });
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: KeyboardEvent) => {
     const from = lastNotch.current;
     const next =
       e.key === 'ArrowRight' || e.key === 'ArrowUp'
@@ -102,6 +102,18 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
     select(next);
   };
 
+  // On the wheel itself: a Dialog stops the keys on their way up, and React's own
+  // handler never heard them. The browser rolled the wheel instead, one notch for
+  // seven presses (28 Dec 2026).
+  const pressed = useRef(handleKeyDown);
+  pressed.current = handleKeyDown;
+  useEffect(() => {
+    const el = ref.current;
+    const onKey = (e: KeyboardEvent) => pressed.current(e);
+    el?.addEventListener('keydown', onKey);
+    return () => el?.removeEventListener('keydown', onKey);
+  }, []);
+
   const fade = 'linear-gradient(to right, transparent, black 18%, black 82%, transparent)';
   return (
     <div className={clsx('relative transition-opacity', isIdle && 'opacity-45')}>
@@ -115,7 +127,6 @@ const NotchWheel: React.FC<NotchWheelProps> = ({
         aria-valuenow={value.now}
         aria-valuetext={value.text}
         onScroll={handleScroll}
-        onKeyDown={handleKeyDown}
         className='h-14 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden'
         style={{
           scrollbarWidth: 'none',

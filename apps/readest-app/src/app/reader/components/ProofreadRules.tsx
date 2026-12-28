@@ -204,7 +204,7 @@ const SortableRuleItem: React.FC<React.ComponentProps<typeof RuleItem>> = (props
       ref={setNodeRef}
       style={style}
       className={clsx(
-        'eink:border eink:border-base-content bg-base-200 rounded-2xl',
+        'eink:border eink:border-base-content bg-base-content/[0.045] rounded-2xl',
         isDragging && 'z-10 shadow-md',
       )}
     >

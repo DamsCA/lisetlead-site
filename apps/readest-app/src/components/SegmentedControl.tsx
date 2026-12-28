@@ -54,7 +54,7 @@ const SegmentedControl = <T extends string | number>({
       role='radiogroup'
       aria-label={ariaLabel}
       className={clsx(
-        'bg-base-300/60 rounded-lg p-0.5',
+        'bg-base-content/[0.07] rounded-lg p-0.5',
         fullWidth ? 'flex w-full' : 'inline-flex',
         className,
       )}
