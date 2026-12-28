@@ -54,6 +54,8 @@ export interface ReadSettings {
   autohideCursor: boolean;
   translationProvider: string;
   translateTargetLang: string;
+  /** What the reader last did with « Traduire »: his next foreign book opens so. */
+  translateNewBooks?: boolean;
   /**
    * Global Word Lens toggle: auto-download a gloss pack on demand when the
    * pair isn't cached locally. When off, the reader never fetches packs

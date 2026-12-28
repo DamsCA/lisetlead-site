@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { useRef } from 'react';
-import { MdInfoOutline } from 'react-icons/md';
+import { IconInfo } from '@/components/icons/lisetlead';
 import { Book } from '@/types/book';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -21,11 +21,11 @@ const BookCard = ({ book }: { book: Book }) => {
   };
 
   return (
-    <div className='flex h-20 w-full items-center'>
+    <div className='flex h-20 w-full items-center gap-3'>
       <div
         ref={bookCoverRef}
         className={clsx(
-          'me-4 aspect-[28/41] max-h-16 w-[15%] max-w-12 overflow-hidden rounded-sm shadow-md',
+          'aspect-[28/41] max-h-16 w-11 shrink-0 overflow-hidden rounded-md shadow-md',
           isDarkMode ? 'mix-blend-screen' : 'mix-blend-multiply',
         )}
       >
@@ -33,22 +33,22 @@ const BookCard = ({ book }: { book: Book }) => {
           book={book}
           mode='list'
           coverFit='crop'
-          imageClassName='rounded-sm'
+          imageClassName='rounded-md'
           onImageError={() => (bookCoverRef.current!.style.display = 'none')}
         />
       </div>
       <div className='min-w-0 flex-1'>
-        <h4 className='line-clamp-2 w-[90%] text-sm font-semibold'>
+        <h4 className='line-clamp-2 text-[0.95rem] font-semibold leading-snug'>
           {formatTitle(title).replace(/\u00A0/g, ' ')}
         </h4>
-        <p className='truncate text-xs opacity-75'>{formatAuthors(author)}</p>
+        <p className='mt-0.5 truncate text-xs opacity-75'>{formatAuthors(author)}</p>
       </div>
       <button
-        className='btn btn-ghost hover:bg-base-300 h-6 min-h-6 w-6 rounded-full p-0 transition-colors'
+        className='btn btn-ghost btn-circle -me-[9px] h-10 min-h-10 w-10 p-0 transition-colors'
         aria-label={_('More Info')}
         onClick={showBookDetails}
       >
-        <MdInfoOutline size={iconSize18} className='fill-base-content' />
+        <IconInfo size={iconSize18} className='text-base-content' />
       </button>
     </div>
   );

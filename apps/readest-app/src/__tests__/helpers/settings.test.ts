@@ -32,7 +32,7 @@ vi.mock('@/utils/style', () => ({
   getStyles: vi.fn(() => ''),
 }));
 
-import { getLibraryViewSettings, saveViewSettings } from '@/helpers/settings';
+import { getLibraryViewSettings, saveViewChoices, saveViewSettings } from '@/helpers/settings';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { EnvConfigType } from '@/services/environment';
 import type { SystemSettings } from '@/types/settings';
@@ -107,6 +107,34 @@ describe('getLibraryViewSettings', () => {
     expect(result.backgroundTextureId).toBe('sand');
     expect(result.backgroundOpacity).toBe(0.6);
     expect(result.backgroundSize).toBe('cover');
+  });
+});
+
+describe('saveViewChoices', () => {
+  test('several choices are one write, kept for every book', async () => {
+    const book = { isGlobal: true } as Record<string, unknown>;
+    getViewSettingsMock.mockReturnValue(book);
+    const saveSettings = vi.fn(async () => {});
+    useSettingsStore.setState({ saveSettings } as unknown as ReturnType<
+      typeof useSettingsStore.getState
+    >);
+
+    await saveViewChoices(envConfig, 'book-1', { ttsSleepTimer: 45, ttsSleepMinutes: 45 });
+
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    const { globalViewSettings } = useSettingsStore.getState().settings;
+    expect(globalViewSettings.ttsSleepTimer).toBe(45);
+    expect(globalViewSettings.ttsSleepMinutes).toBe(45);
+  });
+
+  test('a book with settings of its own keeps the choice to itself', async () => {
+    getViewSettingsMock.mockReturnValue({ isGlobal: false });
+    const before = useSettingsStore.getState().settings;
+
+    await saveViewChoices(envConfig, 'book-1', { scrolled: true });
+
+    expect(useSettingsStore.getState().settings).toBe(before);
+    expect(setViewSettingsMock).toHaveBeenCalledWith('book-1', { isGlobal: false, scrolled: true });
   });
 });
 

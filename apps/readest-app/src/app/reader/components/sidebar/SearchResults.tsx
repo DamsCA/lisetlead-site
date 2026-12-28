@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { BookSearchMatch, BookSearchResult, SearchExcerpt } from '@/types/book';
 import { useReaderStore } from '@/store/readerStore';
+import { useThemeStore } from '@/store/themeStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { findNearestCfi } from '@/utils/cfi';
@@ -15,6 +16,9 @@ interface SearchResultItemProps {
   onSelectResult: (cfi: string) => void;
 }
 
+/** The words looked for, marked as with a gold pen. */
+const FOUND = 'eink:underline -mx-0.5 rounded bg-[#e8c06a]/40 px-0.5 font-semibold';
+
 // nearby-words excerpts emphasize each matched word; other modes bold the single match span.
 const ExcerptBody: React.FC<{ excerpt: SearchExcerpt }> = ({ excerpt }) => {
   if (excerpt.segments) {
@@ -23,7 +27,7 @@ const ExcerptBody: React.FC<{ excerpt: SearchExcerpt }> = ({ excerpt }) => {
         <span>{excerpt.pre}</span>
         {excerpt.segments.map((seg, i) =>
           seg.emphasized ? (
-            <span key={i} className='font-bold text-red-500'>
+            <span key={i} className={FOUND}>
               {seg.text}
             </span>
           ) : (
@@ -37,7 +41,7 @@ const ExcerptBody: React.FC<{ excerpt: SearchExcerpt }> = ({ excerpt }) => {
   return (
     <>
       <span>{excerpt.pre}</span>
-      <span className='font-bold text-red-500'>{excerpt.match}</span>
+      <span className={FOUND}>{excerpt.match}</span>
       <span>{excerpt.post}</span>
     </>
   );
@@ -60,8 +64,8 @@ const SearchResultItem: React.FC<SearchResultItemProps> = ({
       role='button'
       ref={viewRef}
       className={clsx(
-        'my-2 cursor-pointer rounded-lg p-2 text-sm',
-        isCurrent ? 'bg-base-300 hover:bg-gray-300/70' : 'hover:bg-base-300 bg-base-100',
+        'eink:border eink:border-base-content my-2 cursor-pointer rounded-2xl p-3 text-[0.95rem] leading-snug',
+        isCurrent ? 'bg-[#e8c06a]/20' : 'bg-base-content/[0.045] sm:hover:bg-base-content/[0.08]',
       )}
       tabIndex={0}
       onClick={() => onSelectResult(cfi)}
@@ -89,6 +93,7 @@ const SearchResults: React.FC<SearchResultsProps> = ({ bookKey, results, onSelec
   const _ = useTranslation();
   const { getProgress } = useReaderStore();
   const { getSearchNavState } = useSidebarStore();
+  const { safeAreaInsets } = useThemeStore();
   const progress = getProgress(bookKey);
   const { searchProgress, searchError } = getSearchNavState(bookKey);
 
@@ -115,20 +120,23 @@ const SearchResults: React.FC<SearchResultsProps> = ({ bookKey, results, onSelec
   if (results.length === 0) {
     if (searchError || searchProgress < 1) return null;
     return (
-      <div className='search-results text-base-content/60 p-4 text-center text-sm'>
+      <div className='search-results px-4 py-8 text-center text-[0.95rem] opacity-70'>
         {_('No results found')}
       </div>
     );
   }
 
   return (
-    <div className='search-results overflow-y-auto p-2 font-sans text-sm font-light'>
-      <ul className='px-2'>
+    <div
+      className='search-results overflow-y-auto px-4 pt-2 font-sans'
+      style={{ paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px` }}
+    >
+      <ul>
         {results.map((result, index) => {
           if ('subitems' in result) {
             return (
               <ul key={`${index}-${result.label}`}>
-                <h3 className='line-clamp-1 font-normal'>{result.label}</h3>
+                <h3 className='mt-4 line-clamp-1 text-sm font-semibold'>{result.label}</h3>
                 <ul>
                   {result.subitems.map((item, index) => (
                     <SearchResultItem
@@ -158,7 +166,7 @@ const SearchResults: React.FC<SearchResultsProps> = ({ bookKey, results, onSelec
         })}
       </ul>
       {searchProgress >= 1 && (
-        <div className='text-base-content/60 px-2 py-2 text-center text-xs'>
+        <div className='py-2 text-center text-sm opacity-70'>
           {_('{{count}} results', { count: totalMatches })}
         </div>
       )}

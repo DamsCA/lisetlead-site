@@ -1,5 +1,7 @@
+import clsx from 'clsx';
 import React from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { stubTranslation as _s } from '@/utils/misc';
 import { ReadingRulerColor } from '@/types/book';
 import { BoxedList, SettingsRow, SettingsSwitchRow } from '../primitives';
 import NumberInput from '../NumberInput';
@@ -16,12 +18,12 @@ interface ReadingRulerSettingsProps {
   'data-setting-id'?: string;
 }
 
-const RULER_COLORS: { value: ReadingRulerColor; className: string; hoverClassName: string }[] = [
-  { value: 'transparent', className: 'bg-transparent', hoverClassName: 'hover:bg-transparent' },
-  { value: 'yellow', className: 'bg-yellow-400', hoverClassName: 'hover:bg-yellow-500' },
-  { value: 'green', className: 'bg-green-400', hoverClassName: 'hover:bg-green-500' },
-  { value: 'blue', className: 'bg-blue-400', hoverClassName: 'hover:bg-blue-500' },
-  { value: 'rose', className: 'bg-rose-400', hoverClassName: 'hover:bg-rose-500' },
+const RULER_COLORS: { value: ReadingRulerColor; name: string; className: string }[] = [
+  { value: 'transparent', name: _s('No color'), className: 'border-base-content/30 border' },
+  { value: 'yellow', name: _s('yellow'), className: 'bg-yellow-400' },
+  { value: 'green', name: _s('green'), className: 'bg-green-400' },
+  { value: 'blue', name: _s('blue'), className: 'bg-blue-400' },
+  { value: 'rose', name: _s('pink'), className: 'bg-rose-400' },
 ];
 
 const ReadingRulerSettings: React.FC<ReadingRulerSettingsProps> = ({
@@ -57,15 +59,34 @@ const ReadingRulerSettings: React.FC<ReadingRulerSettingsProps> = ({
         step={1}
       />
       <SettingsRow label={_('Ruler Color')}>
-        <div className='flex gap-2'>
-          {RULER_COLORS.map(({ value, className, hoverClassName }) => (
+        <div className='-me-1.5 flex' role='radiogroup' aria-label={_('Ruler Color')}>
+          {RULER_COLORS.map(({ value, name, className }) => (
             <button
               key={value}
-              className={`btn btn-circle btn-sm ${className} ${hoverClassName} ${
-                color === value ? 'ring-base-content ring-2 ring-offset-1' : ''
-              } ${!enabled ? 'opacity-50' : ''}`}
-              onClick={() => enabled && onColorChange(value)}
-            />
+              type='button'
+              role='radio'
+              aria-checked={color === value}
+              aria-label={_(name)}
+              title={_(name)}
+              disabled={!enabled}
+              onClick={() => onColorChange(value)}
+              className='flex h-9 w-9 items-center justify-center disabled:opacity-40'
+            >
+              <span
+                className={clsx(
+                  'relative h-6 w-6 overflow-hidden rounded-full',
+                  className,
+                  color === value && 'ring-offset-base-100 ring-2 ring-[#e8c06a] ring-offset-2',
+                )}
+              >
+                {value === 'transparent' && (
+                  <span
+                    aria-hidden='true'
+                    className='bg-base-content/40 absolute left-1/2 top-0 h-full w-px rotate-45'
+                  />
+                )}
+              </span>
+            </button>
           ))}
         </div>
       </SettingsRow>

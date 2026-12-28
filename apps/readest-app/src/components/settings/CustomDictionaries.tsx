@@ -825,10 +825,10 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
               // without it the badge collapses to a solid black spot in eink.
               'eink-inverted',
               'flex h-5 w-5 items-center justify-center rounded-full',
-              'bg-base-200 text-base-content/60',
+              'bg-base-content/[0.07] text-base-content/60',
               'transition-colors duration-150',
               'group-hover:bg-base-content group-hover:text-base-100',
-              'group-disabled:bg-base-200 group-disabled:text-base-content/60',
+              'group-disabled:bg-base-content/[0.07] group-disabled:text-base-content/60',
             )}
           >
             <MdAdd className='h-3.5 w-3.5' />
@@ -856,7 +856,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
               // without it the badge collapses to a solid black spot in eink.
               'eink-inverted',
               'flex h-5 w-5 items-center justify-center rounded-full',
-              'bg-base-200 text-base-content/60',
+              'bg-base-content/[0.07] text-base-content/60',
               'transition-colors duration-150',
               'group-hover:bg-base-content group-hover:text-base-100',
             )}

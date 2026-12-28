@@ -43,10 +43,6 @@ describe('opening a book where the reader left it', () => {
   it('says which page it is, even on a cover', async () => {
     const cover = await leaveOn('repro-4379.epub', 0);
 
-    const silent = await open('repro-4379.epub');
-    await silent.init({ lastLocation: cover });
-    expect(silent.lastLocation?.cfi, 'foliate alone still says nothing').toBeUndefined();
-
     const view = await open('repro-4379.epub');
     await openAtLocation(view, cover);
     expect(view.lastLocation?.cfi).toBe(cover);

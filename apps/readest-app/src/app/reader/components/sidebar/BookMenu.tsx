@@ -2,7 +2,18 @@ import clsx from 'clsx';
 import { APP_DISPLAY_NAME } from '@/services/constants';
 import React from 'react';
 
-import { MdCheck } from 'react-icons/md';
+import {
+  IconCheck,
+  IconDownload,
+  IconEdit,
+  IconInfo,
+  IconLayout,
+  IconSort,
+  IconSync,
+  IconTrash,
+  IconUpload,
+  IconWarning,
+} from '@/components/icons/lisetlead';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -130,7 +141,7 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
         label={_('Parallel Read')}
         buttonClass={bookKeys.length > 1 ? 'lg:tooltip lg:tooltip-bottom' : ''}
         tooltip={parallelViews.length > 0 ? _('Disable') : _('Enable')}
-        Icon={parallelViews.length > 0 && bookKeys.length > 1 ? MdCheck : undefined}
+        Icon={parallelViews.length > 0 && bookKeys.length > 1 ? IconCheck : IconLayout}
       >
         <ul className='max-h-60 overflow-y-auto'>
           {getVisibleLibrary()
@@ -166,7 +177,7 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
           <MenuItem label={_('Enter Parallel Read')} onClick={handleSetParallel} />
         ))}
       {(settings.kosync.enabled || settings.readwise.enabled || settings.hardcover.enabled) && (
-        <hr aria-hidden='true' className='border-base-200 my-1' />
+        <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
       )}
       {settings.kosync.enabled && (
         <MenuItem label={_('KOReader Sync')} detailsOpen={false} buttonClass='py-2'>
@@ -191,24 +202,43 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
           </ul>
         </MenuItem>
       )}
-      <hr aria-hidden='true' className='border-base-200 my-1' />
-      <MenuItem label={_('Proofread')} onClick={showProofreadRulesWindow} />
-      <hr aria-hidden='true' className='border-base-200 my-1' />
-      <MenuItem label={_('Export Annotations')} onClick={handleExportAnnotations} />
-      <MenuItem label={_('Import Annotations')} onClick={handleImportAnnotations} />
+      <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
+      <MenuItem
+        label={_('Proofread Replacement Rules')}
+        Icon={IconEdit}
+        onClick={showProofreadRulesWindow}
+      />
+      <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
+      <MenuItem
+        label={_('Export Annotations')}
+        Icon={IconUpload}
+        onClick={handleExportAnnotations}
+      />
+      <MenuItem
+        label={_('Import Annotations')}
+        Icon={IconDownload}
+        onClick={handleImportAnnotations}
+      />
       <MenuItem
         label={_('Clear Annotations')}
+        Icon={IconTrash}
         disabled={annotationsToClear === 0}
         onClick={handleClearAnnotations}
       />
       <MenuItem
         label={_('Sort TOC by Page')}
-        Icon={isSortedTOC ? MdCheck : undefined}
+        Icon={isSortedTOC ? IconCheck : IconSort}
         onClick={handleToggleSortTOC}
       />
-      <MenuItem label={_('Reload Page')} shortcut='Shift+R' onClick={handleReloadPage} />
+      <MenuItem
+        label={_('Reload Page')}
+        shortcut='Shift+R'
+        Icon={IconSync}
+        onClick={handleReloadPage}
+      />
       <MenuItem
         label={_('Signaler un problème')}
+        Icon={IconWarning}
         onClick={() => {
           setIsDropdownOpen?.(false);
           signalerProbleme({
@@ -216,9 +246,10 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
           });
         }}
       />
-      <hr aria-hidden='true' className='border-base-200 my-1' />
+      <hr aria-hidden='true' className='border-base-content/10 mx-3 my-1' />
       <MenuItem
         label={_('About {{name}}', { name: APP_DISPLAY_NAME })}
+        Icon={IconInfo}
         onClick={showAboutReadest}
       />
     </Menu>

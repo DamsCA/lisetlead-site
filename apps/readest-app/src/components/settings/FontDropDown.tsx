@@ -1,9 +1,8 @@
 import clsx from 'clsx';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FixedSizeList as List } from 'react-window';
-import { FiChevronUp, FiChevronLeft } from 'react-icons/fi';
-import { MdCheck } from 'react-icons/md';
-import { useEnv } from '@/context/EnvContext';
+import { MdArrowDropDown } from 'react-icons/md';
+import { IconCheck } from '@/components/icons/lisetlead';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 
@@ -16,11 +15,14 @@ interface DropdownProps {
   onGetFontFamily: (option: string, family: string) => string;
 }
 
+/** A font, or the line that opens the phone's or the computer's own ones. */
+type Row = { option: string; label?: string } | { title: string };
+
 interface FontItemProps {
   index: number;
   style: React.CSSProperties;
   data: {
-    options: { option: string; label?: string }[];
+    rows: Row[];
     selected: string;
     onSelect: (option: string) => void;
     onGetFontFamily: (option: string, family: string) => string;
@@ -30,40 +32,42 @@ interface FontItemProps {
 }
 
 const FontItem: React.FC<FontItemProps> = ({ index, style, data }) => {
-  const { options, selected, onSelect, onGetFontFamily, family, iconSize: iconSize16 } = data;
-  const option = options[index]!;
+  const { rows, selected, onSelect, onGetFontFamily, family, iconSize } = data;
+  const row = rows[index]!;
+
+  if ('title' in row) {
+    return (
+      <li role='presentation' style={style} className='pointer-events-none'>
+        <span className='flex h-10 items-end px-4 pb-1.5 text-xs font-medium opacity-60'>
+          {row.title}
+        </span>
+      </li>
+    );
+  }
 
   return (
-    <li
-      role='option'
-      aria-selected={selected === option.option}
-      className='px-2'
-      key={option.option}
-      style={style}
-    >
+    <li role='option' aria-selected={selected === row.option} className='px-2' style={style}>
       <div
         role='button'
         tabIndex={0}
-        onClick={() => onSelect(option.option)}
+        onClick={() => onSelect(row.option)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
-            onSelect(option.option);
+            onSelect(row.option);
           }
         }}
-        aria-label={option.label || option.option}
-        className='flex w-full items-center overflow-hidden !px-0 text-sm'
+        aria-label={row.label || row.option}
+        className='flex h-10 w-full items-center gap-2 overflow-hidden !px-2 text-sm'
       >
-        <span style={{ minWidth: `${iconSize16}px` }}>
-          {selected === option.option && (
-            <MdCheck className='text-base-content' size={iconSize16} />
-          )}
+        <span className='shrink-0' style={{ width: `${iconSize}px` }}>
+          {selected === row.option && <IconCheck className='lel-accent-text' size={iconSize} />}
         </span>
         <span
-          className='overflow-visible break-words text-start leading-snug'
-          style={{ fontFamily: onGetFontFamily(option.option, family) }}
-          title={option.label || option.option}
+          className='min-w-0 truncate text-start leading-snug'
+          style={{ fontFamily: onGetFontFamily(row.option, family) }}
+          title={row.label || row.option}
         >
-          {option.label || option.option}
+          {row.label || row.option}
         </span>
       </div>
     </li>
@@ -79,112 +83,91 @@ const FontDropdown: React.FC<DropdownProps> = ({
   onGetFontFamily,
 }) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
   const iconSize = useResponsiveSize(16);
   const allOptions = [...options, ...(moreOptions ?? [])];
   const selectedOption = allOptions.find((option) => option.option === selected) ?? allOptions[0]!;
 
   const ITEM_HEIGHT = 40;
   const MAX_HEIGHT = 320;
+  // Where the list has room: always above its button, its first fonts ran out of
+  // the sheet and could not be reached (28 Dec 2026).
+  const [room, setRoom] = useState({ above: true, height: MAX_HEIGHT });
+  const measureRoom = (button: HTMLElement) => {
+    const box = button
+      .closest('[data-overlayscrollbars-viewport], .overflow-y-auto')
+      ?.getBoundingClientRect();
+    if (!box?.height) return;
+    const { top, bottom } = button.getBoundingClientRect();
+    // The list's own padding, and a little air.
+    const spare = 32;
+    const above = top - box.top - spare;
+    const below = Math.min(box.bottom, window.innerHeight) - bottom - spare;
+    setRoom({
+      above: above >= below,
+      height: Math.max(ITEM_HEIGHT * 3, Math.min(MAX_HEIGHT, Math.max(above, below))),
+    });
+  };
 
-  const mainListData = useMemo(
-    () => ({
-      options,
-      selected,
-      onSelect,
-      onGetFontFamily,
-      family: family ?? '',
-      iconSize,
-      appService,
-    }),
-    [options, selected, onSelect, onGetFontFamily, family, iconSize, appService],
+  const rows = useMemo<Row[]>(
+    () =>
+      moreOptions?.length ? [...options, { title: _('System Fonts') }, ...moreOptions] : options,
+    [options, moreOptions, _],
   );
-
-  const moreListData = useMemo(
-    () => ({
-      options: moreOptions ?? [],
-      selected,
-      onSelect,
-      onGetFontFamily,
-      family: family ?? '',
-      iconSize,
-    }),
-    [moreOptions, selected, onSelect, onGetFontFamily, family, iconSize],
+  const height = Math.min(rows.length * ITEM_HEIGHT, room.height);
+  const listData = useMemo(
+    () => ({ rows, selected, onSelect, onGetFontFamily, family: family ?? '', iconSize }),
+    [rows, selected, onSelect, onGetFontFamily, family, iconSize],
   );
 
   return (
-    <div className='dropdown dropdown-top'>
+    <div
+      className={clsx(
+        'dropdown dropdown-end max-w-full',
+        room.above ? 'dropdown-top' : 'dropdown-bottom',
+      )}
+    >
       <button
+        type='button'
         tabIndex={0}
-        className='btn btn-sm flex h-auto min-h-8 items-center px-[10px] py-1 font-normal normal-case sm:px-[20px]'
+        className='bg-base-content/[0.07] eink:border eink:border-base-content flex h-9 max-w-full items-center gap-1 rounded-full pe-2 ps-4 text-sm'
+        onPointerDown={(e) => measureRoom(e.currentTarget)}
+        onFocus={(e) => measureRoom(e.currentTarget)}
         onClick={(e) => e.currentTarget.focus()}
       >
-        <div className='flex items-center gap-x-1'>
-          <span
-            className='break-words text-start leading-snug'
-            style={{
-              fontFamily: onGetFontFamily(selectedOption.option, family ?? ''),
-            }}
-          >
-            {selectedOption.label}
-          </span>
-          <FiChevronUp size={iconSize} />
-        </div>
+        <span
+          className='min-w-0 truncate leading-snug'
+          style={{
+            fontFamily: onGetFontFamily(selectedOption.option, family ?? ''),
+          }}
+        >
+          {selectedOption.label}
+        </span>
+        <MdArrowDropDown aria-hidden='true' className='h-5 w-5 shrink-0 opacity-55' />
       </button>
       <ul
         role='listbox'
         tabIndex={0}
         className={clsx(
-          'dropdown-content bgcolor-base-200 no-triangle menu rounded-box absolute z-[1] mt-4 shadow',
-          'right-[-32px] w-[46vw] !px-0 sm:right-0 sm:w-44',
-          moreOptions?.length ? '' : 'inline overflow-hidden',
+          'dropdown-content bgcolor-base-200 no-triangle menu rounded-box absolute z-[1] my-2 shadow',
+          'inline w-64 max-w-[75vw] overflow-hidden !px-0',
         )}
       >
-        {/* Virtualized main options */}
-        <div style={{ height: Math.min(options.length * ITEM_HEIGHT, MAX_HEIGHT) }}>
+        <div style={{ height }}>
           <List
             width='100%'
-            height={Math.min(options.length * ITEM_HEIGHT, MAX_HEIGHT)}
-            itemCount={options.length}
+            height={height}
+            itemCount={rows.length}
             itemSize={ITEM_HEIGHT}
-            itemData={mainListData}
+            itemData={listData}
+            initialScrollOffset={Math.max(
+              0,
+              (rows.findIndex((row) => 'option' in row && row.option === selected) - 3) *
+                ITEM_HEIGHT,
+            )}
           >
             {FontItem}
           </List>
         </div>
-
-        {/* More options with nested dropdown */}
-        {moreOptions && moreOptions.length > 0 && (
-          <li className='dropdown dropdown-left dropdown-top px-2'>
-            <div className='flex items-center px-0 text-sm'>
-              <span style={{ minWidth: `${iconSize}px` }}>
-                <FiChevronLeft size={iconSize} />
-              </span>
-              <span>{_('System Fonts')}</span>
-            </div>
-            <ul
-              role='listbox'
-              tabIndex={0}
-              className={clsx(
-                'dropdown-content bgcolor-base-200 menu rounded-box relative z-[1] shadow',
-                '!mr-4 mb-[-46px] inline w-[46vw] overflow-hidden !px-0 sm:w-[200px]',
-              )}
-            >
-              {/* Virtualized more options */}
-              <div style={{ height: Math.min(moreOptions.length * ITEM_HEIGHT, MAX_HEIGHT) }}>
-                <List
-                  width='100%'
-                  height={Math.min(moreOptions.length * ITEM_HEIGHT, MAX_HEIGHT)}
-                  itemCount={moreOptions.length}
-                  itemSize={ITEM_HEIGHT}
-                  itemData={moreListData}
-                >
-                  {FontItem}
-                </List>
-              </div>
-            </ul>
-          </li>
-        )}
       </ul>
     </div>
   );

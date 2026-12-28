@@ -5,7 +5,8 @@ export const MIN_RATE = 0.5;
 export const MAX_RATE = 2.5;
 const RATE_STEP = 0.05;
 
-export const RATE_PRESETS = [0.8, 0.9, 1, 1.05, 1.1, 1.2, 1.3, 1.5, 2];
+/** Two even rows of five; the wheel gives all the others. */
+export const RATE_PRESETS = [0.8, 0.9, 1, 1.05, 1.1, 1.2, 1.3, 1.5, 1.75, 2];
 
 /** A rate within bounds, to the hundredth. */
 export const clampRate = (rate: number) =>
@@ -43,6 +44,3 @@ export const formatDuration = (seconds: number) => {
   const m = minutes % 60;
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
 };
-
-/** Sleep timer choices, in seconds (0: off). */
-export const TIMER_PRESETS = [0, 600, 900, 1800, 2700, 3600, 5400, 7200];

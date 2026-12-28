@@ -1,134 +1,134 @@
 import clsx from 'clsx';
+import React, { useEffect, useState } from 'react';
 import {
-  IconCheck,
-  IconCollapse,
-  IconDownload,
-  IconExpand,
   IconFastForward,
   IconPause,
   IconPlay,
   IconRewind,
   IconSkipBack,
   IconSkipForward,
-  IconVolumeDown,
-  IconVolumeUp,
 } from '@/components/icons/lisetlead';
-import React, { useEffect, useRef, useState } from 'react';
 import { TTSVoicesGroup } from '@/services/tts';
-import { TTSUtils } from '@/services/tts/TTSUtils';
 import type { TTSHighlightGranularity } from '@/services/tts/types';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
-import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import SegmentedControl from '@/components/SegmentedControl';
 import { saveViewSettings } from '@/helpers/settings';
 import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
-import { baseLang, languageLabel, mergeVoiceGroups, voicesForLang } from '@/utils/voiceMenu';
-import {
-  RATE_PRESETS,
-  TIMER_PRESETS,
-  clampRate,
-  formatDuration,
-  formatRate,
-} from '@/utils/ttsPlayer';
-import SpeedWheel from './SpeedWheel';
+import { prenomVoix } from '@/utils/offrePlus';
+import { SLEEP_CHAPTER_END, SleepState } from '@/utils/sleepTimer';
+import { ChapterLine } from '@/utils/ttsChapter';
+import { baseLang, mergeVoiceGroups } from '@/utils/voiceMenu';
+import { clampRate, formatDuration, formatRate } from '@/utils/ttsPlayer';
+import { PLAY_CLASS, Card, RoundButton } from '../parts';
+import type { PlayerTab } from './TTSBar';
+import ChapterTimeline from './ChapterTimeline';
+import SpeedTab from './SpeedTab';
+import TimerTab from './TimerTab';
+import VoicesTab from './VoicesTab';
+import { useBankedMinutes } from './useBankedMinutes';
+import { useSettled } from './useSettled';
+import { useSleepLeft } from './useSleepLeft';
 
-type TTSPanelProps = {
+interface TTSPanelProps {
   bookKey: string;
   ttsLang: string;
   isPlaying: boolean;
-  timeoutOption: number;
-  timeoutTimestamp: number;
-  chapterRemainingSec: number | null;
+  tab: PlayerTab;
+  onTab: (tab: PlayerTab) => void;
+  chapterTitle: string;
+  line: ChapterLine | null;
   bookRemainingSec: number | null;
+  sleepChoice: number;
+  sleepMinutes: number;
+  sleepState: SleepState;
   onTogglePlay: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
+  onSeekInChapter: (position: number) => void;
+  onSkipChapter: (dir: 1 | -1) => void;
   onSetRate: (rate: number) => void;
+  onSetSleepTimer: (choice: number) => void;
+  onAddSleepTime: (minutes: number) => void;
   onSetLangVolume: (lang: string, volume: number) => void;
   onGetVoices: (lang: string) => Promise<TTSVoicesGroup[]>;
   onSetVoice: (voice: string, lang: string) => void;
   onGetVoiceIdForLang: (lang: string) => Promise<string>;
-  onSelectTimeout: (bookKey: string, value: number) => void;
-  onToogleTTSBar: () => void;
-};
+  onToggleTTSBar: () => void;
+}
 
-const Card: React.FC<{ title?: string; children: React.ReactNode; aside?: React.ReactNode }> = ({
-  title,
-  children,
-  aside,
-}) => (
-  // Lis et Lead's cards: softly filled, the title in the display face.
-  <section className='bg-base-content/[0.045] rounded-[1.375rem] p-4'>
-    {title && (
-      <div className='mb-3 flex items-center justify-between gap-2'>
-        <h3 className='font-display text-[0.95rem] font-semibold opacity-80'>{title}</h3>
-        {aside}
-      </div>
-    )}
-    {children}
-  </section>
-);
-
-const RoundButton: React.FC<{
+/** One of the three things the reader sets, with what it is set to now. */
+const Tile: React.FC<{
+  id: PlayerTab;
   label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-  className?: string;
-}> = ({ label, onClick, children, className }) => (
+  value: string;
+  selected: boolean;
+  onSelect: (tab: PlayerTab) => void;
+}> = ({ id, label, value, selected, onSelect }) => (
   <button
     type='button'
-    title={label}
-    aria-label={label}
-    onClick={onClick}
+    role='tab'
+    id={`tts-tab-${id}`}
+    aria-selected={selected}
+    aria-controls='tts-tab-panel'
+    onClick={() => onSelect(id)}
     className={clsx(
-      'flex items-center justify-center rounded-full transition-transform active:scale-95',
-      className ?? 'hover:bg-base-content/[0.06] h-11 w-11',
+      'flex h-[3.75rem] min-w-0 flex-col items-center justify-center rounded-2xl px-2 transition-colors',
+      selected
+        ? 'eink:border-2 eink:border-base-content bg-[#e8c06a]/25 ring-[1.5px] ring-inset ring-[#e8c06a]'
+        : 'bg-base-content/[0.045] eink:border eink:border-base-content',
     )}
   >
-    {children}
+    <span className='text-xs leading-4 opacity-70'>{label}</span>
+    <span className='max-w-full truncate text-[0.95rem] font-semibold tabular-nums leading-6'>
+      {value}
+    </span>
   </button>
 );
 
-const countdown = (timestamp: number) => {
-  const left = Math.max(0, Math.floor((timestamp - Date.now()) / 1000));
-  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-};
-
 /**
- * The read-aloud player, opened from the floating button: transport, speed to
- * the hundredth, one voice and one volume per language, highlighting, sleep
- * timer. It replaces the small popup inherited from Readest (asked 15 Oct 2026).
+ * The read-aloud player, opened from the bar over the page or from « Écouter »:
+ * the chapter and where the voice is in it, the transport, then speed, sleep
+ * timer and voices, each kept for the next times. (Third shape: Readest's small
+ * popup until 15 Oct 2026, one long list of cards until 28 Dec 2026.)
  */
-const TTSPanel = ({
+const TTSPanel: React.FC<TTSPanelProps> = ({
   bookKey,
   ttsLang,
   isPlaying,
-  timeoutOption,
-  timeoutTimestamp,
-  chapterRemainingSec,
+  tab,
+  onTab,
+  chapterTitle,
+  line,
   bookRemainingSec,
+  sleepChoice,
+  sleepMinutes,
+  sleepState,
   onTogglePlay,
   onBackward,
   onForward,
+  onSeekInChapter,
+  onSkipChapter,
   onSetRate,
+  onSetSleepTimer,
+  onAddSleepTime,
   onSetLangVolume,
   onGetVoices,
   onSetVoice,
   onGetVoiceIdForLang,
-  onSelectTimeout,
-  onToogleTTSBar,
-}: TTSPanelProps) => {
+  onToggleTTSBar,
+}) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
   const { getViewSettings, setViewSettings } = useReaderStore();
   const { getBookData } = useBookDataStore();
-  const { settings, setSettings, saveSettings } = useSettingsStore();
   const viewSettings = getViewSettings(bookKey);
   const locale = getLocale();
+  const banked = useBankedMinutes(bookKey);
+  const left = useSleepLeft(sleepState);
 
   // The languages read aloud, the book's first, then the translation's. A PDF
   // read as its pages has only the one found in its text (services/tts/pdfPages).
@@ -144,19 +144,6 @@ const TTSPanel = ({
   const [rate, setRate] = useState(clampRate(viewSettings?.ttsRate ?? 1));
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
   const [selectedByLang, setSelectedByLang] = useState<Record<string, string>>({});
-  const [volumes, setVolumes] = useState<Record<string, number>>(() =>
-    Object.fromEntries(langs.map((l) => [l, TTSUtils.getLangVolume(l)])),
-  );
-  const [openLang, setOpenLang] = useState<string | null>(null);
-  const [allEngines, setAllEngines] = useState<Record<string, boolean>>({});
-  const [granularity, setGranularity] = useState<TTSHighlightGranularity>(
-    viewSettings?.ttsHighlightGranularity ?? 'sentence',
-  );
-  const [bankedMinutes, setBankedMinutes] = useState(0);
-  const [timerLeft, setTimerLeft] = useState(() =>
-    timeoutTimestamp > Date.now() ? countdown(timeoutTimestamp) : '',
-  );
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshSelection = async () => {
     const chosen = await Promise.all(
@@ -176,300 +163,158 @@ const TTSPanel = ({
       if (detail?.bookKey && detail.bookKey !== bookKey) return;
       void refreshSelection();
     };
-    const onBanked = (event: CustomEvent) => {
-      const detail = event.detail as { bookKey?: string; minutes?: number };
-      if (detail?.bookKey && detail.bookKey !== bookKey) return;
-      setBankedMinutes(detail?.minutes ?? 0);
-    };
     eventDispatcher.on('tts-voice-changed', onVoiceChanged);
-    eventDispatcher.on('tts-banked-ahead', onBanked);
-    return () => {
-      eventDispatcher.off('tts-voice-changed', onVoiceChanged);
-      eventDispatcher.off('tts-banked-ahead', onBanked);
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
+    return () => eventDispatcher.off('tts-voice-changed', onVoiceChanged);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey]);
 
-  useEffect(() => {
-    if (!timeoutTimestamp || timeoutTimestamp <= Date.now()) {
-      setTimerLeft('');
-      return;
-    }
-    const tick = () =>
-      setTimerLeft(timeoutTimestamp > Date.now() ? countdown(timeoutTimestamp) : '');
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [timeoutTimestamp]);
-
+  const keepRate = useSettled((value: number) => {
+    void saveViewSettings(envConfig, bookKey, 'ttsRate', value, false, false);
+  });
   const applyRate = (next: number) => {
     const value = clampRate(next);
     setRate(value);
     onSetRate(value);
-    const vs = getViewSettings(bookKey);
-    if (vs) {
-      vs.ttsRate = value;
-      setViewSettings(bookKey, vs);
-    }
-    settings.globalViewSettings.ttsRate = value;
-    // A slider sends a value per pixel: store once it settles.
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      setSettings(settings);
-      void saveSettings(envConfig, settings);
-    }, 400);
-  };
-
-  const applyVolume = (lang: string, value: number) => {
-    setVolumes((prev) => ({ ...prev, [lang]: value }));
-    onSetLangVolume(lang, value);
+    keepRate(value);
   };
 
   const selectVoice = (lang: string, voiceId: string, voiceLang: string) => {
     onSetVoice(voiceId, voiceLang);
     setSelectedByLang((prev) => ({ ...prev, [lang]: voiceId }));
     const vs = getViewSettings(bookKey);
-    if (vs) {
-      vs.ttsVoice = voiceId;
-      setViewSettings(bookKey, vs);
-    }
-    setOpenLang(null);
+    if (vs) setViewSettings(bookKey, { ...vs, ttsVoice: voiceId });
   };
 
-  const changeGranularity = (next: TTSHighlightGranularity) => {
-    setGranularity(next);
-    void saveViewSettings(envConfig, bookKey, 'ttsHighlightGranularity', next);
-  };
-
-  const remaining = [
-    chapterRemainingSec !== null &&
-      _('Chapter: {{time}}', { time: formatDuration(chapterRemainingSec) }),
-    bookRemainingSec !== null && _('Book: {{time}}', { time: formatDuration(bookRemainingSec) }),
-  ].filter(Boolean);
+  const spokenLang = langs.includes(baseLang(ttsLang)) ? baseLang(ttsLang) : (langs[0] ?? '');
+  const voiceName = prenomVoix(
+    voiceGroups.flatMap((g) => g.voices).find((v) => v.id === selectedByLang[spokenLang])?.name,
+  );
+  const timerValue =
+    sleepChoice === SLEEP_CHAPTER_END
+      ? _('Chapter')
+      : left > 0
+        ? formatDuration(Math.max(60, Math.ceil(left / 60_000) * 60))
+        : _('No sleep timer set');
 
   return (
-    <div className='flex flex-col gap-4 pb-6'>
-      <section className='flex flex-col items-center gap-3 pt-1'>
-        <div className='flex items-center justify-center gap-1 sm:gap-3'>
-          <RoundButton label={_('Previous Paragraph')} onClick={() => onBackward(false)}>
-            <IconRewind size={26} />
-          </RoundButton>
-          <RoundButton label={_('Previous Sentence')} onClick={() => onBackward(true)}>
-            <IconSkipBack size={28} />
-          </RoundButton>
-          <RoundButton
-            label={isPlaying ? _('Pause') : _('Play')}
-            onClick={onTogglePlay}
-            className='mx-2 h-16 w-16 bg-[#e8c06a] text-[#101728] shadow-[0_10px_28px_-8px_rgba(150,110,30,0.55)]'
-          >
-            {isPlaying ? <IconPause size={36} /> : <IconPlay size={38} />}
-          </RoundButton>
-          <RoundButton label={_('Next Sentence')} onClick={() => onForward(true)}>
-            <IconSkipForward size={28} />
-          </RoundButton>
-          <RoundButton label={_('Next Paragraph')} onClick={() => onForward(false)}>
-            <IconFastForward size={26} />
-          </RoundButton>
-        </div>
-        {(remaining.length > 0 || bankedMinutes > 0) && (
-          <div className='text-base-content/60 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs'>
-            {remaining.map((r) => (
-              <span key={String(r)}>{r}</span>
-            ))}
-            {bankedMinutes > 0 && (
-              <span className='flex items-center gap-1'>
-                <IconDownload size={14} />
-                {_('{{time}} downloaded ahead', { time: formatDuration(bankedMinutes * 60) })}
-              </span>
-            )}
-          </div>
-        )}
+    <div className='flex flex-col gap-4'>
+      <ChapterTimeline
+        title={chapterTitle}
+        line={line}
+        rate={rate}
+        banked={banked}
+        bookRemainingSec={bookRemainingSec}
+        onSeek={onSeekInChapter}
+        onSkipChapter={onSkipChapter}
+      />
+
+      <section className='grid grid-cols-5 items-center justify-items-center gap-y-0.5'>
+        <RoundButton label={_('Previous Paragraph')} onClick={() => onBackward(false)}>
+          <IconRewind size={26} />
+        </RoundButton>
+        <RoundButton label={_('Previous Sentence')} onClick={() => onBackward(true)}>
+          <IconSkipBack size={28} />
+        </RoundButton>
+        <RoundButton
+          label={isPlaying ? _('Pause') : _('Play')}
+          onClick={onTogglePlay}
+          className={clsx('row-span-2 h-16 w-16', PLAY_CLASS)}
+        >
+          {isPlaying ? <IconPause size={34} /> : <IconPlay size={34} />}
+        </RoundButton>
+        <RoundButton label={_('Next Sentence')} onClick={() => onForward(true)}>
+          <IconSkipForward size={28} />
+        </RoundButton>
+        <RoundButton label={_('Next Paragraph')} onClick={() => onForward(false)}>
+          <IconFastForward size={26} />
+        </RoundButton>
+        {[_('Paragraph'), _('Sentence'), _('Sentence'), _('Paragraph')].map((caption, i) => (
+          <span key={i} aria-hidden='true' className='text-[11px] leading-4 opacity-65'>
+            {caption}
+          </span>
+        ))}
       </section>
 
-      <Card
-        title={_('Speed')}
-        aside={
-          <span className='text-xl font-semibold tabular-nums'>{formatRate(rate, locale)}</span>
-        }
-      >
-        <SpeedWheel
-          value={rate}
-          label={_('Speed')}
-          haptics={appService?.hasHaptics}
-          onChange={applyRate}
-        />
-        <div className='mt-3 flex flex-wrap gap-2'>
-          {RATE_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type='button'
-              aria-pressed={preset === rate}
-              onClick={() => applyRate(preset)}
-              className={clsx(
-                'rounded-full px-3 py-1 text-sm tabular-nums transition-colors',
-                preset === rate
-                  ? 'bg-[#e8c06a] font-semibold text-[#101728]'
-                  : 'bg-base-content/[0.07]',
-              )}
-            >
-              {formatRate(preset, locale)}
-            </button>
-          ))}
+      <div className='flex flex-col gap-2'>
+        <div role='tablist' aria-label={_('Read Aloud')} className='grid grid-cols-3 gap-2'>
+          <Tile
+            id='speed'
+            label={_('Speed')}
+            value={formatRate(rate, locale)}
+            selected={tab === 'speed'}
+            onSelect={onTab}
+          />
+          <Tile
+            id='timer'
+            label={_('Sleep timer')}
+            value={timerValue}
+            selected={tab === 'timer'}
+            onSelect={onTab}
+          />
+          <Tile
+            id='voice'
+            label={_('Voice')}
+            value={voiceName ?? '…'}
+            selected={tab === 'voice'}
+            onSelect={onTab}
+          />
         </div>
-      </Card>
-
-      <Card title={_('Voices')}>
-        <div className='flex flex-col'>
-          {langs.map((lang) => {
-            const engines = voicesForLang(voiceGroups, lang);
-            const selected = selectedByLang[lang];
-            const selectedName =
-              engines.flatMap((e) => e.voices).find((v) => v.id === selected)?.name ?? '';
-            const open = openLang === lang;
-            const shown = allEngines[lang] ? engines : engines.slice(0, 1);
-            const hidden = engines.slice(1).reduce((n, e) => n + e.voices.length, 0);
-            const volume = volumes[lang] ?? 1;
-            return (
-              <div
-                key={lang}
-                className='border-base-content/[0.07] border-t py-3 first:border-t-0 first:pt-0 last:pb-0'
-              >
-                <button
-                  type='button'
-                  aria-expanded={open}
-                  onClick={() => setOpenLang(open ? null : lang)}
-                  className='flex w-full items-center justify-between gap-3 text-start'
-                >
-                  <span className='font-medium'>{languageLabel(lang)}</span>
-                  <span className='flex min-w-0 items-center gap-1 text-sm opacity-80'>
-                    <span className='break-words text-end'>{selectedName}</span>
-                    {open ? (
-                      <IconCollapse size={20} className='shrink-0' />
-                    ) : (
-                      <IconExpand size={20} className='shrink-0' />
-                    )}
-                  </span>
-                </button>
-                {open && (
-                  <div
-                    role='radiogroup'
-                    aria-label={languageLabel(lang)}
-                    className='mt-2 flex flex-col'
-                  >
-                    {shown.map((engine) => (
-                      <React.Fragment key={engine.engine}>
-                        {allEngines[lang] && engines.length > 1 && (
-                          <div className='px-2 pt-2 text-xs opacity-60'>{engine.engine}</div>
-                        )}
-                        {engine.voices.map((voice) => (
-                          <button
-                            key={voice.id}
-                            type='button'
-                            role='radio'
-                            aria-checked={voice.id === selected}
-                            onClick={() => selectVoice(lang, voice.id, voice.lang)}
-                            className='hover:bg-base-content/[0.06] flex items-center justify-between gap-2 rounded-xl px-2 py-2 text-start'
-                          >
-                            <span className='break-words'>{voice.name}</span>
-                            {voice.id === selected && (
-                              <IconCheck size={20} className='shrink-0 text-[#c79a3c]' />
-                            )}
-                          </button>
-                        ))}
-                      </React.Fragment>
-                    ))}
-                    {hidden > 0 && !allEngines[lang] && (
-                      <button
-                        type='button'
-                        onClick={() => setAllEngines((prev) => ({ ...prev, [lang]: true }))}
-                        className='px-2 py-2 text-start text-sm font-medium text-[#c79a3c]'
-                      >
-                        {_('More voices ({{count}})', { count: hidden })}
-                      </button>
-                    )}
-                    {engines.length === 0 && (
-                      <div className='px-2 py-2 text-sm opacity-60'>
-                        {_('No voice for this language')}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div className='mt-2 flex items-center gap-2'>
-                  <IconVolumeDown size={20} className='shrink-0 opacity-60' />
-                  <input
-                    type='range'
-                    className='range range-xs flex-1'
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={Math.round(volume * 100)}
-                    aria-label={_('Volume of {{lang}}', { lang: languageLabel(lang) })}
-                    onChange={(e) => applyVolume(lang, Number(e.target.value) / 100)}
-                  />
-                  <IconVolumeUp size={20} className='shrink-0 opacity-60' />
-                  <span className='w-11 text-end text-xs tabular-nums opacity-70'>
-                    {Math.round(volume * 100)} %
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-
-      <Card>
-        <div className='flex flex-col gap-4'>
-          <div className='flex items-center justify-between gap-3'>
-            <span>{_('Highlighting')}</span>
-            <SegmentedControl<TTSHighlightGranularity>
-              ariaLabel={_('Highlighting')}
-              options={[
-                { value: 'sentence', label: _('Sentence') },
-                { value: 'word', label: _('Word') },
-              ]}
-              value={granularity}
-              onChange={changeGranularity}
+        <div role='tabpanel' id='tts-tab-panel' aria-labelledby={`tts-tab-${tab}`}>
+          {tab === 'speed' && (
+            <SpeedTab rate={rate} haptics={appService?.hasHaptics} onChange={applyRate} />
+          )}
+          {tab === 'timer' && (
+            <TimerTab
+              choice={sleepChoice}
+              minutes={sleepMinutes}
+              state={sleepState}
+              haptics={appService?.hasHaptics}
+              onSet={onSetSleepTimer}
+              onAdd={onAddSleepTime}
             />
-          </div>
-          <div>
-            <div className='flex items-center justify-between gap-3'>
-              <span>{_('Sleep timer')}</span>
-              {timerLeft && (
-                <span className='text-xs tabular-nums opacity-70'>
-                  {_('Stops in {{time}}', { time: timerLeft })}
-                </span>
-              )}
-            </div>
-            <div className='mt-2 flex flex-wrap gap-2'>
-              {TIMER_PRESETS.map((seconds) => (
-                <button
-                  key={seconds}
-                  type='button'
-                  aria-pressed={seconds === timeoutOption}
-                  onClick={() => onSelectTimeout(bookKey, seconds)}
-                  className={clsx(
-                    'rounded-full px-3 py-1 text-sm transition-colors',
-                    seconds === timeoutOption
-                      ? 'bg-[#e8c06a] font-semibold text-[#101728]'
-                      : 'bg-base-content/[0.07]',
-                  )}
-                >
-                  {seconds ? formatDuration(seconds) : _('Off')}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className='flex cursor-pointer items-center justify-between gap-3'>
-            <span>{_('Player bar at the bottom')}</span>
-            <input
-              type='checkbox'
-              className='toggle toggle-sm'
-              checked={!!viewSettings?.showTTSBar}
-              onChange={onToogleTTSBar}
+          )}
+          {tab === 'voice' && (
+            <VoicesTab
+              langs={langs}
+              voiceGroups={voiceGroups}
+              selectedByLang={selectedByLang}
+              onSelect={selectVoice}
+              onSetVolume={onSetLangVolume}
             />
-          </label>
+          )}
         </div>
+      </div>
+
+      <Card className='flex flex-col gap-1 !py-2'>
+        <div className='flex min-h-11 items-center justify-between gap-3'>
+          <span>{_('Highlighting')}</span>
+          <SegmentedControl<TTSHighlightGranularity>
+            ariaLabel={_('Highlighting')}
+            options={[
+              { value: 'sentence', label: _('Sentence') },
+              { value: 'word', label: _('Word') },
+            ]}
+            value={viewSettings?.ttsHighlightGranularity ?? 'sentence'}
+            onChange={(next) =>
+              void saveViewSettings(envConfig, bookKey, 'ttsHighlightGranularity', next)
+            }
+          />
+        </div>
+        <label className='flex min-h-11 cursor-pointer items-center justify-between gap-3'>
+          <span>{_('Player over the page')}</span>
+          <input
+            type='checkbox'
+            className='toggle toggle-sm'
+            checked={viewSettings?.showTTSBar ?? true}
+            onChange={onToggleTTSBar}
+          />
+        </label>
+        {banked >= 1 && (
+          <div className='flex min-h-11 items-center justify-between gap-3'>
+            <span>{_('Ready without a network')}</span>
+            <span className='text-sm tabular-nums opacity-70'>{formatDuration(banked * 60)}</span>
+          </div>
+        )}
       </Card>
     </div>
   );

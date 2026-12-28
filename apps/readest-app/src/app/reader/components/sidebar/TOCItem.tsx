@@ -5,13 +5,18 @@ import { TOCItem } from '@/libs/document';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getContentMd5 } from '@/utils/misc';
 
+// The names of a level start on one line, 16 px from the screen (8 px of the
+// row's own), each level 16 px further in; the pages end on one line too.
+const LEVEL = 16;
+const ROW_START = 8;
+
 // Lis et Lead's caret, turning down when the part is open.
 const createExpanderIcon = (isExpanded: boolean) => {
   return (
     <IconNext
       aria-hidden='true'
       focusable='false'
-      size={14}
+      size={16}
       className={clsx(
         'text-base-content/70 transform transition-transform duration-200',
         isExpanded ? 'rotate-90' : 'rotate-0',
@@ -19,6 +24,9 @@ const createExpanderIcon = (isExpanded: boolean) => {
     />
   );
 };
+
+// The page, at the row's end: every number ends on the same line.
+const PAGE_CLASS = 'min-w-9 shrink-0 ps-2 text-end text-[13px] tabular-nums opacity-70';
 
 export interface FlatTOCItem {
   item: TOCItem;
@@ -113,15 +121,16 @@ const TOCItemView = React.memo<{
       aria-selected={isActive ? 'true' : 'false'}
       data-href={item.href ? getContentMd5(item.href) : undefined}
       className={clsx(
-        'flex w-full cursor-pointer items-center rounded-2xl py-3.5 transition-colors sm:py-2.5',
+        'flex min-h-12 w-full cursor-pointer items-center rounded-2xl pe-2 transition-colors sm:min-h-10',
         'sm:hover:bg-base-content/[0.05]',
         isActive && 'font-semibold',
       )}
       style={{
         height: itemSize ? `${itemSize}px` : 'auto',
-        paddingInlineStart: `${(depth + 1) * 12}px`,
+        paddingInlineStart: `${ROW_START + depth * LEVEL}px`,
       }}
     >
+      <div className='min-w-0 flex-1 break-words py-1.5 leading-snug'>{item.label}</div>
       {item.subitems && (
         <button
           onClick={handleToggleExpand}
@@ -129,28 +138,13 @@ const TOCItemView = React.memo<{
             e.stopPropagation();
           }}
           aria-label={flatItem.isExpanded ? `Collapse ${item.label}` : `Expand ${item.label}`}
-          className='inline-block cursor-pointer'
-          style={{
-            padding: '12px',
-            margin: '-12px',
-          }}
+          className='flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full sm:h-9 sm:w-9'
         >
           {createExpanderIcon(flatItem.isExpanded || false)}
         </button>
       )}
-      <div
-        className='ms-2 min-w-0 break-words'
-        style={{
-          maxWidth: 'calc(100% - 24px)',
-        }}
-      >
-        {item.label}
-      </div>
       {(item.location || item.index !== undefined) && (
-        <div
-          aria-hidden='true'
-          className='bg-base-content/[0.06] text-base-content/60 ms-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums'
-        >
+        <div aria-hidden='true' className={PAGE_CLASS}>
           {item.location ? item.location.current + 1 : item.index + 1}
         </div>
       )}
@@ -219,18 +213,15 @@ export const CurrentPositionRow: React.FC<{
         onClick={onClick ? handleClick : undefined}
         onKeyDown={onClick ? (e) => e.key === 'Enter' && handleClick(e) : undefined}
         className={clsx(
-          'flex w-full items-center rounded-2xl py-3.5 sm:py-2.5',
+          'flex min-h-11 w-full items-center rounded-2xl pe-2 sm:min-h-10',
           'text-bold-in-eink text-base-content bg-[#e8c06a]/25 font-semibold',
           onClick && 'cursor-pointer',
         )}
-        style={{ paddingInlineStart: `${depth * 12 + 8}px` }}
+        style={{ paddingInlineStart: `${ROW_START + depth * LEVEL}px` }}
       >
         <IconReading className='h-[18px] w-[18px] shrink-0' aria-hidden='true' />
-        <div className='ms-2 min-w-0 break-words'>{label}</div>
-        <div
-          aria-hidden='true'
-          className='text-base-content ms-auto me-2 shrink-0 rounded-full bg-[#e8c06a]/40 px-2 py-0.5 text-[11px] font-semibold tabular-nums'
-        >
+        <div className='ms-2 min-w-0 flex-1 break-words'>{label}</div>
+        <div aria-hidden='true' className={clsx(PAGE_CLASS, '!opacity-100')}>
           {page}
         </div>
       </div>

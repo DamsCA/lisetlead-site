@@ -9,7 +9,8 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { saveSysSettings } from '@/helpers/settings';
 import { Palette, themes } from '@/styles/themes';
 import { debounce } from '@/utils/debounce';
-import Slider from '@/components/Slider';
+import { Adjuster } from './Adjuster';
+import { DockPanel } from './DockPanel';
 
 const _ = (key: string) => key;
 
@@ -95,60 +96,32 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     ({ name }) => !READING_THEMES.some((theme) => theme.color === name),
   );
 
-  const classes = clsx(
-    'footerbar-color-mobile not-eink:bg-base-100 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-5 transition-all',
-    // A sheet rising from the bottom bar, in one piece with it.
-    'rounded-t-[2rem] not-eink:shadow-[0_-16px_40px_rgba(0,0,0,0.12)]',
-    'eink:border-base-content eink:border-t',
-    !forceMobileLayout && 'sm:hidden',
-    actionTab === 'color'
-      ? 'pointer-events-auto translate-y-0 pb-4 pt-8 ease-out'
-      : 'pointer-events-none invisible translate-y-full overflow-hidden pb-0 pt-0 ease-in',
-  );
-
   return (
-    <div
-      className={classes}
-      style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
-      }}
+    <DockPanel
+      open={actionTab === 'color'}
+      label={_('Theme')}
+      bottomOffset={bottomOffset}
+      forceMobileLayout={forceMobileLayout}
     >
       {appService?.hasScreenBrightness && (
-        <Slider
+        <Adjuster
           label={_('Screen Brightness')}
-          initialValue={screenBrightnessValue}
-          bubbleLabel={`${screenBrightnessValue}`}
-          minIcon={<IconSun size={16} />}
-          maxIcon={<IconSun size={24} />}
-          onChange={handleScreenBrightnessChange}
+          value={screenBrightnessValue}
           min={SCREEN_BRIGHTNESS_LIMITS.MIN}
           max={SCREEN_BRIGHTNESS_LIMITS.MAX}
-          valueToPosition={(value: number, min: number, max: number): number => {
-            if (value <= min) return 0;
-            if (value >= max) return 100;
-            // Use exponential mapping: position = 100 * ((value/max)^0.5)
-            const normalized = value / max;
-            const position = Math.pow(normalized, 0.5) * 100;
-            return position;
-          }}
-          positionToValue={(position: number, min: number, max: number): number => {
-            if (position <= 0) return min;
-            if (position >= 100) return max;
-            // Inverse of the above: value = max * (position/100)^2
-            const normalized = position / 100;
-            const value = Math.pow(normalized, 2) * max;
-            return Math.max(min, Math.min(max, value));
-          }}
+          step={1}
+          format={(value) => `${value} %`}
+          onChange={handleScreenBrightnessChange}
+          less={<IconSun size={16} />}
+          more={<IconSun size={22} />}
+          // The eye tells dim lights apart better: more of the line is for them.
+          toPlace={(value) => Math.sqrt(value / SCREEN_BRIGHTNESS_LIMITS.MAX)}
+          fromPlace={(place) => place ** 2 * SCREEN_BRIGHTNESS_LIMITS.MAX}
         />
       )}
 
-      <div className='flex w-full flex-col gap-3'>
-        <span className='text-neutral-content px-1 text-xs font-bold uppercase tracking-[0.08em]'>
-          {_('Theme')}
-        </span>
-        <div role='radiogroup' aria-label={_('Theme')} className='grid grid-cols-4 gap-2.5'>
+      <div className='flex w-full flex-col gap-4'>
+        <div role='radiogroup' aria-label={_('Theme')} className='grid grid-cols-4 gap-2'>
           {READING_THEMES.map((theme) => {
             const palette = getPalette(theme.color, theme.dark);
             const selected = themeColor === theme.color && isDarkMode === theme.dark;
@@ -160,8 +133,8 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
                 aria-checked={selected}
                 onClick={() => pickTheme(theme.color, theme.dark)}
                 className={clsx(
-                  'flex h-[5.5rem] flex-col items-center justify-center gap-1.5 rounded-[1.1rem] transition-transform active:scale-95',
-                  selected ? 'ring-secondary ring-2' : 'ring-base-300 ring-1',
+                  'eink:border eink:border-base-content flex h-20 flex-col items-center justify-center gap-1.5 rounded-2xl transition-transform active:scale-95',
+                  selected ? 'ring-[2.5px] ring-[#e8c06a]' : 'ring-base-content/15 ring-1',
                 )}
                 style={{ backgroundColor: palette['base-100'], color: palette['base-content'] }}
               >
@@ -176,14 +149,16 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
             );
           })}
         </div>
-        <div className='flex items-center justify-between gap-3 px-1 pt-1'>
-          <span className='text-sm font-semibold'>{_('Follow the phone (light / dark)')}</span>
+        <div className='flex items-center justify-between gap-3 px-1'>
+          <span className='text-[0.95rem] leading-snug'>
+            {_('Follow the phone (light / dark)')}
+          </span>
           <input
             type='checkbox'
             role='switch'
             aria-label={_('Follow the phone (light / dark)')}
             aria-checked={themeMode === 'auto'}
-            className='toggle toggle-primary'
+            className='toggle'
             checked={themeMode === 'auto'}
             onChange={(e) =>
               setThemeMode(e.target.checked ? 'auto' : isDarkMode ? 'dark' : 'light')
@@ -192,11 +167,9 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
         </div>
         {otherThemes.length > 0 && (
           <div className='flex flex-col gap-2'>
-            <span className='text-neutral-content px-1 text-xs font-bold uppercase tracking-[0.08em]'>
-              {_('More Colors')}
-            </span>
+            <span className='px-1 text-[0.95rem]'>{_('More Colors')}</span>
             <div
-              className='flex gap-2 overflow-x-auto pb-1'
+              className='-mx-5 flex gap-2 overflow-x-auto px-5 py-1'
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
               {otherThemes.map(({ name, label, colors }) => (
@@ -207,7 +180,9 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
                   onClick={() => setThemeColor(name)}
                   className={clsx(
                     'h-11 shrink-0 rounded-full px-4 text-xs font-semibold',
-                    themeColor === name ? 'ring-secondary ring-2' : 'ring-base-300 ring-1',
+                    themeColor === name
+                      ? 'ring-[2.5px] ring-[#e8c06a]'
+                      : 'ring-base-content/15 ring-1',
                   )}
                   style={{
                     backgroundColor: isDarkMode
@@ -223,6 +198,6 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </DockPanel>
   );
 };

@@ -161,7 +161,7 @@ const TOCView: React.FC<{
         if (parentContainer) {
           const parentRect = parentContainer.getBoundingClientRect();
           const availableHeight = parentRect.height - (rect.top - parentRect.top);
-          setContainerHeight(Math.max(400, availableHeight));
+          setContainerHeight(Math.max(160, availableHeight));
         }
       }
     };

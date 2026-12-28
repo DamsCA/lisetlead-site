@@ -407,6 +407,69 @@ describe('useTTSControl on a book without words (a comic, a scanned PDF)', () =>
   });
 });
 
+describe('useTTSControl when a premium voice is refused', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  type Listeners = { mock: { calls: [string, (e: Event) => void][] } };
+
+  /** The voice engine says no (401: not signed in), `standard` being the device's own voice. */
+  const refused = async (standard: string) => {
+    const said = vi.fn();
+    const stopped = vi.fn();
+    eventDispatcher.on('toast', said);
+    eventDispatcher.on('tts-stop', stopped);
+    render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    const controller = ttsControllerInstances[0] as Record<string, unknown>;
+    Object.assign(controller, {
+      ttsFishClient: { name: 'fish-audio' },
+      getSpeakingLang: () => 'en',
+      getStandardVoiceId: vi.fn().mockResolvedValue(standard),
+      start: vi.fn().mockResolvedValue(undefined),
+    });
+    const listener = (controller['addEventListener'] as unknown as Listeners).mock.calls.find(
+      ([name]) => name === 'tts-engine-down',
+    )![1];
+    await act(async () => {
+      listener(
+        new CustomEvent('tts-engine-down', { detail: { engine: 'Fish Audio', status: 401 } }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    eventDispatcher.off('toast', said);
+    eventDispatcher.off('tts-stop', stopped);
+    return { controller, said: said.mock.calls.map(([e]) => e.detail.message), stopped };
+  };
+
+  it('goes on with the voice of the device, and says so', async () => {
+    const { controller, said, stopped } = await refused('system-voice');
+    expect(controller['start']).toHaveBeenCalled();
+    expect(stopped).not.toHaveBeenCalled();
+    expect(said).toEqual([
+      'Sign in to listen with a premium voice: reading goes on with the standard voice.',
+    ]);
+  });
+
+  it('never announces a reading that no voice can do', async () => {
+    const { controller, said, stopped } = await refused('');
+    expect(controller['start']).not.toHaveBeenCalled();
+    expect(stopped).toHaveBeenCalled();
+    expect(said).toEqual(['Sign in to listen: this device has no voice of its own here.']);
+  });
+});
+
 describe('useTTSControl tts-sync-request (mode-entry replay)', () => {
   beforeEach(() => {
     ttsControllerInstances.length = 0;
@@ -550,6 +613,63 @@ describe('useTTSControl handleStop resilience (#4676)', () => {
     });
 
     expect(mockDeinitMediaSession).toHaveBeenCalled();
+  });
+});
+
+describe('useTTSControl stopped while the voice is on its way', () => {
+  type FakeController = Record<
+    'speak' | 'shutdown' | 'addEventListener' | 'initViewTTS',
+    ReturnType<typeof vi.fn>
+  >;
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+
+  it('does not start to read after all', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const start = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      await settle();
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await start;
+    });
+
+    const controller = ttsControllerInstances[0] as FakeController;
+    expect(controller.initViewTTS).not.toHaveBeenCalled();
+    expect(controller.speak).not.toHaveBeenCalled();
+    // Once at the stop, once more for what opened after it.
+    expect(controller.shutdown).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be started again at once', async () => {
+    render(<Harness />);
+    await act(async () => {
+      const first = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      await settle();
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+      const second = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      await settle();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await Promise.all([first, second]);
+    });
+
+    expect(ttsControllerInstances).toHaveLength(2);
+    const [stopped, reading] = ttsControllerInstances as FakeController[];
+    expect(stopped!.speak).not.toHaveBeenCalled();
+    expect(reading!.speak).toHaveBeenCalledTimes(1);
+    // The first one's end must not close the page the second one reads.
+    expect(stopped!.shutdown).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -32,6 +32,8 @@ import { isPseStreamFileName, openPseStreamBook, parsePseStreamFileName } from '
 import { DEFAULT_BOOK_SEARCH_CONFIG, DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
+import { withLastChoices } from '@/utils/viewChoices';
+import { isTranslationAvailable } from './translators/utils';
 import { ClosableFile } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
@@ -679,23 +681,49 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+/** A book in another language, never opened: translated from its first page when
+ * the reader had the last one translated. Not a PDF: its page would be changed
+ * for text without being asked. */
+const opensTranslated = (book: Book, config: BookConfig, settings: SystemSettings) => {
+  const { translateTargetLang, translationProvider } = config.viewSettings ?? {};
+  return (
+    !!settings.globalReadSettings?.translateNewBooks &&
+    !config.progress &&
+    !config.location &&
+    !FIXED_LAYOUT_FORMATS.has(book.format) &&
+    !!book.primaryLanguage &&
+    translationProvider !== 'ai-rewrite' &&
+    isTranslationAvailable(book, translateTargetLang, translationProvider)
+  );
+};
+
 export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
   settings: SystemSettings,
 ): Promise<BookConfig> {
-  const globalViewSettings = {
-    ...settings.globalViewSettings,
-    ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
+  const fixedLayoutSettings = FIXED_LAYOUT_FORMATS.has(book.format)
+    ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS
+    : {};
+  const globalViewSettings = { ...settings.globalViewSettings, ...fixedLayoutSettings };
+  const read = (str: string) => {
+    const config = deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    config.viewSettings = withLastChoices(
+      config.viewSettings ?? {},
+      globalViewSettings,
+      Object.keys(fixedLayoutSettings),
+    );
+    if (opensTranslated(book, config, settings)) config.viewSettings.translationEnabled = true;
+    return config;
   };
   try {
     let str = '{}';
     if (await fs.exists(getConfigFilename(book), 'Books')) {
       str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
     }
-    return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    return read(str);
   } catch {
-    return deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    return read('{}');
   }
 }
 

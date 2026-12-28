@@ -72,7 +72,7 @@ const BackgroundTextureSelector: React.FC<BackgroundTextureSelectorProps> = ({
             // Inactive cards keep `border-base-300` so the slot doesn't
             // shift on selection change.
             className={`bg-base-100 relative flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 p-4 shadow-md transition-colors ${
-              selectedTextureId === texture.id ? 'border-base-content' : 'border-base-300'
+              selectedTextureId === texture.id ? 'border-[#e8c06a]' : 'border-transparent'
             }`}
             style={{
               backgroundImage: texture.loaded ? `url("${texture.blobUrl || texture.url}")` : 'none',
@@ -84,7 +84,7 @@ const BackgroundTextureSelector: React.FC<BackgroundTextureSelectorProps> = ({
             {selectedTextureId === texture.id && (
               <MdRadioButtonChecked
                 size={iconSize24}
-                className='absolute right-2 top-2 rounded-full bg-white text-indigo-500'
+                className='absolute right-2 top-2 rounded-full bg-[#101728] text-[#e8c06a]'
               />
             )}
             {texture.animated && (
@@ -119,9 +119,9 @@ const BackgroundTextureSelector: React.FC<BackgroundTextureSelectorProps> = ({
           >
             <div className='flex items-center gap-2'>
               <div className='flex items-center justify-center'>
-                <MdAdd className='text-primary/85 group-hover:text-primary h-6 w-6' />
+                <MdAdd className='text-base-content/70 h-6 w-6' />
               </div>
-              <div className='text-primary/85 group-hover:text-primary break-words font-medium'>
+              <div className='text-base-content/80 break-words font-medium'>
                 {_('Import Image')}
               </div>
             </div>

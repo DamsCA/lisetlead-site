@@ -702,7 +702,7 @@ const WebDAVBrowsePane: React.FC<WebDAVBrowsePaneProps> = ({ settings, onUpdateS
                       <span
                         className={clsx(
                           'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded',
-                          'bg-base-200 text-base-content/70',
+                          'bg-base-content/[0.07] text-base-content/70',
                         )}
                       >
                         <FileIcon className='h-4 w-4' />

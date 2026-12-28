@@ -5,6 +5,9 @@ import {
   FALLBACK_FONTS,
   CJK_SANS_SERIF_FONTS,
   CJK_SERIF_FONTS,
+  DEFAULT_BOOK_STYLE,
+  DEFAULT_CJK_VIEW_SETTINGS,
+  DEFAULT_MOBILE_VIEW_SETTINGS,
 } from '@/services/constants';
 import { ViewSettings } from '@/types/book';
 import {
@@ -17,6 +20,16 @@ import {
 import { createFontCSS, CustomFont } from '@/styles/fonts';
 import { getOSPlatform } from './misc';
 import { SCROLL_WRAPPER_CLASS, SCROLL_WRAPPER_FIT_CLASS } from './scrollable';
+
+/**
+ * The line heights nobody chose. Any other one was set by the reader: it goes over
+ * the book's own, or the « Line Spacing » control would move nothing in many books.
+ */
+const DEFAULT_LINE_HEIGHTS: (number | undefined)[] = [
+  DEFAULT_BOOK_STYLE.lineHeight,
+  DEFAULT_MOBILE_VIEW_SETTINGS.lineHeight,
+  DEFAULT_CJK_VIEW_SETTINGS.lineHeight,
+];
 
 /**
  * Build the resolved CSS font-family lists (serif / sans-serif / monospace)
@@ -202,6 +215,18 @@ const getDarkModeLightBackgroundOverrides = (bg: string) => `
     }
 `;
 
+/**
+ * The words chosen, in the gold of the app. Left to the browser they turned grey
+ * as soon as their bar took the focus: dark grey on grey at night, unreadable.
+ */
+const getSelectionStyles = () => {
+  return `
+    ::selection {
+      background: rgba(232, 192, 106, 0.45);
+    }
+  `;
+};
+
 const getEinkSelectionStyles = () => {
   return `
     ::selection {
@@ -236,7 +261,7 @@ const getColorStyles = (
     html, body {
       color: ${fg};
     }
-    ${isEink ? getEinkSelectionStyles() : ''}
+    ${isEink ? getEinkSelectionStyles() : getSelectionStyles()}
     html[has-background], body[has-background] {
       --background-set: var(--theme-bg-color);
     }
@@ -517,6 +542,7 @@ const getParagraphLayoutStyles = (
   overrideLayout: boolean,
   paragraphMargin: number,
   lineSpacing: number,
+  lineSpacingChosen: boolean,
   wordSpacing: number,
   letterSpacing: number,
   textIndent: number,
@@ -542,7 +568,7 @@ const getParagraphLayoutStyles = (
       hyphens: unset;
   }
   p, blockquote, dd, div:not(:has(*:not(b, a, em, i, strong, u, span))) {
-    line-height: ${lineSpacing} ${overrideLayout ? '!important' : ''};
+    line-height: ${lineSpacing} ${overrideLayout || lineSpacingChosen ? '!important' : ''};
     word-spacing: ${wordSpacing}px ${overrideLayout ? '!important' : ''};
     letter-spacing: ${letterSpacing}px ${overrideLayout ? '!important' : ''};
     text-indent: ${textIndent}em ${overrideLayout ? '!important' : ''};
@@ -555,7 +581,7 @@ const getParagraphLayoutStyles = (
     widows: 2;
   }
   li {
-    line-height: ${lineSpacing} ${overrideLayout ? '!important' : ''};
+    line-height: ${lineSpacing} ${overrideLayout || lineSpacingChosen ? '!important' : ''};
     -webkit-hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
   }
@@ -856,6 +882,7 @@ export const getStyles = (
         viewSettings.overrideLayout!,
         viewSettings.paragraphMargin!,
         viewSettings.lineHeight!,
+        !DEFAULT_LINE_HEIGHTS.includes(viewSettings.lineHeight!),
         viewSettings.wordSpacing!,
         viewSettings.letterSpacing!,
         viewSettings.textIndent!,

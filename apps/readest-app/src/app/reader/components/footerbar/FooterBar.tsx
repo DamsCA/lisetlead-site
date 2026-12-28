@@ -100,7 +100,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const handleSpeakText = useCallback(async () => {
     if (!view || !progress || !viewState) return;
 
-    const eventType = viewState.ttsEnabled ? 'tts-stop' : 'tts-speak';
+    const eventType = viewState.ttsEnabled ? 'tts-open-panel' : 'tts-speak';
     eventDispatcher.dispatch(eventType, { bookKey });
   }, [view, progress, viewState, bookKey]);
 
@@ -119,9 +119,6 @@ const FooterBar: React.FC<FooterBarProps> = ({
       setUserSelectedTab((prevTab) => (prevTab === tab ? '' : tab));
 
       if (tab === 'tts') {
-        if (viewState?.ttsEnabled) {
-          setHoveredBookKey('');
-        }
         handleSpeakText();
       } else if (tab === 'toc') {
         setHoveredBookKey('');
@@ -139,15 +136,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
         }
       }
     },
-    [
-      config,
-      bookKey,
-      viewState?.ttsEnabled,
-      setConfig,
-      setSideBarVisible,
-      setHoveredBookKey,
-      handleSpeakText,
-    ],
+    [config, bookKey, setConfig, setSideBarVisible, setHoveredBookKey, handleSpeakText],
   );
 
   const navigationHandlers: NavigationHandlers = useMemo(
@@ -234,9 +223,8 @@ const FooterBar: React.FC<FooterBarProps> = ({
     (bookData?.isFixedLayout && viewSettings?.zoomLevel && viewSettings.zoomLevel > 100);
 
   const containerClasses = clsx(
-    'footer-bar shadow-xs bottom-0 left-0 z-10 flex w-full flex-col',
-    !forceMobileLayout && 'sm:h-[52px] sm:bg-base-100 sm:border-none',
-    'not-eink:border-base-300/50 eink:border-base-content border-t',
+    'footer-bar bottom-0 left-0 z-10 flex w-full flex-col',
+    !forceMobileLayout && 'sm:h-[52px] sm:bg-base-100',
     'transition-[opacity,transform] duration-300',
     getFooterBarPosition(forceMobileLayout || window.innerWidth < 640, isSideBarPinned),
     appService?.hasRoundedWindow && 'rounded-window-bottom-right',
@@ -252,6 +240,8 @@ const FooterBar: React.FC<FooterBarProps> = ({
   );
 
   const isMobile = appService?.isMobile || window.innerWidth < 640;
+  const panelOpen = ['color', 'progress', 'font'].includes(actionTab);
+  const playerOnDock = !!viewState?.ttsEnabled && !!viewSettings?.showTTSBar && !panelOpen;
 
   return (
     <>
@@ -278,6 +268,18 @@ const FooterBar: React.FC<FooterBarProps> = ({
         onFocus={() => !appService?.isMobile && setHoveredBookKey(bookKey)}
         onMouseLeave={() => window.innerWidth >= 640 && setHoveredBookKey('')}
       >
+        {/* Behind the dock, and the player standing on it, the page fades out
+            instead of being cut through a line. */}
+        <div
+          aria-hidden='true'
+          className={clsx(
+            'lel-fade-bottom eink:hidden pointer-events-none absolute inset-x-0 bottom-0',
+            // Under an open panel it is solid up to its round corners: no slice of
+            // text between the panel and the dock.
+            playerOnDock ? '-top-24' : panelOpen ? '-top-16' : '-top-7',
+            !forceMobileLayout && 'sm:hidden',
+          )}
+        />
         <MobileFooterBar {...commonProps} />
         <DesktopFooterBar {...commonProps} />
       </div>
@@ -285,7 +287,12 @@ const FooterBar: React.FC<FooterBarProps> = ({
         <div className='bg-base-100 pointer-events-none absolute bottom-0 left-0 hidden h-3 w-full sm:block' />
       )}
 
-      <TTSControl bookKey={bookKey} gridInsets={gridInsets} />
+      <TTSControl
+        bookKey={bookKey}
+        gridInsets={gridInsets}
+        forceMobileLayout={forceMobileLayout}
+        panelOpen={panelOpen}
+      />
       <RSVPControl bookKey={bookKey} gridInsets={gridInsets} />
     </>
   );

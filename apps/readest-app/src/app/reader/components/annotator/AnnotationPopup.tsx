@@ -6,6 +6,7 @@ import Popup from '@/components/Popup';
 import AnnotationToolButton from './AnnotationToolButton';
 import AnnotationNotes from './AnnotationNotes';
 import HighlightOptions from './HighlightOptions';
+import { CARD_AIR, toolColumns } from './toolbarSize';
 
 interface AnnotationPopupProps {
   bookKey: string;
@@ -13,6 +14,7 @@ interface AnnotationPopupProps {
   isVertical: boolean;
   buttons: Array<{
     tooltipText: string;
+    caption?: string;
     Icon: React.ElementType;
     onClick: () => void;
     disabled?: boolean;
@@ -52,6 +54,62 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
   onHighlight,
   onDismiss,
 }) => {
+  const tools = buttons.filter((button) => button.visible !== false);
+
+  // Horizontal text: one card, the tools under their names, the styles and the
+  // colours of a highlight on the line above them.
+  if (!isVertical && notes.length === 0) {
+    return (
+      <div dir={dir}>
+        <Popup
+          width={popupWidth}
+          height={popupHeight}
+          minHeight={popupHeight}
+          position={position}
+          trianglePosition={trianglePosition}
+          className='selection-popup eink:!bg-base-100 eink:!text-base-content !rounded-[1.625rem] !bg-[#101728] !text-[#f3ecdd]'
+          triangleClassName='!hidden'
+          onDismiss={onDismiss}
+        >
+          <div className='flex h-full flex-col' style={{ padding: CARD_AIR }}>
+            {highlightOptionsVisible && (
+              <HighlightOptions
+                isVertical={false}
+                triangleDir={trianglePosition.dir!}
+                popupWidth={popupWidth}
+                popupHeight={popupHeight}
+                selectedStyle={selectedStyle}
+                selectedColor={selectedColor}
+                globalToggleAvailable={globalToggleAvailable}
+                globalToggleActive={globalToggleActive}
+                onToggleGlobal={onToggleGlobal}
+                onHandleHighlight={onHighlight}
+              />
+            )}
+            <div
+              className='selection-buttons grid min-h-0 flex-1 auto-rows-fr'
+              style={{
+                gridTemplateColumns: `repeat(${toolColumns(tools.length)}, minmax(0, 1fr))`,
+              }}
+            >
+              {tools.map((button) => (
+                <AnnotationToolButton
+                  key={button.tooltipText}
+                  showTooltip={false}
+                  caption={button.caption ?? button.tooltipText}
+                  tooltipText={button.tooltipText}
+                  Icon={button.Icon}
+                  onClick={button.onClick}
+                  disabled={button.disabled}
+                />
+              ))}
+            </div>
+          </div>
+        </Popup>
+      </div>
+    );
+  }
+
   return (
     <div dir={dir}>
       <Popup

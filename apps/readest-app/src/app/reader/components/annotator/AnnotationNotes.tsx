@@ -58,7 +58,7 @@ const AnnotationNotes: React.FC<AnnotationNotesProps> = ({
 
   return (
     <div
-      className={clsx('annotation-notes absolute flex rounded-lg text-white')}
+      className='annotation-notes absolute flex'
       style={{
         ...(isVertical
           ? {
@@ -99,7 +99,7 @@ const AnnotationNotes: React.FC<AnnotationNotesProps> = ({
             key={note.id || index}
             onClick={() => handleShowAnnotation?.(note)}
             className={clsx(
-              'popup-container cursor-pointer rounded-lg bg-gray-600 shadow-lg transition-colors',
+              'popup-container bg-base-100 text-base-content cursor-pointer rounded-2xl shadow-lg',
             )}
             style={
               isVertical
@@ -115,8 +115,7 @@ const AnnotationNotes: React.FC<AnnotationNotesProps> = ({
               <div
                 dir='auto'
                 className={clsx(
-                  'm-4 hyphens-auto text-justify font-sans text-sm',
-                  'not-eink:text-white eink:text-base-content',
+                  'px-4 py-3 text-start font-sans text-[15px] leading-relaxed [overflow-wrap:anywhere]',
                   isVertical && 'writing-vertical-rl',
                 )}
                 style={
@@ -130,7 +129,7 @@ const AnnotationNotes: React.FC<AnnotationNotesProps> = ({
               >
                 <div className={clsx('flex flex-col justify-between gap-2')}>
                   {note.note}
-                  <span className='not-eink:text-white/50 eink:text-base-content/50 text-sm sm:text-xs'>
+                  <span className='text-base-content/60 text-xs'>
                     {dayjs(note.createdAt).fromNow()}
                   </span>
                 </div>

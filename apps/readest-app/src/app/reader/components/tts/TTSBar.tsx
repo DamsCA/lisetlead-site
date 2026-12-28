@@ -1,135 +1,209 @@
 import clsx from 'clsx';
+import React, { useRef } from 'react';
 import {
-  IconDownload,
-  IconFastForward,
   IconPause,
   IconPlay,
-  IconRewind,
   IconSkipBack,
   IconSkipForward,
+  IconStop,
+  IconTimer,
+  IconTimerOn,
 } from '@/components/icons/lisetlead';
-import { useEffect, useState } from 'react';
-import { Insets } from '@/types/misc';
-import { useEnv } from '@/context/EnvContext';
-import { useReaderStore } from '@/store/readerStore';
-import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
-import { eventDispatcher } from '@/utils/event';
+import { ChapterLine } from '@/utils/ttsChapter';
+import { SLEEP_CHAPTER_END, SleepState } from '@/utils/sleepTimer';
+import { formatDuration, formatRate } from '@/utils/ttsPlayer';
+import { getLocale } from '@/utils/misc';
+import { BAR_HEIGHT } from '../barPlace';
+import { PLAY_CLASS, RoundButton } from '../parts';
+import { useBankedMinutes } from './useBankedMinutes';
+import { useSleepLeft } from './useSleepLeft';
 
-type TTSBarProps = {
+export type PlayerTab = 'speed' | 'timer' | 'voice';
+
+interface TTSBarProps {
   bookKey: string;
+  /** The voice is on its way: nothing to command yet, but it can be stopped. */
+  loading: boolean;
   isPlaying: boolean;
+  rate: number;
+  sleepChoice: number;
+  sleepState: SleepState;
+  line: ChapterLine | null;
+  visible: boolean;
+  /** From the bottom of the page, in px. */
+  bottom: number;
   onTogglePlay: () => void;
+  onStop: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
-  gridInsets: Insets;
-};
+  onOpen: (tab?: PlayerTab) => void;
+  onMouseEnter?: () => void;
+}
 
-const TTSBar = ({
+/** One end of the capsule: a value or a sign, and what it is under it. */
+const End: React.FC<{
+  label: string;
+  text: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}> = ({ label, text, active, disabled, onClick, children }) => (
+  <button
+    type='button'
+    aria-label={label}
+    title={label}
+    disabled={disabled}
+    onClick={onClick}
+    className={clsx(
+      'flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl',
+      'transition-transform active:scale-95 disabled:opacity-40',
+      active && 'lel-accent-text',
+    )}
+  >
+    <span className='flex h-6 items-center text-[17px] font-semibold tabular-nums leading-none'>
+      {children}
+    </span>
+    <span className='whitespace-nowrap text-[11px] font-medium leading-4 opacity-75'>{text}</span>
+  </button>
+);
+
+/**
+ * The player over the page, while the voice reads: speed, sentence before, play,
+ * sentence after, sleep timer. Both ends open the whole player (TTSPanel), and
+ * so does a finger sliding up. Its thin line is the chapter; the paler part is
+ * already downloaded.
+ */
+const TTSBar: React.FC<TTSBarProps> = ({
   bookKey,
+  loading,
   isPlaying,
+  rate,
+  sleepChoice,
+  sleepState,
+  line,
+  visible,
+  bottom,
   onTogglePlay,
+  onStop,
   onBackward,
   onForward,
-  gridInsets,
-}: TTSBarProps) => {
+  onOpen,
+  onMouseEnter,
+}) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
-  const { hoveredBookKey, setHoveredBookKey } = useReaderStore();
-  const iconSize32 = useResponsiveSize(30);
-  const iconSize48 = useResponsiveSize(36);
+  const touchY = useRef<number | null>(null);
+  const banked = useBankedMinutes(bookKey);
+  const left = useSleepLeft(sleepState);
 
-  // "Minutes d'avance": how much audio the banker has pre-downloaded ahead of
-  // the playhead (grows while paused, consumed while playing). Lets the reader
-  // SEE the offline runway that's ready. Emitted by the Fish/Claire client.
-  const [bankedMinutes, setBankedMinutes] = useState(0);
-  useEffect(() => {
-    const onBanked = (event: Event) => {
-      const detail = (event as CustomEvent).detail as { bookKey?: string; minutes?: number };
-      if (detail?.bookKey && detail.bookKey !== bookKey) return;
-      setBankedMinutes(detail?.minutes ?? 0);
-    };
-    const onState = (event: Event) => {
-      const detail = (event as CustomEvent).detail as { bookKey?: string; state?: string };
-      if (detail?.bookKey && detail.bookKey !== bookKey) return;
-      if (detail?.state === 'stopped') setBankedMinutes(0);
-    };
-    eventDispatcher.on('tts-banked-ahead', onBanked);
-    eventDispatcher.on('tts-playback-state', onState);
-    return () => {
-      eventDispatcher.off('tts-banked-ahead', onBanked);
-      eventDispatcher.off('tts-playback-state', onState);
-    };
-  }, [bookKey]);
-  const bankedLabel = bankedMinutes >= 1 ? `~${Math.round(bankedMinutes)} min d'avance` : null;
+  const position = line?.position ?? 0;
+  const ahead = line?.minutes ? (banked * rate) / line.minutes : 0;
+  const percent = (value: number) => `${Math.min(100, Math.max(0, value * 100))}%`;
 
-  const isVisible = hoveredBookKey !== bookKey;
+  const timerOn = sleepChoice === SLEEP_CHAPTER_END || left > 0;
+  const timerText =
+    sleepChoice === SLEEP_CHAPTER_END
+      ? _('Chapter')
+      : left > 0
+        ? formatDuration(Math.max(60, Math.ceil(left / 60_000) * 60))
+        : _('Sleep timer');
 
   return (
     <div
+      data-testid='tts-bar'
+      aria-hidden={!visible}
       className={clsx(
-        'absolute bottom-0 z-40',
-        'inset-x-0 mx-auto flex w-full justify-center px-3 pb-3 sm:w-fit',
-        'transition-opacity duration-300',
-        isVisible ? `pointer-events-auto opacity-100` : `pointer-events-none opacity-0`,
+        'absolute inset-x-0 z-40 mx-auto flex justify-center px-3 sm:w-[400px]',
+        'transition-[opacity,bottom] duration-300',
+        visible ? 'opacity-100' : 'pointer-events-none opacity-0',
       )}
-      style={{ paddingBottom: appService?.hasSafeAreaInset ? `${gridInsets.bottom * 0.33}px` : 0 }}
-      onMouseEnter={() => !appService?.isMobile && setHoveredBookKey('')}
-      onTouchStart={() => !appService?.isMobile && setHoveredBookKey('')}
+      style={{ bottom: `${bottom}px` }}
+      onMouseEnter={onMouseEnter}
+      onTouchStart={(e) => {
+        touchY.current = e.touches[0]?.clientY ?? null;
+      }}
+      onTouchEnd={(e) => {
+        const end = e.changedTouches[0]?.clientY;
+        if (touchY.current !== null && end !== undefined && touchY.current - end > 28) onOpen();
+        touchY.current = null;
+      }}
     >
-      {/* A floating capsule: the play button in the middle, sentence and paragraph steps around it. */}
-      <div className='lel-glass flex w-full flex-col items-center rounded-[2rem] px-2 py-1.5 sm:w-auto'>
-        {bankedLabel && (
-          <div
-            className='text-base-content/60 pointer-events-none flex items-center gap-1 pt-1 text-xs'
-            title='Audio déjà téléchargé en avance (lecture hors-ligne possible)'
-          >
-            <IconDownload size={14} />
-            <span>{bankedLabel}</span>
-          </div>
+      <div
+        role='group'
+        aria-label={_('Read Aloud')}
+        className={clsx(
+          'lel-player text-base-content relative grid w-full grid-cols-5 items-center px-2',
+          'eink:border-base-content eink:bg-base-100 eink:border rounded-[1.875rem]',
         )}
-        <div className='text-base-content flex h-16 items-center gap-1.5 px-1'>
-          <button
-            onClick={onBackward.bind(null, false)}
-            className='flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-200 hover:bg-base-content/[0.06] active:scale-95'
-            title={_('Previous Paragraph')}
-            aria-label={_('Previous Paragraph')}
-          >
-            <IconRewind size={iconSize32} />
-          </button>
-          <button
-            onClick={onBackward.bind(null, true)}
-            className='flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-200 hover:bg-base-content/[0.06] active:scale-95'
-            title={_('Previous Sentence')}
-            aria-label={_('Previous Sentence')}
-          >
-            <IconSkipBack size={iconSize32} />
-          </button>
-          <button
-            onClick={onTogglePlay}
-            className='flex h-14 w-14 items-center justify-center rounded-full bg-[#e8c06a] text-[#101728] shadow-[0_8px_22px_-8px_rgba(150,110,30,0.55)] transition-transform duration-200 active:scale-95'
-            title={isPlaying ? _('Pause') : _('Play')}
-            aria-label={isPlaying ? _('Pause') : _('Play')}
-          >
-            {isPlaying ? <IconPause size={iconSize48} /> : <IconPlay size={iconSize48} />}
-          </button>
-          <button
-            onClick={onForward.bind(null, true)}
-            className='flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-200 hover:bg-base-content/[0.06] active:scale-95'
-            title={_('Next Sentence')}
-            aria-label={_('Next Sentence')}
-          >
-            <IconSkipForward size={iconSize32} />
-          </button>
-          <button
-            onClick={onForward.bind(null, false)}
-            className='flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-200 hover:bg-base-content/[0.06] active:scale-95'
-            title={_('Next Paragraph')}
-            aria-label={_('Next Paragraph')}
-          >
-            <IconFastForward size={iconSize32} />
-          </button>
+        style={{ height: `${BAR_HEIGHT}px` }}
+      >
+        <div
+          aria-hidden='true'
+          className='bg-base-content/10 pointer-events-none absolute inset-x-[1.875rem] top-0 h-[3px] overflow-hidden rounded-full'
+        >
+          <div
+            className='absolute inset-y-0 left-0 bg-[#e8c06a]/40'
+            style={{ width: percent(position + ahead) }}
+          />
+          <div
+            className='eink:bg-base-content absolute inset-y-0 left-0 bg-[#e8c06a]'
+            style={{ width: percent(position) }}
+          />
         </div>
+
+        <End
+          label={`${_('Speed')} ${formatRate(rate, getLocale())}`}
+          text={_('Speed')}
+          disabled={loading}
+          onClick={() => onOpen('speed')}
+        >
+          {formatRate(rate, getLocale())}
+        </End>
+        <RoundButton
+          label={_('Previous Sentence')}
+          disabled={loading}
+          onClick={() => onBackward(true)}
+          className='hover:bg-base-content/[0.06] h-11 w-11 justify-self-center'
+        >
+          <IconSkipBack size={28} />
+        </RoundButton>
+        <RoundButton
+          label={loading ? _('Stop') : isPlaying ? _('Pause') : _('Play')}
+          onClick={loading ? onStop : onTogglePlay}
+          className={clsx('relative h-12 w-12 justify-self-center', PLAY_CLASS)}
+        >
+          {loading ? (
+            <>
+              <span
+                aria-hidden='true'
+                className='absolute inset-1 animate-spin rounded-full border-2 border-[#101728]/20 border-t-[#101728]'
+              />
+              <IconStop size={14} />
+            </>
+          ) : isPlaying ? (
+            <IconPause size={26} />
+          ) : (
+            <IconPlay size={26} />
+          )}
+        </RoundButton>
+        <RoundButton
+          label={_('Next Sentence')}
+          disabled={loading}
+          onClick={() => onForward(true)}
+          className='hover:bg-base-content/[0.06] h-11 w-11 justify-self-center'
+        >
+          <IconSkipForward size={28} />
+        </RoundButton>
+        <End
+          label={`${_('Sleep timer')}${timerOn ? ` ${timerText}` : ''}`}
+          text={timerText}
+          active={timerOn}
+          disabled={loading}
+          onClick={() => onOpen('timer')}
+        >
+          {timerOn ? <IconTimerOn size={22} /> : <IconTimer size={22} />}
+        </End>
       </div>
     </div>
   );

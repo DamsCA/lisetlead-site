@@ -28,13 +28,15 @@ const DictionarySheet: React.FC<DictionarySheetProps> = ({ word, lang, onDismiss
           // The -mt-4 compensates for Dialog's drag handle, which is `sm:hidden`
           // (shown only below sm). Mirror that breakpoint so on sm+ (no handle)
           // the header isn't pulled up into the top edge.
-          headerClassName='-mt-4 sm:mt-0'
+          headerClassName='-mt-3 sm:mt-0'
           currentWord={state.currentWord}
           canGoBack={state.canGoBack}
           goBack={state.goBack}
           onManage={onManage}
+          onClose={onDismiss}
         />
       }
+      bgClassName='!bg-black/20'
       contentClassName='!px-0 !mt-0'
       onClose={onDismiss}
     >

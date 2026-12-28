@@ -68,6 +68,8 @@ import { useTextTranslation } from '../hooks/useTextTranslation';
 import { usePdfTranslationSwitch } from '../hooks/usePdfTranslationSwitch';
 import { consumePendingPdfLocation } from '../utils/pdfTextMode';
 import { openAtLocation } from '../utils/openAtLocation';
+import { installFoundMark } from '../utils/foundMark';
+import { keepTyping } from '../utils/keepTyping';
 import { pdfTocItemAt } from '@/libs/pdfText/position';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
@@ -83,6 +85,7 @@ import { getScrollGapAttr } from '@/utils/webtoon';
 import { applyPaginatorSwipe, bookTurnActive, preparePageTurn } from '@/utils/pageTurn';
 import { ParagraphControl } from './paragraph';
 import AIProofreadBar from './AIProofreadBar';
+import { barSpace } from './barPlace';
 import Spinner from '@/components/Spinner';
 import KOSyncConflictResolver from './KOSyncResolver';
 import ImageViewer from './ImageViewer';
@@ -367,6 +370,7 @@ const FoliateViewer: React.FC<{
       applyScrollModeClass(detail.doc, viewSettings.scrolled || false);
       applyScrollbarStyle(document, viewSettings.hideScrollbar || false);
       keepTextAlignment(detail.doc);
+      keepTyping(detail.doc);
       handleA11yNavigation(viewRef.current, detail.doc, {
         skipToLastPosCallback: skipToReadingPosition,
         skipToLastPosLabel: _('Skip to last reading position'),
@@ -638,6 +642,7 @@ const FoliateViewer: React.FC<{
     const openBook = async () => {
       console.log('Opening book', bookKey);
       await import('foliate-js/view.js');
+      installFoundMark();
       const view = wrappedFoliateView(document.createElement('foliate-view') as FoliateView);
       view.id = `foliate-view-${bookKey}`;
       containerRef.current?.appendChild(view);
@@ -792,7 +797,9 @@ const FoliateViewer: React.FC<{
     const showBottomFooter = viewSettings.showFooter && !viewSettings.vertical;
     const moreTopInset = showTopHeader ? Math.max(0, 16 - insets.top) : 0;
     const ttsBarHeight =
-      viewState?.ttsEnabled && viewSettings.showTTSBar ? 52 + gridInsets.bottom * 0.33 : 0;
+      viewState?.ttsEnabled && viewSettings.showTTSBar
+        ? barSpace(gridInsets.bottom, appService?.isAndroidApp)
+        : 0;
     const moreBottomInset = showBottomFooter
       ? Math.max(0, Math.max(ttsBarHeight, 16) - insets.bottom)
       : Math.max(0, ttsBarHeight);

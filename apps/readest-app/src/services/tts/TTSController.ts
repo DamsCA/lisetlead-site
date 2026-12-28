@@ -1,5 +1,6 @@
 import { FoliateView } from '@/types/view';
 import { AppService } from '@/types/system';
+import { VoicePlace } from '@/utils/ttsChapter';
 import { filterSSMLWithLang, parseSSMLMarks, prefetchSentenceTexts } from '@/utils/ssml';
 import { blockSourceText, walkTextNodes } from '@/utils/walk';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -141,6 +142,9 @@ export class TTSController extends EventTarget {
   // rewrite is read in place of the text.
   rewriting?: () => boolean;
   translateBlocks?: (elements: HTMLElement[], now: boolean) => Promise<void>;
+  // Set while the sleep timer is on « Fin du chapitre » (useTTSControl): whether
+  // the sentence at `to` belongs to another chapter than the one just read.
+  chapterEnds?: (from: VoicePlace, to: VoicePlace) => boolean;
   #nossmlCnt: number = 0;
   // Consecutive native-TTS utterances that ended in a terminal 'error' without
   // a successful 'end' in between. Reset on success; caps skip-on-error so a
@@ -599,7 +603,11 @@ export class TTSController extends EventTarget {
     }
   }
 
-  async #handleNavigationWithoutSSML(initSection: () => Promise<boolean>, isPlaying: boolean) {
+  async #handleNavigationWithoutSSML(
+    initSection: () => Promise<boolean>,
+    isPlaying: boolean,
+    from: VoicePlace | null,
+  ) {
     if (!(await initSection())) {
       await this.stop();
       // Guarded: a paused session at the book's end recovers on the next play tap.
@@ -607,12 +615,39 @@ export class TTSController extends EventTarget {
       return;
     }
     const ssml = this.view.tts?.start();
+    if (isPlaying && this.#stopsBefore(ssml, from)) return;
     if (isPlaying) {
       this.#speak(ssml);
     } else if (ssml) {
       const { marks } = parseSSMLMarks(ssml);
       if (marks.length > 0) this.dispatchSpeakMark(marks[0]);
     }
+  }
+
+  /** The sentence the cursor stands on. */
+  #place(): VoicePlace | null {
+    const range = this.view.tts?.getLastRange();
+    if (!range || this.#ttsSectionIndex < 0) return null;
+    return { index: this.#ttsSectionIndex, range: range.cloneRange() };
+  }
+
+  /**
+   * The sleep timer at « Fin du chapitre »: whether the voice, done with `from`,
+   * stops instead of reading `ssml`. It then stands on the first sentence of
+   * the next chapter, its page shown, as after a pause: the next listening
+   * starts there.
+   */
+  #stopsBefore(ssml: string | undefined, from: VoicePlace | null): boolean {
+    if (!ssml || !from || !this.chapterEnds) return false;
+    const mark = this.#spokenMarks(ssml)[0] ?? parseSSMLMarks(ssml).marks[0];
+    if (!mark) return false;
+    this.#placeMark(mark.name);
+    const to = this.#place();
+    if (!to || !this.chapterEnds(from, to)) return false;
+    this.state = 'forward-paused';
+    this.dispatchSpeakMark(mark);
+    this.#end();
+    return true;
   }
 
   async preloadSSML(ssml: string | undefined, signal: AbortSignal) {
@@ -750,12 +785,15 @@ export class TTSController extends EventTarget {
           // FIXME: in case we are at the end of the book, need a better way to handle this
           if (this.#nossmlCnt < 10 && this.state === 'playing' && !oneTime) {
             resolve();
+            const from = this.#place();
             if (await this.#initTTSForNextSection()) {
               // Speak the new section from its start. Previously this called
               // forward() (tts.next()), which advances PAST the first sentence
               // of the freshly-inited section — dropping the chapter's opening
               // line. Mirrors #handleNavigationWithoutSSML.
-              await this.#speak(this.view.tts?.start());
+              const next = this.view.tts?.start();
+              if (this.#stopsBefore(next, from)) return;
+              await this.#speak(next);
             } else {
               await this.stop();
               this.#end();
@@ -1105,6 +1143,40 @@ export class TTSController extends EventTarget {
     }
   }
 
+  /**
+   * The voice goes to another place of the book, the page already showing it:
+   * from the player's line, a chapter button, « Lire cette page ». It reads on
+   * from there if it was reading, and waits there if it was paused.
+   */
+  async readFrom({ index, range }: { index: number; range: Range | null }) {
+    await this.initViewTTS();
+    const seq = ++this.#navSeq;
+    const isPlaying = this.#isListening();
+    if (isPlaying) this.#playingNavs++;
+    try {
+      await this.stop();
+      if (seq !== this.#navSeq) return;
+      if (!isPlaying) this.state = 'forward-paused';
+      if (index !== this.#ttsSectionIndex && !(await this.#initTTSForSection(index))) return;
+      const ssml = await this.wordsFrom(range);
+      if (seq !== this.#navSeq) return;
+      if (!ssml) {
+        // Not a word left to read from there on.
+        if (isPlaying) this.#end();
+        return;
+      }
+      if (isPlaying) {
+        void this.#speak(ssml);
+        this.preloadNextSSML();
+      } else {
+        const mark = this.#spokenMarks(ssml)[0] ?? parseSSMLMarks(ssml).marks[0];
+        if (mark) this.dispatchSpeakMark(mark);
+      }
+    } finally {
+      if (isPlaying) this.#playingNavs--;
+    }
+  }
+
   // A step past the chapter's edge: to the next chapter's first sentence, or
   // the previous chapter's last paragraph (its last sentence for a sentence
   // step), going on through chapters with nothing read. Before the book's
@@ -1139,9 +1211,12 @@ export class TTSController extends EventTarget {
     if (seq !== this.#navSeq) return;
     if (!isPlaying) this.state = 'forward-paused';
 
+    const from = this.#place();
     const ssml = this.view.tts?.next(!isPlaying);
     if (!ssml) {
-      await this.#handleNavigationWithoutSSML(() => this.#initTTSForNextSection(), isPlaying);
+      await this.#handleNavigationWithoutSSML(() => this.#initTTSForNextSection(), isPlaying, from);
+    } else if (isPlaying && this.#stopsBefore(ssml, from)) {
+      return;
     } else {
       await this.#handleNavigationWithSSML(ssml, isPlaying);
     }
@@ -1342,7 +1417,8 @@ export class TTSController extends EventTarget {
     return true;
   }
 
-  async setVoice(voiceId: string, lang: string) {
+  /** @param keep false: for this reading only, the reader's own choice stays saved. */
+  async setVoice(voiceId: string, lang: string, { keep = true }: { keep?: boolean } = {}) {
     this.state = 'setvoice-paused';
     // A voice the reader picks (or the standard voice the reading switches to)
     // ends our books' voice for this reading.
@@ -1393,8 +1469,10 @@ export class TTSController extends EventTarget {
       this.ttsClient = this.ttsWebClient;
       await this.ttsClient.setRate(this.ttsRate);
     }
-    TTSUtils.setPreferredClient(this.ttsClient.name);
-    TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);
+    if (keep) {
+      TTSUtils.setPreferredClient(this.ttsClient.name);
+      TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);
+    }
     await this.ttsClient.setVoice(voiceId);
   }
 
