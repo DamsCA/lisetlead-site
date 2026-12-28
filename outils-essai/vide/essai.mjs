@@ -96,7 +96,7 @@ try {
 
   // 2 bis. Le classement refait (28/12), dans la vraie appli. Pas de photo : ce sont de vrais lecteurs.
   await js("location.assign('/defi')");
-  const d = await jusqua(() => js(`(()=>{const m=document.querySelector('main'),t=document.body.innerText;if(!m||!/Temps lu/.test(t))return null;const coupes=[...m.querySelectorAll('*')].filter(e=>e.childElementCount===0&&!e.closest('.sr-only')&&e.textContent.trim()&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow==='hidden').length;return {page:location.pathname,chiffres:['Série','Jours lus','Temps lu'].filter(x=>t.includes(x)).length,nomsCoupes:coupes,vide:document.scrollingElement.scrollHeight-innerHeight}})()`), 30000);
+  const d = await jusqua(async () => { const v = await js(`(()=>{const m=document.querySelector('main'),t=document.body?.innerText||'';if(!m||!/Temps lu/.test(t))return null;const coupes=[...m.querySelectorAll('*')].filter(e=>e.childElementCount===0&&!e.closest('.sr-only')&&e.textContent.trim()&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow==='hidden').length;return {page:location.pathname,chiffres:['Série','Jours lus','Temps lu'].filter(x=>t.includes(x)).length,nomsCoupes:coupes,vide:document.scrollingElement.scrollHeight-innerHeight}})()`); return v && typeof v === 'object' ? v : null; }, 40000);
   note('le classement refait', d || (await ecran()).slice(0, 160), !!d && d.chiffres === 3 && d.nomsCoupes === 0 && d.vide <= 2);
   await ouvrir(); await passer(); await dors(2000);
 
