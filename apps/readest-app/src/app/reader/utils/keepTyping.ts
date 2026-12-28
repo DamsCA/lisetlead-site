@@ -3,8 +3,9 @@ const OURS = 'input, textarea, select, [contenteditable="true"], [role="slider"]
 
 /**
  * Bringing words into view, foliate gives them the focus, for a screen reader.
- * The voice does it at every sentence: a note or a search being typed lost its
- * keyboard each time (28 Dec 2026). While a field of ours has it, it keeps it.
+ * The voice brings its sentence into view: a new speed restarts it, and the
+ * speed's own wheel lost the keyboard after one key (28 Dec 2026). What has it,
+ * among our fields, sheets and wheels, keeps it.
  */
 export const keepTyping = (page: Document) => {
   const proto = page.defaultView?.HTMLElement?.prototype;

@@ -531,8 +531,15 @@ describe('getColorStyles branches (via getStyles)', () => {
     const vs = makeViewSettings({ isEink: false });
     const theme = makeThemeCode();
     const css = getStyles(vs, theme);
-    expect(css).not.toContain('::selection');
+    expect(css).not.toContain('background: var(--theme-fg-color)');
     expect(css).not.toContain('::-moz-selection');
+  });
+
+  it('shows the chosen words in gold, and leaves them their own ink', () => {
+    const css = getStyles(makeViewSettings({ isEink: false }), makeThemeCode());
+    const selection = css.match(/::selection \{([^}]*)\}/)?.[1];
+    expect(selection).toContain('rgba(232, 192, 106, 0.45)');
+    expect(selection).not.toMatch(/(^|[\s;])color:/);
   });
 
   it('sets text-decoration to underline for links when isEink is true', () => {

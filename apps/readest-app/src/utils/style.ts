@@ -215,6 +215,18 @@ const getDarkModeLightBackgroundOverrides = (bg: string) => `
     }
 `;
 
+/**
+ * The words chosen, in the gold of the app. Left to the browser they turned grey
+ * as soon as their bar took the focus: dark grey on grey at night, unreadable.
+ */
+const getSelectionStyles = () => {
+  return `
+    ::selection {
+      background: rgba(232, 192, 106, 0.45);
+    }
+  `;
+};
+
 const getEinkSelectionStyles = () => {
   return `
     ::selection {
@@ -249,7 +261,7 @@ const getColorStyles = (
     html, body {
       color: ${fg};
     }
-    ${isEink ? getEinkSelectionStyles() : ''}
+    ${isEink ? getEinkSelectionStyles() : getSelectionStyles()}
     html[has-background], body[has-background] {
       --background-set: var(--theme-bg-color);
     }
