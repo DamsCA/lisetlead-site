@@ -6,20 +6,25 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as pw from 'playwright';
 const base = process.env.BASE || 'https://lisetlead.com';
 const EPUB = process.env.EPUB;
-const DEFI = existsSync('classement.json') ? readFileSync('classement.json', 'utf-8') : null;
+// De faux lecteurs à la place du vrai classement : premier, 34e, simple visiteur.
+const DEFIS = ['classement', 'classement-loin', 'classement-visiteur']
+  .filter((n) => existsSync(`${n}.json`))
+  .map((n) => [n, readFileSync(`${n}.json`, 'utf-8')]);
+const QUOI = process.env.QUOI || 'tout'; // tout, classement ou lecture
 const tour = async (browser, moteur, width, height) => {
 const out = `sortie/${moteur}-${width}x${height}`;
 mkdirSync(out, { recursive: true });
 const ctx = await browser.newContext({
   viewport: { width, height },
   deviceScaleFactor: 2,
-  isMobile: true,
+  isMobile: width < 900,
   hasTouch: true,
   locale: 'fr-FR',
   timezoneId: 'Europe/Paris',
-  userAgent: pw.devices[moteur === 'webkit' ? 'iPhone 15' : 'Pixel 7'].userAgent,
+  userAgent: width < 900 ? pw.devices[moteur === 'webkit' ? 'iPhone 15' : 'Pixel 7'].userAgent : undefined,
 });
-if (DEFI) await ctx.route('**/api/defi/classement', (r) => r.fulfill({ contentType: 'application/json', body: DEFI }));
+let defi = DEFIS[0]?.[1];
+await ctx.route('**/api/defi/classement', (r) => (defi ? r.fulfill({ contentType: 'application/json', body: defi }) : r.continue()));
 await ctx.addCookies([{ name: 'lel_moi', value: '1', url: base }]);
 await ctx.route('**/api/stats/**', (r) => r.abort());
 const page = await ctx.newPage();
@@ -98,7 +103,14 @@ const toucher = async (texte) => {
   const box = await page.evaluate((texte) => {
     const t = [...document.querySelectorAll('*')].find((e) => {
       const r = e.getBoundingClientRect();
-      return e.childElementCount === 0 && e.textContent.trim() === texte && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 2;
+      return (
+        e.childElementCount === 0 &&
+        e.textContent.trim() === texte &&
+        r.height > 0 &&
+        r.top >= 0 &&
+        r.bottom <= innerHeight + 2 &&
+        e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      );
     });
     const b = t?.closest('button, [role=button], label') || t;
     if (!b) return null;
@@ -144,10 +156,17 @@ const defiler = async (nom, max = 4) => {
 
 try {
   // Le classement d'abord.
-  await page.goto(`${base}/defi`, { waitUntil: 'load', timeout: 45000 });
-  await page.waitForTimeout(3500);
-  await note('Classement, haut');
-  await defiler('Classement', 5);
+  if (QUOI !== 'lecture') {
+    for (const [nom, json] of DEFIS.length ? DEFIS : [['vrai', null]]) {
+      defi = json;
+      await page.goto(`${base}/defi`, { waitUntil: 'load', timeout: 90000 });
+      await page.locator('ol li').first().waitFor({ timeout: 20000 }).catch(() => dire('classement absent'));
+      await page.waitForTimeout(1500);
+      await note(`${nom}, haut`);
+      await defiler(nom, nom === 'classement' ? 5 : 3);
+    }
+  }
+  if (QUOI === 'classement') throw new Error('FIN');
 
   await page.goto(`${base}/library`, { waitUntil: 'load', timeout: 45000 });
   await page.getByText('Plus tard, je visite').first().click({ timeout: 6000 }).catch(() => dire('pas de cadeau'));
@@ -180,6 +199,8 @@ try {
   await barres();
   await toucher('Sommaire');
   await page.waitForTimeout(1200);
+  await note('Sommaire, tout de suite');
+  await page.waitForTimeout(3000);
   await note('Sommaire');
   await fermer();
   for (const label of ["Options d'affichage", 'Options d’affichage', 'View Options']) {
@@ -195,22 +216,48 @@ try {
     await fermer();
     break;
   }
+  // Les commandes audio : le lecteur au bas de la page, puis sa feuille et ses trois volets.
   await barres();
   await toucher('Écouter');
-  await page.waitForTimeout(6000);
-  await note('Écoute lancée');
-  // Le bouton rond rouvre les commandes de la voix.
-  const rond = page.locator('.tts-control button:visible, button[aria-label*="Parler"]:visible, button[aria-label*="voix"]:visible').first();
-  if (await rond.count()) {
-    const b = await rond.boundingBox();
-    if (b) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(1200);
+  await note('Écoute, au départ');
+  await page.waitForTimeout(8000);
+  await note('Écoute lancée, barres fermées');
+  const bas = page.locator('[data-testid="tts-bar"]');
+  if (await bas.count()) {
+    const cellules = await bas.locator('button:visible').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label') || b.innerText));
+    dire('lecteur :', JSON.stringify(cellules));
+    const minuterie = bas.locator('button:visible').last();
+    const b = await minuterie.boundingBox();
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(1200);
+    await note('Lecteur, minuterie');
+    for (const [id, nom] of [['speed', 'vitesse'], ['voice', 'voix']]) {
+      const o = await page.locator(`#tts-tab-${id}`).boundingBox();
+      if (!o) continue;
+      await page.touchscreen.tap(o.x + o.width / 2, o.y + o.height / 2);
+      await page.waitForTimeout(900);
+      await note(`Lecteur, ${nom}`);
+      await defiler(`Lecteur, ${nom}`, 3);
+    }
+    await fermer();
+    await barres();
+    await note('Lecteur et barres ensemble');
+    await toucher('Texte');
+    await page.waitForTimeout(1000);
+    await note('Texte pendant l’écoute');
+  } else {
+    await barres();
+    await toucher('Écouter');
     await page.waitForTimeout(1500);
+    await note('Commandes audio (sans lecteur sur la page)');
+    await defiler('Commandes audio', 4);
   }
-  await note('Commandes audio');
-  await defiler('Commandes audio', 4);
 } catch (e) {
-  dire('ARRÊT', String(e).slice(0, 300));
-  await page.screenshot({ path: `${out}/99-arret.png` }).catch(() => {});
+  if (e.message !== 'FIN') {
+    dire('ARRÊT', String(e).slice(0, 300));
+    await page.screenshot({ path: `${out}/99-arret.png` }).catch(() => {});
+  }
 }
 writeFileSync(`${out}/journal.txt`, journal.join('\n'));
 await ctx.close();
