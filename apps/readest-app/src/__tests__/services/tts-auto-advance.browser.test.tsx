@@ -8,12 +8,14 @@ import { FoliateView, wrappedFoliateView } from '@/types/view';
 import type { Book, BookConfig, PageInfo, ViewSettings } from '@/types/book';
 import type { FileSystem } from '@/types/system';
 import type { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
+import type { TTSController } from '@/services/tts/TTSController';
 import type { SystemSettings } from '@/types/settings';
 import { getDefaultViewSettings } from '@/services/settingsService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
+import { parseSSMLMarks } from '@/utils/ssml';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { useParagraphMode } from '@/app/reader/hooks/useParagraphMode';
 
@@ -27,9 +29,10 @@ import { useParagraphMode } from '@/app/reader/hooks/useParagraphMode';
 //
 // The controller's #speak() loop only inspects the event `code`: when the
 // last event is `end`, it calls forward(), which advances `view.tts` to the
-// next sentence (and, at a section boundary, into the next chapter). So the
-// mock just needs to emit `end` after a short delay. Marks/SSML/highlights
-// all come from the real document.
+// next sentence (and, at a section boundary, into the next chapter). Like the
+// real clients, the mock tells the controller of each sentence as it starts
+// (dispatchSpeakMark): the page follows from there. Marks/SSML/highlights all
+// come from the real document.
 // ---------------------------------------------------------------------------
 
 // Mutable so a single test can slow the synthetic walk down. The default 25ms
@@ -39,20 +42,25 @@ import { useParagraphMode } from '@/app/reader/hooks/useParagraphMode';
 // Always restored in that test's finally so other tests keep the fast default.
 let speakDelayMs = 25;
 
-function makeMockTTSClient(name: string): TTSClient {
+function makeMockTTSClient(name: string, controller: TTSController): TTSClient {
   return {
     name,
     initialized: false,
     init: () => Promise.resolve(true),
     shutdown: () => Promise.resolve(),
     speak: async function* (
-      _ssml: string,
+      ssml: string,
       signal: AbortSignal,
       preload?: boolean,
     ): AsyncGenerator<TTSMessageEvent> {
       // The preload path only warms a cache in real clients — emit nothing.
       if (preload) return;
-      await new Promise((r) => setTimeout(r, speakDelayMs));
+      for (const mark of parseSSMLMarks(ssml).marks) {
+        if (signal.aborted) return;
+        controller.dispatchSpeakMark(mark);
+        yield { code: 'boundary', mark: mark.name };
+        await new Promise((r) => setTimeout(r, speakDelayMs));
+      }
       if (signal.aborted) return;
       yield { code: 'end' };
     },
@@ -73,24 +81,36 @@ function makeMockTTSClient(name: string): TTSClient {
 }
 
 vi.mock('@/services/tts/WebSpeechClient', () => ({
-  WebSpeechClient: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
-    Object.assign(this, makeMockTTSClient('web'));
+  WebSpeechClient: vi.fn().mockImplementation(function (
+    this: Record<string, unknown>,
+    controller: TTSController,
+  ) {
+    Object.assign(this, makeMockTTSClient('web', controller));
   }),
 }));
 vi.mock('@/services/tts/EdgeTTSClient', () => ({
-  EdgeTTSClient: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
-    Object.assign(this, makeMockTTSClient('edge'));
+  EdgeTTSClient: vi.fn().mockImplementation(function (
+    this: Record<string, unknown>,
+    controller: TTSController,
+  ) {
+    Object.assign(this, makeMockTTSClient('edge', controller));
   }),
 }));
 // The premium voice answers « not signed in » here, and the reading stops on it.
 vi.mock('@/services/tts/FishAudioTTSClient', () => ({
-  FishAudioTTSClient: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
-    Object.assign(this, makeMockTTSClient('fish-audio'));
+  FishAudioTTSClient: vi.fn().mockImplementation(function (
+    this: Record<string, unknown>,
+    controller: TTSController,
+  ) {
+    Object.assign(this, makeMockTTSClient('fish-audio', controller));
   }),
 }));
 vi.mock('@/services/tts/NativeTTSClient', () => ({
-  NativeTTSClient: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
-    Object.assign(this, makeMockTTSClient('native'));
+  NativeTTSClient: vi.fn().mockImplementation(function (
+    this: Record<string, unknown>,
+    controller: TTSController,
+  ) {
+    Object.assign(this, makeMockTTSClient('native', controller));
   }),
 }));
 

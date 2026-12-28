@@ -69,6 +69,7 @@ import { usePdfTranslationSwitch } from '../hooks/usePdfTranslationSwitch';
 import { consumePendingPdfLocation } from '../utils/pdfTextMode';
 import { openAtLocation } from '../utils/openAtLocation';
 import { installFoundMark } from '../utils/foundMark';
+import { keepTyping } from '../utils/keepTyping';
 import { pdfTocItemAt } from '@/libs/pdfText/position';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
@@ -369,6 +370,7 @@ const FoliateViewer: React.FC<{
       applyScrollModeClass(detail.doc, viewSettings.scrolled || false);
       applyScrollbarStyle(document, viewSettings.hideScrollbar || false);
       keepTextAlignment(detail.doc);
+      keepTyping(detail.doc);
       handleA11yNavigation(viewRef.current, detail.doc, {
         skipToLastPosCallback: skipToReadingPosition,
         skipToLastPosLabel: _('Skip to last reading position'),
