@@ -373,8 +373,8 @@ const panneaux = async () => {
     if (await toucherAria('Options de recherche')) {
       await page.waitForTimeout(600);
       await note('Recherche, options');
-      await page.mouse.click(width / 2, height * 0.9);
-      await page.waitForTimeout(300);
+      await toucherAria('Options de recherche');
+      await page.waitForTimeout(500);
     }
     const champ = page.locator('.sidebar-container input[type="text"]:visible, input.search-input:visible').first();
     await champ.fill('rabbit').catch((e) => dire('champ de recherche', String(e).slice(0, 120)));
@@ -395,7 +395,7 @@ const panneaux = async () => {
     } else dire('aucun passage trouvé');
   } else dire('recherche introuvable');
 };
-const SOUS_PAGES = { Control: ['Personnaliser la barre'], Language: ['Gérer les dictionnaires', 'Word Lens'], Font: ['Gérer les polices'] };
+const SOUS_PAGES = { Control: ['Personnaliser la barre'], Language: ['Gérer les dictionnaires', 'Loupe des mots'], Font: ['Gérer les polices'] };
 const reglages = async () => {
   await toutFermer();
   // Onglet par onglet.
@@ -470,6 +470,29 @@ try {
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(600);
+  }
+  // La bibliothèque et chacun de ses menus.
+  if (QUOI === 'tout' || QUOI === 'bibliotheque') {
+    await page.goto(`${base}/library`, { waitUntil: 'load', timeout: 90000 });
+    await page.locator('.book-item, .bookitem-main').first().waitFor({ timeout: 30000 });
+    await page.waitForTimeout(2500);
+    await note('Bibliothèque');
+    await defiler('Bibliothèque', 2);
+    const menus = page.locator('[aria-haspopup="menu"]:visible');
+    const nb = await menus.count();
+    for (let k = 0; k < nb; k++) {
+      const m = menus.nth(k);
+      const nom = (await m.getAttribute('aria-label')) || `menu ${k + 1}`;
+      const o = await m.boundingBox();
+      if (!o || o.y < 0 || o.y > height) continue;
+      await page.touchscreen.tap(o.x + o.width / 2, o.y + o.height / 2);
+      await page.waitForTimeout(800);
+      await note(`Menu, ${nom}`);
+      await fermer();
+    }
+    if (QUOI === 'bibliotheque') throw new Error('FIN');
+    await page.goBack();
+    await page.waitForTimeout(3000);
   }
   if (QUOI === 'ouvertures') {
     await ouvertures();

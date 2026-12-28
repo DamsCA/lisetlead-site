@@ -143,11 +143,24 @@ const essai = async (browser, moteur, width, height) => {
     await ecoute();
     const bas = page.locator('[data-testid="tts-bar"]');
     const nouveau = (await bas.count()) > 0;
-    const molette = async (nom, touche, fois) => {
+    // Au doigt d'abord (un vrai geste, dans Chromium), puis aux flèches : chaque cran demandé doit être pris.
+    const doigt = moteur === 'chromium' ? await ctx.newCDPSession(page) : null;
+    const molette = async (nom, crans, touche, fois) => {
       const m = page.locator(`[role=slider][aria-label="${nom}"]:visible`).first();
       if (!(await m.count())) return dire(`molette introuvable : ${nom}`);
+      const lire = () => m.getAttribute('aria-valuetext');
+      const suite = [await lire()];
+      const o = await m.boundingBox();
+      if (doigt && nouveau) {
+        await doigt.send('Input.synthesizeScrollGesture', { x: o.x + o.width / 2, y: o.y + o.height / 2, xDistance: -12 * crans, yDistance: 0, speed: 300, gestureSourceType: 'touch' });
+        await page.waitForTimeout(700);
+        suite.push(`au doigt, ${crans} crans : ${await lire()}`);
+      }
       await m.focus();
       for (let i = 0; i < fois; i++) await page.keyboard.press(touche);
+      await page.waitForTimeout(500);
+      suite.push(`${fois} fois la flèche : ${await lire()}`);
+      dire(`${nom} :`, suite.join(' → '));
     };
     if (nouveau) {
       await bas.locator('button:visible').last().click();
@@ -155,12 +168,12 @@ const essai = async (browser, moteur, width, height) => {
       await page.locator('#tts-tab-speed').click();
       await page.waitForTimeout(500);
     }
-    await molette('Vitesse', 'ArrowRight', 5);
+    await molette('Vitesse', 12, 'ArrowRight', 5);
     await page.waitForTimeout(300);
     if (nouveau) {
       await page.locator('#tts-tab-timer').click();
       await page.waitForTimeout(500);
-      await molette('Minuterie', 'ArrowRight', 7);
+      await molette('Minuterie', 16, 'ArrowRight', 7);
     } else await toucher('45 min');
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}/4-ecoute.png` });
