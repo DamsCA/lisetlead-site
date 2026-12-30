@@ -175,6 +175,17 @@ const NOMS: Record<string, string> = {
   rappel_chapitre: 'a fini son premier chapitre',
   rappel_plus_clic: 'a ouvert Plus depuis un rappel',
   app_inscription_email: 's’est inscrit par e-mail dans l’appli',
+  liens_appli: 'a touché « Recevoir mes 3 livres offerts » dans TikTok',
+  liens_app_store: 'a touché le bouton App Store',
+  liens_app_store_parti: 'est arrivé dans l’App Store',
+  liens_app_store_bloque: 'n’a pas pu ouvrir l’App Store',
+  liens_play: 'a touché le bouton Google Play',
+  liens_play_parti: 'est arrivé sur Google Play',
+  liens_play_bloque: 'n’a pas pu ouvrir Google Play',
+  liens_nom_copie: 'a copié le nom de l’appli',
+  liens_web: 'a préféré lire sur le site',
+  liens_formation_kevin: 'a ouvert la formation gratuite de Kevin',
+  liens_mentorat_kevin: 'a ouvert la page de Kevin en direct',
 };
 
 const VIA: Record<string, string> = { google: 'Google', apple: 'Apple', email: 'E-mail' };
