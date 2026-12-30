@@ -121,7 +121,9 @@ const ICONE =
 
 // The scene, in a loop of 12 seconds: the app's page in the store, the finger on the button,
 // the app opens on its empty shelf, the mascot's three books land there one after the other,
-// and the phone says they have arrived.
+// and the phone says they have arrived. Its movements change opacity and transform only: the
+// phone's graphics chip draws those, all in step. Anything else would be drawn by the page
+// itself, and fall behind the books on a slow phone that is still loading.
 const scene = (tel: Telephone) => `<span class="plateau">
 <span class="tel"><span class="ecran">
 <span class="tete"><b>Lis et Lead</b><i>${LOUPE}</i><i class="plein">+</i></span>
@@ -149,22 +151,23 @@ ${sceau(tel)}`;
 
 const STYLE = `
 @font-face{font-family:Bricolage;src:url(/fonts/bricolage-800.woff2) format("woff2");font-weight:800;font-display:swap}
-@font-face{font-family:"DM Sans";src:url(/fonts/dm-sans-400-800.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:"DM Sans";src:url(/fonts/dm-sans-400-800.woff2) format("woff2-variations"),url(/fonts/dm-sans-400-800.woff2) format("woff2");font-weight:400 800;font-display:swap}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html{background:#0b1120;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{position:relative;font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f3ecdd;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
-body::before{content:"";position:absolute;left:0;right:0;top:0;z-index:-2;height:100vh;height:100svh;background:radial-gradient(120% 70% at 50% 0,#223b78 0,#101728 60%,#0b1120 100%)}
+body::before{content:"";position:absolute;left:0;right:0;top:0;z-index:-2;height:100vh;height:100svh;background:radial-gradient(125% 31% at 50% 31%,#26438a 0,rgba(38,67,138,.72) 28%,rgba(38,67,138,.3) 62%,rgba(38,67,138,0) 100%)}
 a{color:inherit;text-decoration:none}
 a:focus-visible,button:focus-visible{outline:3px solid #f3d48d;outline-offset:3px}
 main{max-width:28rem;min-height:100vh;min-height:100svh;margin:0 auto;padding:13px 20px 0;display:flex;flex-direction:column;align-items:center;text-align:center}
 .marque{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
-.marque img{border-radius:7px}
+.marque img{border-radius:7px;box-shadow:0 0 0 1px rgba(243,236,221,.22)}
 h1,.titre{font-family:Bricolage,"DM Sans",system-ui,sans-serif;font-weight:800;letter-spacing:-.025em}
 h1,.sous{position:relative;z-index:1}
 h1{margin-top:14px;font-size:clamp(28px,8.9vw,38px);line-height:1.12;text-wrap:balance}
 h1 mark{display:inline-block;padding:0 .22em .06em;border-radius:.16em;color:#101728;background:#e8c06a}
 .sous{margin-top:8px;font-size:15px;line-height:1.4;color:rgba(243,236,221,.84);text-wrap:balance}
+.sous span{display:block}
 
 .kevin{width:100%;margin-top:11px;display:grid;gap:8px}
 .kevin a{display:flex;align-items:center;gap:10px;min-height:54px;padding:7px 12px;border-radius:16px;text-align:left;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(232,192,106,.5)}
@@ -241,7 +244,7 @@ h1 mark{display:inline-block;padding:0 .22em .06em;border-radius:.16em;color:#10
 @keyframes son{from{transform:scaleY(.35)}}
 @keyframes balance{from{transform:perspective(75em) rotateY(-11deg) rotateX(3deg)}to{transform:perspective(75em) rotateY(-4deg) rotateX(1deg)}}
 @keyframes bat{0%,100%{transform:rotate(10deg) scale(1)}50%{transform:rotate(6deg) scale(1.06)}}
-@keyframes magasin{0%,11%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.4)}15%,96%{opacity:0;transform:scale(1.7);visibility:hidden}96.1%{opacity:0;transform:none;visibility:visible}100%{opacity:1;transform:none}}
+@keyframes magasin{0%,11%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.4)}15%,96%{opacity:0;transform:scale(1.7)}96.1%{opacity:0;transform:none}100%{opacity:1;transform:none}}
 @keyframes presse{0%,8%,11%,100%{transform:none}9.5%{transform:scale(.88)}}
 @keyframes doigt{0%,2%{opacity:0;transform:translate(5em,7em)}7%,8%{opacity:1;transform:none}9.5%{opacity:1;transform:scale(.72)}11%{opacity:1;transform:none}13%,100%{opacity:0;transform:scale(1.3)}}
 @keyframes saute{0%,13.5%,20%,22%,28%,30%,36%,100%{transform:none}15%,23.5%,31.5%{transform:scale(1.05,.92)}17%,25%,33%{transform:translateY(-1.3em) scale(.97,1.04)}}
@@ -501,9 +504,9 @@ export const pageAppli = ({ page, navigateur, maintenant, sonde }: Demande): str
     : 'Vos 3 livres sont <mark>dans l’appli</mark>';
   const sous =
     tel === 'autre'
-      ? 'Installez Lis et Lead sur votre téléphone : ils arrivent dès votre inscription.'
+      ? 'Installez Lis et Lead sur votre téléphone : <span>ils arrivent dès votre inscription.</span>'
       : liens
-        ? `Installez Lis et Lead ${tel === 'iphone' ? 'depuis l’App Store' : 'depuis Google Play'} : ils arrivent dès votre inscription.`
+        ? `Installez Lis et Lead ${tel === 'iphone' ? 'depuis l’App Store' : 'depuis Google Play'} : <span>ils arrivent dès votre inscription.</span>`
         : `Touchez le bouton doré : ${magasin} s’ouvre.`;
 
   const action =
@@ -543,7 +546,8 @@ export const pageAppli = ({ page, navigateur, maintenant, sonde }: Demande): str
 <title>${titre}</title>
 <meta name="description" content="${description}">
 <meta name="robots" content="noindex, follow">
-<meta name="theme-color" content="#223b78">
+<meta name="google" content="notranslate">
+<meta name="theme-color" content="#0b1120">
 <meta name="apple-itunes-app" content="app-id=${APP_STORE_ID}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${ici}">

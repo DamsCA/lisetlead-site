@@ -8,7 +8,7 @@ for (const m of MOTEURS.split(' ')) {
   const ouvrir = async (chemin, w, h) => {
     const c = await nav.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'fr-FR' });
     const p = await c.newPage(); p.erreurs = []; p.on('pageerror', (e) => p.erreurs.push(String(e).slice(0, 200)));
-    await p.route(/apps\.apple\.com|play\.google\.com/, (r) => { p.boutique = r.request().url(); return r.abort(); });
+    await p.route(/apps\.apple\.com|play\.google\.com/, (r) => { p.boutique = r.request().url(); return m === 'chromium' ? r.fulfill({ status: 204 }) : r.abort(); });
     await p.goto(B + chemin, { waitUntil: 'load' }); return p;
   };
   // Les images
