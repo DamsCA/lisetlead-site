@@ -152,6 +152,22 @@ describe('a page that stands on its own', () => {
     }
   });
 
+  it('moves in step on a slow phone: only opacity and transform change', () => {
+    const style = lire('liens', IPHONE_SAFARI).querySelector('style')!.textContent!;
+    const mouvements = [...style.matchAll(/@keyframes (\w+)\{((?:[^{}]*\{[^{}]*\})*)\}/g)]
+      // The name typed in the help sheet is not part of the scene.
+      .filter(([, nom]) => nom !== 'tape');
+    expect(mouvements.length).toBeGreaterThan(12);
+    for (const [, nom, etapes] of mouvements) {
+      for (const [, propriete] of etapes!.matchAll(/[{;]([\w-]+):/g)) {
+        expect(
+          ['opacity', 'transform', 'animation-timing-function'],
+          `${nom} changes ${propriete}`,
+        ).toContain(propriete);
+      }
+    }
+  });
+
   it('every tap it counts is accepted by the counter', () => {
     const route = readFileSync(join(process.cwd(), 'src/app/api/stats/evenement/route.ts'), 'utf8');
     const noms = new Set(
