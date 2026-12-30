@@ -69,6 +69,8 @@ const rouvrir = async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
+  // The day of the purchase below: its free week has not run out.
+  vi.setSystemTime(new Date('2026-12-23T10:00:00Z'));
   memoire.clear();
   ouvertes.length = 0;
   dits.length = 0;

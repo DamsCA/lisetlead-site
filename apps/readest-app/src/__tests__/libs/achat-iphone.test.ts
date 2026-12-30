@@ -52,6 +52,9 @@ const fin = '2026-12-30T10:00:00.000Z';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
+  // The day of the purchase below: its free week has not run out.
+  vi.setSystemTime(new Date('2026-12-23T10:00:00Z'));
   memoire.clear();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => memoire.get(k) ?? null,
