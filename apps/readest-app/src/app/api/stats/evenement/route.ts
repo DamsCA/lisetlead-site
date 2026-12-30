@@ -101,24 +101,29 @@ const EVENEMENTS = new Set([
   'page_cachee_vide',
   'erreur_js',
   'retour_en_ligne',
-  // The TikTok bio link page (app/liens, 30 Nov 2026): its three buttons.
-  'liens_livre',
-  'liens_web',
+  // The TikTok bio link page and the last step before the stores (lisetlead.com/liens and
+  // /appli, libs/ouiread/pageAppli.ts, 30 Dec 2026): the gold button inside TikTok, which
+  // leads to /appli; the App Store and Google Play buttons; the small link to the site.
+  'liens_appli',
   'liens_app_store',
   'liens_play',
-  // Kevin's free training button on the same page (18 Dec 2026, until 31 Dec).
-  'liens_formation_kevin',
-  // What became of a tap on its App Store button (utils/sondePage.ts, 4 Dec 2026):
-  // the App Store opened, it did not and the help was shown, or an Android.
+  'liens_web',
+  // What became of a tap on a store: it came to the front, or it did not and the page said
+  // how to find the app there; and the name copied from that help.
   'liens_app_store_parti',
   'liens_app_store_bloque',
-  'liens_app_store_android',
-  // The same for its Google Play button (20 Dec 2026, the day the app went live there).
-  // « web », « question »: in TikTok on Android, its web page opened, not the app.
   'liens_play_parti',
+  'liens_play_bloque',
+  'liens_nom_copie',
+  // Kevin's buttons on the same page: his free training (18 to 31 Dec 2026), his monthly
+  // live call (in the page since 27 Dec 2026, counted from 30 Dec).
+  'liens_formation_kevin',
+  'liens_mentorat_kevin',
+  // Sent by the page as it was from 30 Nov to 30 Dec 2026, still open on some phones.
+  'liens_livre',
+  'liens_app_store_android',
   'liens_play_web',
   'liens_play_question',
-  'liens_play_bloque',
   'liens_play_ios',
   // The bell with the news, and the opinions and ideas button (30 Nov 2026).
   'annonces_vues',
