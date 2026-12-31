@@ -37,11 +37,11 @@ jobs:
           echo "127.0.0.1 apps.apple.com play.google.com accounts.google.com appleid.apple.com wwpqbnjktkpdpdaekfdu.supabase.co" | sudo tee -a /etc/hosts > /dev/null
           case "${{ matrix.essai }}" in ancien) V=1.20.2; I=v1.20.2-focal; M=webkit;; mesure) V=1.60.0; I=v1.60.0-noble; M=;; *) V=1.60.0; I=v1.60.0-noble; M=${{ matrix.essai }};; esac
           F=vraie.mjs; [ "${{ matrix.essai }}" = mesure ] && F=mesure.mjs
-          docker run --rm --network host --ipc host -e NOM="${{ matrix.essai }}" -e MOTEURS="$M" -e SEULS="${{ vars.ESSAI_SEULS }}" -e BASE=http://localhost:3000 -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai mcr.microsoft.com/playwright:$I \
+          docker run --rm --network host --ipc host -e NOM="${{ matrix.essai }}" -e MOTEURS="$M" -e SEULS="temoin" -e BASE=http://localhost:3000 -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai mcr.microsoft.com/playwright:$I \
             bash -c "mkdir -p /tmp/t && cp *.mjs /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright@$V >/dev/null 2>&1 && ln -s /essai/sortie sortie && timeout 600 node $F"
       - if: always()
         run: cp site/wrangler.txt site/mandataire.txt outils-essai/vraie-moteurs/sortie/ 2>/dev/null; grep -iE 'error|⨯' site/wrangler.txt | sort | uniq -c | sort -rn | head -8 || true
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: "${{ matrix.essai }}", path: outils-essai/vraie-moteurs/sortie, retention-days: 5 }
-# 1798690445
+# 1798690691
