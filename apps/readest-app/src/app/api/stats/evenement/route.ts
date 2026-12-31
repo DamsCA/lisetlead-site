@@ -23,6 +23,15 @@ const EVENEMENTS = new Set([
   'invitation_apple',
   'invitation_email',
   'invitation_fermee',
+  // The same window with the phone app first (libs/ouiread/fenetreAccueil.ts, 31 Dec 2026):
+  // its gold button to the reader's store, or to /appli inside TikTok and on a computer; the
+  // store came to the front; the code of the computer's window, scanned with a phone.
+  'invitation_app_store',
+  'invitation_play',
+  'invitation_page_appli',
+  'invitation_app_store_parti',
+  'invitation_play_parti',
+  'appli_qr',
   'invitation_navigateur',
   // Arrived in the phone's own browser from TikTok, Instagram or Facebook (29 Nov 2026).
   'invitation_arrivee',
