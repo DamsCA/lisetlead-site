@@ -39,6 +39,8 @@ const EVENEMENTS = new Set([
   'bio_vue',
   // Our French guide to Kevin's book, opened at legenieendormi.web.app/guide.
   'bio_guide',
+  // The end of that guide leads to the page about the book (public/en-francais.html).
+  'guide_suite',
   'bio_kevin',
   'bio_liseuse',
   'bio_cadeau',

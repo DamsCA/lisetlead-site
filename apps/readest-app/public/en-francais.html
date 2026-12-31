@@ -122,7 +122,10 @@ details[open] summary::after{content:'–'}
 .collant.vu{transform:none}
 .collant .bouton{max-width:30rem;margin:0 auto;min-height:3.1rem;font-size:1.02rem}
 @media (prefers-reduced-motion:reduce){.halo,.livre{animation:none}.js .liseuse.fr .vf{animation:none}.collant{transition:none}}
+/* Two ways in: the link sent in a message, or the end of the guide (?de=guide). */
+.guide .par-message,html:not(.guide) .par-guide{display:none}
 </style>
+<script>if (/[?&]de=guide(&|$)/.test(location.search)) document.documentElement.className += ' guide';</script>
 </head>
 <body>
 <div class="page">
@@ -133,7 +136,8 @@ details[open] summary::after{content:'–'}
   </header>
 
   <p class="sur">Tu es au bon endroit</p>
-  <h1>Des milliers de gens ont vu la vidéo. <span>Toi, tu as écrit.</span></h1>
+  <h1 class="par-message">Des milliers de gens ont vu la vidéo. <span>Toi, tu as écrit.</span></h1>
+  <h1 class="par-guide">Tu as lu les six premiers. <span>Il en reste 39.</span></h1>
   <p class="chapeau">Quelque chose t’a arrêté. Ce que Kevin Trudeau effleure en une minute dans ses vidéos, il l’explique dans un livre de plus de 500 pages.</p>
   <p class="chapeau">Le livre est en anglais. Beaucoup s’arrêtent là. <strong>Toi, tu vas le lire en français.</strong></p>
 
@@ -248,7 +252,7 @@ details[open] summary::after{content:'–'}
     <div style="margin-top:1.2rem">
       <a class="bouton" href="https://getyourwishbook.com/order?ref=dv8x7b&amp;utm_source=lisetlead&amp;utm_medium=en-francais&amp;utm_content=milieu" data-mesure="fr_commander_milieu">Commander mon livre
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-      <p class="sous-bouton"><b>Après ta commande, rouvre le lien que je t’ai envoyé en message.</b><br>La page te montrera comment ouvrir ton livre en français, et ton mois offert t’y attend.</p>
+      <p class="sous-bouton"><b>Après ta commande, <span class="par-message">rouvre le lien que je t’ai envoyé en message.</span><span class="par-guide">reviens sur cette page.</span></b><br>La page te montrera comment ouvrir ton livre en français, et ton mois offert t’y attend.</p>
     </div>
   </section>
 
@@ -261,11 +265,12 @@ details[open] summary::after{content:'–'}
     <details><summary>Ça marche sur mon téléphone ?</summary><p>Oui : l’appli Lis et Lead est dans l’App Store et sur Google Play. Sur ordinateur, elle s’ouvre dans le navigateur.</p></details>
     <details><summary>Ils livrent chez moi ?</summary><p>Le formulaire de l’éditeur propose la France, la Belgique, la Suisse, le Canada, La Réunion, les Antilles et l’Afrique francophone. Les frais de port s’affichent avant de payer.</p></details>
     <details><summary>Et si le livre ne me plaît pas ?</summary><p>L’éditeur te rembourse si tu renvoies le livre dans les 30 jours après la livraison. Le renvoi est à ta charge.</p></details>
-    <details><summary>Comment je reçois mon mois offert ?</summary><p>Après ta commande, écris-moi en message privé, là où je t’ai envoyé le lien, avec ton numéro de commande et l’adresse e‑mail de ton compte Lis et Lead. J’active ton mois, sans carte bancaire.</p></details>
+    <details><summary>Comment je reçois mon mois offert ?</summary><p>Après ta commande, <span class="par-message">écris-moi en message privé, là où je t’ai envoyé le lien,</span><span class="par-guide">écris-moi là où je t’ai envoyé le guide, ou à contact@lisetlead.com,</span> avec ton numéro de commande et l’adresse e‑mail de ton compte Lis et Lead. J’active ton mois, sans carte bancaire.</p></details>
   </section>
 
   <section class="fin" id="fin">
-    <p class="titre">Tu as écrit un mot, et il t’a mené jusqu’ici. La suite est dans le livre.</p>
+    <p class="titre par-message">Tu as écrit un mot, et il t’a mené jusqu’ici. La suite est dans le livre.</p>
+    <p class="titre par-guide">Tu as les six premiers. Les 39 autres sont dans le livre.</p>
     <p>Le livre relié chez toi, la version numérique dans ta liseuse, et un mois de Plus offert.</p>
     <a class="bouton" href="https://getyourwishbook.com/order?ref=dv8x7b&amp;utm_source=lisetlead&amp;utm_medium=en-francais&amp;utm_content=bas" data-mesure="fr_commander_bas">Commander mon livre
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
@@ -342,6 +347,7 @@ details[open] summary::after{content:'–'}
     document.getElementById('retour-oui').focus();
   }
   Array.prototype.forEach.call(document.querySelectorAll('a[href*="getyourwishbook.com/order"]'), function (a) {
+    if (/ guide( |$)/.test(document.documentElement.className)) a.href += '&utm_campaign=guide';
     a.addEventListener('click', function () { noter('1'); });
   });
   document.getElementById('retour-oui').addEventListener('click', function () { noter(''); });

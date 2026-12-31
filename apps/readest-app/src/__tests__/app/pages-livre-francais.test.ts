@@ -30,6 +30,15 @@ describe('French book pages', () => {
     });
   }
 
+  it('the guide ends on the page about the book, which greets its readers', () => {
+    const guide = lire('public/guide.html');
+    expect(guide).toContain('data-mesure="guide_suite" href="/en-francais?de=guide"');
+    expect(guide).not.toContain('freeyourwish');
+    expect(route).toContain("'guide_suite'");
+    expect(stats).toContain('guide_suite:');
+    expect(lire(pages[0]!)).toContain('class="par-guide"');
+  });
+
   it('every order button carries the same address', () => {
     const liens = [...lire(pages[0]!).matchAll(/href="(https:\/\/getyourwishbook[^"]+)"/g)];
     expect(liens.length).toBe(4);

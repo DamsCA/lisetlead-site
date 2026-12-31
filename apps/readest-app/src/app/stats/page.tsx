@@ -160,6 +160,7 @@ const NOMS: Record<string, string> = {
   invitation_navigateur: 'a touché « Ouvrir dans mon navigateur »',
   bio_vue: 'a ouvert la page de la bio',
   bio_guide: 'a ouvert le guide en français',
+  guide_suite: 'a touché « Lire les 39 autres en français » (fin du guide)',
   bio_kevin: 'a cliqué « Recevoir le livre de Kevin »',
   bio_liseuse: 'a cliqué « Ouvrir Lis et Lead »',
   bio_cadeau: 'a cliqué « Recevoir Ça marche »',
