@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 env:
   RUN: '51773087863'
-  VERSION: '2612280619'
+  VERSION: '2612311600'
 jobs:
   iphone:
     runs-on: ${{ matrix.mac }}
