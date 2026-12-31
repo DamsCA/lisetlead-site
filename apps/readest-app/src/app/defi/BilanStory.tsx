@@ -228,11 +228,15 @@ const Podium = ({ bilan }: { bilan: Bilan }) => {
       {gagnants.length > 0 && (
         <div className='lb-remise' style={style({ '--i': 5 })}>
           <p className='lb-remise__titre'>
-            {gagnants.length > 1 ? `Un livre chacun pour les ${n} gagnants` : 'Un livre à gagner'}
+            {gagnants.length > 1
+              ? `Un livre chacun pour les ${n} gagnants`
+              : `Un livre pour ${nom(gagnants[0]!)}`}
           </p>
           <p className='lb-remise__texte'>
             {hors.length
-              ? `${enumerer(hors.map(nom))} joue hors concours${E}: les ${n} livres vont à ${enumerer(gagnants.map(nom))}.`
+              ? `${enumerer(hors.map(nom))} joue hors concours${E}: ${
+                  gagnants.length > 1 ? `les ${n} livres vont` : 'le livre va'
+                } à ${enumerer(gagnants.map(nom))}.`
               : `Bravo à ${enumerer(gagnants.map(nom))}.`}
           </p>
         </div>

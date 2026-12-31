@@ -3,6 +3,7 @@ import {
   compter,
   GAGNANTS,
   type Jour,
+  joursPourGagner,
   type Manche,
   MINUTES_MAX_PAR_JOUR,
   SEUIL_JOUR,
@@ -89,15 +90,24 @@ export const performance = (manche: Manche, jours: Jour[]): Performance => {
 export const pointsSansSauterUnJour = (manche: Manche) =>
   joursDe(manche).length * (SEUIL_JOUR + BONUS_JOUR);
 
+/** Rounds whose books stop at a place of the ranking (the organizer's counts). */
+export const LIVRES_JUSQU_A: Record<string, number> = {};
+
 /**
- * Who receives a book: the first GAGNANTS readers who compete. The rules (libs/
- * ouiread/defi.ts): « L'organisateur et ses proches ne concourent pas. » The
- * organizer keeps his place on the podium, marked « hors concours ».
+ * Who receives a book: the first GAGNANTS readers who compete and read enough days
+ * (joursPourGagner). The rules (libs/ouiread/defi.ts): « L'organisateur et ses
+ * proches ne concourent pas. » The organizer keeps his place on the podium, marked
+ * « hors concours ».
  */
-export const gagnants = <T extends { id: string }>(
+export const gagnants = <T extends { id: string; joursLus: number }>(
+  manche: Pick<Manche, 'id'>,
   classement: T[],
   horsConcours: (id: string) => boolean,
-) => classement.filter((l) => !horsConcours(l.id)).slice(0, GAGNANTS);
+) =>
+  classement
+    .slice(0, LIVRES_JUSQU_A[manche.id] ?? classement.length)
+    .filter((l) => !horsConcours(l.id) && l.joursLus >= joursPourGagner(manche))
+    .slice(0, GAGNANTS);
 
 // ---------- The words ----------
 
@@ -145,11 +155,16 @@ export type Contexte = {
   finisseurs: number;
   /** Readers with more days of SEUIL_JOUR minutes than this one. */
   plusReguliers: number;
+  /** Days of SEUIL_JOUR minutes the round asked for before giving a book. */
+  joursDemandes: number;
 };
 
 export type Message = { titre: string; texte: string };
 
 const SEUIL = `${SEUIL_JOUR}${E}minutes ou plus`;
+
+const arretDe = (p: Performance) =>
+  p.silence >= 7 ? `Puis plus rien pendant ${pluriel(p.silence, 'jour')}. ` : '';
 
 /** What the month was worth, said frankly to somebody who receives a book. */
 const verdict = (p: Performance, c: Contexte) => {
@@ -160,7 +175,7 @@ const verdict = (p: Performance, c: Contexte) => {
   if (p.joursLus >= 4) {
     return `Vous savez lire longtemps. Il manque la régularité${E}: ${pluriel(p.joursLus, 'jour')} à ${SEUIL}, sur${E}${duree}. La première place s’est jouée${E}là. Ce livre est à vous${E}: lisez-en un peu chaque jour.`;
   }
-  const arret = p.silence >= 7 ? `Puis plus rien pendant ${pluriel(p.silence, 'jour')}. ` : '';
+  const arret = arretDe(p);
   return c.rang <= 3
     ? `${arret}Franchement, c’est peu pour un podium. Mais la règle est la règle${E}: le livre est à vous.`
     : `${arret}Franchement, c’est peu pour un mois.${
@@ -169,6 +184,14 @@ const verdict = (p: Performance, c: Contexte) => {
           : ` Mais la règle est la règle${E}: le livre est à vous.`
       }`;
 };
+
+/** On the podium, without a book: what was missing. */
+const sansLivre = (p: Performance, c: Contexte) =>
+  p.joursLus < c.joursDemandes
+    ? `${arretDe(p)}Pour gagner un livre, il fallait au moins ${pluriel(c.joursDemandes, 'jour')} à ${SEUIL}${E}: ${
+        p.joursLus ? `vous en avez ${p.joursLus}` : 'vous n’en avez aucun'
+      }.`
+    : `${arretDe(p)}Franchement, c’est peu pour un podium, et trop peu pour un livre.`;
 
 /** The reader's own words, from what they read. « Vous », and nothing that guesses a gender. */
 export const messageDe = (p: Performance, c: Contexte): Message => {
@@ -185,6 +208,7 @@ export const messageDe = (p: Performance, c: Contexte): Message => {
     };
   }
   if (c.gagnant) return { titre: placeEcrite(c.rang), texte: `${faits} ${verdict(p, c)}` };
+  if (c.rang <= 3) return { titre: placeEcrite(c.rang), texte: `${faits} ${sansLivre(p, c)}` };
 
   const titre = 'Merci d’avoir participé';
   const vousAttend = 'Votre livre vous attend à la page où vous l’avez laissé.';
@@ -246,7 +270,13 @@ export const leconDe = ({
   const mois = (m: Manche) => m.titre.replace(/^Le défi lecture (de |d’)/, '');
   const points = pointsSansSauterUnJour(manche);
   const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const suite = `${majuscule(mois(suivante))} commence, et tout le monde repart de zéro.`;
+  // The next round asks for more than this one: every reader hears it before it counts.
+  const demandes = joursPourGagner(suivante);
+  const nouveau =
+    demandes > joursPourGagner(manche)
+      ? ` La règle change${E}: pas d’effort, pas de récompense. Pour gagner un livre, il faudra au moins ${pluriel(demandes, 'jour')} à ${SEUIL}.`
+      : '';
+  const suite = `${majuscule(mois(suivante))} commence, et tout le monde repart de zéro.${nouveau}`;
   if (points > meilleur && !tousLesJours) {
     return {
       titre: `${SEUIL_JOUR}${E}minutes par jour suffisaient pour gagner`,
@@ -255,6 +285,6 @@ export const leconDe = ({
   }
   return {
     titre: 'Tout le monde repart de zéro',
-    texte: `${SEUIL_JOUR}${E}minutes par jour, sans sauter un seul jour, valent ${milliers(pointsSansSauterUnJour(suivante))}${E}points en ${mois(suivante)}. C’est la régularité qui fait la première place.`,
+    texte: `${SEUIL_JOUR}${E}minutes par jour, sans sauter un seul jour, valent ${milliers(pointsSansSauterUnJour(suivante))}${E}points en ${mois(suivante)}. C’est la régularité qui fait la première place.${nouveau}`,
   };
 };
