@@ -35,7 +35,8 @@ export default function FinDuDefi() {
     const url = new URL(window.location.href);
     if (!url.searchParams.has('bilan')) return;
     url.searchParams.delete('bilan');
-    window.history.replaceState(window.history.state, '', url);
+    // As text: Next's own replaceState hands it to a worker, which refuses a URL object.
+    window.history.replaceState(window.history.state, '', url.href);
   }, []);
 
   if (!bilan) return null;

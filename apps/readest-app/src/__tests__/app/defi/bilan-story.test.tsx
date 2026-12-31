@@ -126,6 +126,41 @@ describe('BilanStory', () => {
     expect(la.onLivre).toHaveBeenCalledWith('hash-prix');
   });
 
+  it('draws a screen too tall for the phone smaller, and lets it slide when that is not enough', () => {
+    const corps = () => document.querySelector<HTMLElement>('.lb__corps')!;
+    const zoom = () => Number(corps().style.getPropertyValue('zoom')) || 1;
+    // A screen 500 px high, 18 of them empty; drawn at 0.8, it holds 607 px.
+    let contenu = 400;
+    const poser = (nom: 'clientHeight' | 'offsetHeight' | 'offsetTop', lire: () => number) =>
+      vi.spyOn(HTMLElement.prototype, nom, 'get').mockImplementation(lire);
+    const espions = [
+      poser('clientHeight', () => 500 / zoom()),
+      poser('offsetHeight', () => contenu),
+      poser('offsetTop', () => 0),
+    ];
+    const ecran = (hauteur: number) => {
+      contenu = hauteur;
+      fleche('ArrowRight');
+      const active = document.querySelector<HTMLElement>('.lb__barre--active i');
+      return [
+        zoom(),
+        corps().classList.contains('lb__corps--long'),
+        active?.style.getPropertyValue('--duree'),
+      ];
+    };
+    ouvrir(bilan());
+    expect(zoom()).toBe(1);
+    expect(ecran(600)).toEqual([0.8, false, '6000ms']);
+    // Twice the time to read what must be slid down.
+    expect(ecran(900)).toEqual([1, true, '12000ms']);
+    expect(ecran(480)).toEqual([1, false, '7000ms']);
+    // The phone turned: measured again.
+    contenu = 560;
+    fireEvent(window, new Event('resize'));
+    expect(zoom()).toBe(0.85);
+    for (const e of espions) e.mockRestore();
+  });
+
   it('closes with the cross and with Escape', () => {
     const { onFermer } = ouvrir({ ...bilan(), moi: null });
     fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
