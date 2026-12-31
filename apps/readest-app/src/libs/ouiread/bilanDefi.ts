@@ -3,6 +3,7 @@ import {
   compter,
   GAGNANTS,
   type Jour,
+  joursPourGagner,
   type Manche,
   MINUTES_MAX_PAR_JOUR,
   SEUIL_JOUR,
@@ -22,7 +23,7 @@ import {
  */
 
 /** The rounds whose story he has read and approved: nothing opens without it. */
-export const BILANS_VALIDES = new Set<string>([]);
+export const BILANS_VALIDES = new Set<string>(['2026-12']);
 
 /** The book given to the winners, by round, once bought (one copy each). */
 export type Prix = {
@@ -90,14 +91,21 @@ export const pointsSansSauterUnJour = (manche: Manche) =>
   joursDe(manche).length * (SEUIL_JOUR + BONUS_JOUR);
 
 /**
- * Who receives a book: the first GAGNANTS readers who compete. The rules (libs/
- * ouiread/defi.ts): « L'organisateur et ses proches ne concourent pas. » The
- * organizer keeps his place on the podium, marked « hors concours ».
+ * Who receives a book: the first GAGNANTS of the ranking who read enough days
+ * (joursPourGagner), without the organizer. He does not compete (libs/ouiread/
+ * defi.ts): he keeps his place, marked « hors concours », and it gives no book, to
+ * him or to the next one (his word, 31 Dec 2026: « juste 2 livres. Le deuxième et
+ * le troisième. C'est tout. Le premier, c'est moi »).
  */
-export const gagnants = <T extends { id: string }>(
+export const gagnants = <T extends { id: string; joursLus: number }>(
+  manche: Pick<Manche, 'id'>,
   classement: T[],
   horsConcours: (id: string) => boolean,
-) => classement.filter((l) => !horsConcours(l.id)).slice(0, GAGNANTS);
+) =>
+  classement
+    .filter((l) => l.joursLus >= joursPourGagner(manche))
+    .slice(0, GAGNANTS)
+    .filter((l) => !horsConcours(l.id));
 
 // ---------- The words ----------
 
@@ -138,21 +146,24 @@ export type Contexte = {
   gagnant: boolean;
   /** The organizer: on the podium, without a book. */
   horsConcours: boolean;
-  /** Somebody above them does not compete: their book needs a word of explanation. */
-  derriereHorsConcours: boolean;
   participants: number;
   /** Readers who finished at least a book. */
   finisseurs: number;
   /** Readers with more days of SEUIL_JOUR minutes than this one. */
   plusReguliers: number;
+  /** Days of SEUIL_JOUR minutes the round asked for before giving a book. */
+  joursDemandes: number;
 };
 
 export type Message = { titre: string; texte: string };
 
 const SEUIL = `${SEUIL_JOUR}${E}minutes ou plus`;
 
+const arretDe = (p: Performance) =>
+  p.silence >= 7 ? `Puis plus rien pendant ${pluriel(p.silence, 'jour')}. ` : '';
+
 /** What the month was worth, said frankly to somebody who receives a book. */
-const verdict = (p: Performance, c: Contexte) => {
+const verdict = (p: Performance) => {
   const duree = p.calendrier.length;
   if (p.joursLus * 2 >= duree) {
     return `${pluriel(p.joursLus, 'jour')} à ${SEUIL}, sur${E}${duree}${E}: c’est régulier, et ce livre est mérité.`;
@@ -160,15 +171,16 @@ const verdict = (p: Performance, c: Contexte) => {
   if (p.joursLus >= 4) {
     return `Vous savez lire longtemps. Il manque la régularité${E}: ${pluriel(p.joursLus, 'jour')} à ${SEUIL}, sur${E}${duree}. La première place s’est jouée${E}là. Ce livre est à vous${E}: lisez-en un peu chaque jour.`;
   }
-  const arret = p.silence >= 7 ? `Puis plus rien pendant ${pluriel(p.silence, 'jour')}. ` : '';
-  return c.rang <= 3
-    ? `${arret}Franchement, c’est peu pour un podium. Mais la règle est la règle${E}: le livre est à vous.`
-    : `${arret}Franchement, c’est peu pour un mois.${
-        c.derriereHorsConcours
-          ? ` Le premier joue hors concours, alors le ${c.rang === 4 ? 'troisième livre' : 'livre'} est pour vous.`
-          : ` Mais la règle est la règle${E}: le livre est à vous.`
-      }`;
+  return `${arretDe(p)}Franchement, c’est peu pour un podium. Mais la règle est la règle${E}: le livre est à vous.`;
 };
+
+/** On the podium, without a book: what was missing. */
+const sansLivre = (p: Performance, c: Contexte) =>
+  p.joursLus < c.joursDemandes
+    ? `${arretDe(p)}Pour gagner un livre, il fallait au moins ${pluriel(c.joursDemandes, 'jour')} à ${SEUIL}${E}: ${
+        p.joursLus ? `vous en avez ${p.joursLus}` : 'vous n’en avez aucun'
+      }.`
+    : `${arretDe(p)}Franchement, c’est peu pour un podium, et trop peu pour un livre.`;
 
 /** The reader's own words, from what they read. « Vous », and nothing that guesses a gender. */
 export const messageDe = (p: Performance, c: Contexte): Message => {
@@ -184,7 +196,8 @@ export const messageDe = (p: Performance, c: Contexte): Message => {
       texte: `${dureeEcrite(p.minutes)} de lecture et ${pluriel(p.serie, 'jour')} d’affilée à ${SEUIL}. C’est la régularité qui a fait la différence.`,
     };
   }
-  if (c.gagnant) return { titre: placeEcrite(c.rang), texte: `${faits} ${verdict(p, c)}` };
+  if (c.gagnant) return { titre: placeEcrite(c.rang), texte: `${faits} ${verdict(p)}` };
+  if (c.rang <= 3) return { titre: placeEcrite(c.rang), texte: `${faits} ${sansLivre(p, c)}` };
 
   const titre = 'Merci d’avoir participé';
   const vousAttend = 'Votre livre vous attend à la page où vous l’avez laissé.';
@@ -246,7 +259,13 @@ export const leconDe = ({
   const mois = (m: Manche) => m.titre.replace(/^Le défi lecture (de |d’)/, '');
   const points = pointsSansSauterUnJour(manche);
   const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const suite = `${majuscule(mois(suivante))} commence, et tout le monde repart de zéro.`;
+  // The next round asks for more than this one: every reader hears it before it counts.
+  const demandes = joursPourGagner(suivante);
+  const nouveau =
+    demandes > joursPourGagner(manche)
+      ? ` La règle change${E}: pas d’effort, pas de récompense. Pour gagner un livre, il faudra au moins ${pluriel(demandes, 'jour')} à ${SEUIL}.`
+      : '';
+  const suite = `${majuscule(mois(suivante))} commence, et tout le monde repart de zéro.${nouveau}`;
   if (points > meilleur && !tousLesJours) {
     return {
       titre: `${SEUIL_JOUR}${E}minutes par jour suffisaient pour gagner`,
@@ -255,6 +274,6 @@ export const leconDe = ({
   }
   return {
     titre: 'Tout le monde repart de zéro',
-    texte: `${SEUIL_JOUR}${E}minutes par jour, sans sauter un seul jour, valent ${milliers(pointsSansSauterUnJour(suivante))}${E}points en ${mois(suivante)}. C’est la régularité qui fait la première place.`,
+    texte: `${SEUIL_JOUR}${E}minutes par jour, sans sauter un seul jour, valent ${milliers(pointsSansSauterUnJour(suivante))}${E}points en ${mois(suivante)}. C’est la régularité qui fait la première place.${nouveau}`,
   };
 };

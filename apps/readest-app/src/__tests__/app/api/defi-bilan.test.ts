@@ -146,7 +146,7 @@ describe('GET /api/defi/bilan', () => {
     expect(await demande()).toEqual({ ouvert: false });
   });
 
-  it('gives the podium, and the books to the three readers behind the organizer', async () => {
+  it('gives the podium, and the books to the second and the third', async () => {
     const d = await demande();
     expect(d).toMatchObject({ ouvert: true, enTete: true, participants: 5, livres: 1, moi: null });
     expect(
@@ -156,9 +156,18 @@ describe('GET /api/defi/bilan', () => {
       ['P-a', false],
       ['P-b', false],
     ]);
-    expect(d.gagnants.map((l: { pseudo: string }) => l.pseudo)).toEqual(['P-a', 'P-b', 'P-c']);
+    expect(d.gagnants.map((l: { pseudo: string }) => l.pseudo)).toEqual(['P-a', 'P-b']);
     // Public: neither an account's id nor its address, nor anybody's days.
     expect(JSON.stringify(d)).not.toMatch(/exemple\.fr|calendrier|md5-|user_id/);
+  });
+
+  it('thanks the fourth one: the organizer’s place gives no book', async () => {
+    connecte('c');
+    expect((await demande()).moi).toMatchObject({
+      rang: 4,
+      prix: null,
+      message: { titre: 'Merci d’avoir participé' },
+    });
   });
 
   it('gives each reader their own month, and the winner their book once it is there', async () => {
@@ -204,20 +213,19 @@ describe('the prizes and the e-mails', () => {
     connecte(LUI);
     const essai = await poste(REMETTRE, { manche: '2026-12' });
     expect(essai.resultats.map((r: { etat: string }) => r.etat)).toEqual(
-      Array(3).fill('à remettre'),
+      Array(2).fill('à remettre'),
     );
     expect(copie).not.toHaveBeenCalled();
     await poste(REMETTRE, { manche: '2026-12', essai: false });
     expect(copie.mock.calls.map((c) => [c[0], c[2]])).toEqual([
       ['a', 'cadeaux/prix-1'],
       ['b', 'cadeaux/prix-2'],
-      ['c', 'cadeaux/prix-3'],
     ]);
     const encore = await poste(REMETTRE, { manche: '2026-12', essai: false });
     expect(encore.resultats.map((r: { etat: string }) => r.etat)).toEqual(
-      Array(3).fill('déjà remis'),
+      Array(2).fill('déjà remis'),
     );
-    expect(copie).toHaveBeenCalledTimes(3);
+    expect(copie).toHaveBeenCalledTimes(2);
   });
 
   it('write to the winners once they have their book, and to the others with their consent', async () => {
@@ -229,27 +237,22 @@ describe('the prizes and the e-mails', () => {
       return new Response('{}');
     });
     connecte(LUI);
-    // « c » said no to the news: as a winner, the rules say an e-mail tells them.
-    comptes.find((c) => c['id'] === 'c')!['app_metadata'] = { nouvelles_email: { oui: false } };
-    livres = [
-      { user_id: 'a', book_hash: 'hash-1' },
-      { user_id: 'c', book_hash: 'hash-3' },
-    ];
+    // « b » and « c » said no to the news: « b » wins, and the rules say an e-mail tells them.
+    for (const id of ['b', 'c']) {
+      comptes.find((c) => c['id'] === id)!['app_metadata'] = { nouvelles_email: { oui: false } };
+    }
+    livres = [{ user_id: 'b', book_hash: 'hash-2' }];
     const r = await poste(ECRIRE, { manche: '2026-12', essai: false });
     expect(partis.find((p) => p.to[0] === 'd@exemple.fr')!.subject).toBe(
       'Le défi de décembre est terminé : merci d’avoir participé',
     );
-    expect(partis.map((p) => p.to[0]).sort()).toEqual([
-      'a@exemple.fr',
-      'c@exemple.fr',
-      'd@exemple.fr',
-    ]);
-    expect(r.erreurs).toEqual(['3e : livre pas encore remis']);
+    expect(partis.map((p) => p.to[0]).sort()).toEqual(['b@exemple.fr', 'd@exemple.fr']);
+    expect(r.erreurs).toEqual(['2e : livre pas encore remis']);
     expect(partis.find((p) => p.to[0] === 'd@exemple.fr')!.html).toContain(
       '6\u00a0minutes de lecture',
     );
     // Never twice.
     await poste(ECRIRE, { manche: '2026-12', essai: false });
-    expect(partis).toHaveLength(3);
+    expect(partis).toHaveLength(2);
   }, 20_000);
 });

@@ -5,6 +5,7 @@ import {
   BONUS_JOUR,
   BONUS_LIVRE,
   GAGNANTS,
+  JOURS_POUR_GAGNER,
   LIVRES_DE_KEVIN,
   mancheDu,
   MINUTES_MAX_PAR_JOUR,
@@ -25,7 +26,7 @@ import FinDuDefi from './FinDuDefi';
 const TITRE = 'Le défi lecture Lis et Lead — lisez, écoutez, gagnez un livre';
 const DESCRIPTION =
   'Chaque minute de lecture ou d’écoute dans Lis et Lead vous rapporte des points. ' +
-  `Chaque mois, les ${GAGNANTS} premiers gagnent un livre conseillé par Kevin Trudeau. Gratuit, sans obligation d’achat.`;
+  `Chaque mois, les ${GAGNANTS} premiers qui ont lu au moins ${JOURS_POUR_GAGNER} jours gagnent un livre conseillé par Kevin Trudeau. Gratuit, sans obligation d’achat.`;
 
 export const metadata: Metadata = {
   title: { absolute: TITRE },
@@ -91,7 +92,8 @@ export default function DefiPage() {
         <p className='mt-3 max-w-3xl text-[15px] leading-relaxed text-[#101728]/75'>
           Chaque minute passée dans un livre vous rapporte des points. À la fin du mois, les{' '}
           {GAGNANTS} premiers du classement reçoivent le livre de leur choix dans la liste de
-          lecture de Kevin Trudeau. Gratuit, pour tous les lecteurs.
+          lecture de Kevin Trudeau. Une condition : avoir lu au moins {SEUIL_JOUR} minutes pendant
+          au moins {JOURS_POUR_GAGNER} jours du mois. Gratuit, pour tous les lecteurs.
         </p>
         <ul className='mt-5 grid gap-3 sm:grid-cols-3 sm:gap-4'>
           {points.map(([n, quand, detail]) => (
@@ -119,9 +121,10 @@ export default function DefiPage() {
       <section className='mx-auto max-w-5xl px-4 pb-14 sm:px-8'>
         <h2 className='font-display text-2xl font-bold'>Ce que vous pouvez gagner</h2>
         <p className='mt-3 max-w-3xl text-[15px] leading-relaxed text-[#101728]/75'>
-          Les {GAGNANTS} premiers choisissent un livre de la liste de lecture que Kevin Trudeau
-          conseille dans Your Wish Is Your Command, dans son édition française quand elle existe,
-          offert en e-book, à lire dans Lis et Lead. Quelques titres de la liste :
+          Les {GAGNANTS} premiers qui ont lu au moins {JOURS_POUR_GAGNER} jours choisissent un livre
+          de la liste de lecture que Kevin Trudeau conseille dans Your Wish Is Your Command, dans
+          son édition française quand elle existe, offert en e-book, à lire dans Lis et Lead.
+          Quelques titres de la liste :
         </p>
         <ul className='mt-4 grid gap-x-8 gap-y-2 text-[15px] sm:grid-cols-2'>
           {LIVRES_DE_KEVIN.map((l) => (
