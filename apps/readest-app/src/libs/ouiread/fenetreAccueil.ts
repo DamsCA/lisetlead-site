@@ -277,7 +277,7 @@ ${STYLE_BOUTON}
 :host(.ordinateur) .plus-tard{justify-self:start;margin:8px 0 0 -16px}
 :host(.ordinateur) .tableau{grid-column:2;grid-row:1 / span 6;height:auto;margin:-36px 0 -22px;padding-top:3.9em;overflow:visible;font-size:11px}
 :host(.ordinateur) .tableau::after{display:none}
-:host(.ordinateur) .plateau{height:43em;-webkit-mask-image:linear-gradient(#000 61%,transparent 97%);mask-image:linear-gradient(#000 61%,transparent 97%)}
+:host(.ordinateur) .plateau{top:-7em;width:53em;height:57em;margin-left:-26.5em;border:7em solid transparent;pointer-events:none;-webkit-mask-image:linear-gradient(#000 33.2em,transparent 48.7em);mask-image:linear-gradient(#000 33.2em,transparent 48.7em);-webkit-mask-origin:border-box;mask-origin:border-box}
 :host(.ordinateur) .tableau .scene{height:100%}
 :host(.ordinateur) .eventail{grid-column:2;grid-row:1 / span 5;align-self:center;margin:0}
 :host(.ordinateur) .eventail img{width:124px;height:198px}
