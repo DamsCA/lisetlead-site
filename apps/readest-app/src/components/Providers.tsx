@@ -16,6 +16,8 @@ import PreparationEcrans from '@/components/PreparationEcrans';
 import SignalerProbleme from '@/components/SignalerProbleme';
 import { installerJournalErreurs } from '@/utils/signaler';
 import { estPageDeTexte } from '@/utils/pagesDeTexte';
+import { scriptDePage } from '@/libs/ouiread/fenetreAccueil';
+import { isWebAppPlatform } from '@/services/environment';
 import { initSystemThemeListener, loadDataTheme } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
@@ -238,7 +240,14 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   if (estPageDeTexte(pathname)) return <>{children}</>;
 
   // Make sure appService is available in all children components
-  if (!appService) return;
+  if (!appService) {
+    // Until then the page is empty, 12 seconds long on a slow phone. On the home page, the
+    // window that welcomes a visitor is therefore drawn by a script in the page's HTML
+    // (libs/ouiread/fenetreAccueil.ts): written on the server only, run before this code.
+    if (!isWebAppPlatform() || (pathname !== '/' && pathname !== '/library')) return;
+    const script = typeof window === 'undefined' ? scriptDePage() : '';
+    return <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: script }} />;
+  }
   if (!ecransPrets) return <PreparationEcrans />;
 
   // App-lock gate. While the lock store is uninitialized we render
