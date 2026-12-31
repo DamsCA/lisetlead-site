@@ -69,7 +69,13 @@ const releaseGift = async (userId: string) => {
   await admin.from('plans').update({ welcome_gift_at: null }).eq('id', userId);
 };
 
-const copyGift = async (
+/**
+ * Puts one of our books in a reader's library: its files copied into their own
+ * folder, then the `files` and `books` rows the client expects. Used for the
+ * welcome books, and for the prizes of the reading challenge
+ * (api/defi/bilan/livres).
+ */
+export const copyGift = async (
   userId: string,
   bucket: string,
   prefix: string,

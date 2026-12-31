@@ -29,6 +29,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import CatalogueLisEtLead from './CatalogueLisEtLead';
+import { BulleDuBilan } from './BilanDefi';
 import DefiBandeau from './DefiBandeau';
 import { CarteMois } from './moisEnTete';
 import {
@@ -720,6 +721,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       showShelfHeader ? (
         <>
           {CarteMois && !groupId && !queryTerm && filter === 'all' && <CarteMois />}
+          {!groupId && !queryTerm && filter === 'all' && <BulleDuBilan />}
           {!groupId && !queryTerm && filter === 'all' && <DefiBandeau />}
           {continueBook && !groupId && !queryTerm && filter === 'all' && (
             <ContinueReadingCard book={continueBook} onOpen={openBook} onListen={listenToBook} />

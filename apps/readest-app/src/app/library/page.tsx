@@ -87,6 +87,7 @@ import LibraryEmptyState from './components/LibraryEmptyState';
 import { useMoisDabord } from './hooks/useMoisDabord';
 import WelcomeGift from './components/WelcomeGift';
 import PseudoDefi from './components/PseudoDefi';
+import BilanDefi from './components/BilanDefi';
 import FinEssai from './components/FinEssai';
 import BonRetour from './components/BonRetour';
 import ProposerNotifications from './components/ProposerNotifications';
@@ -1468,6 +1469,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [openBook],
   );
 
+  // « Lire mes 15 minutes », at the end of the story of the challenge (BilanDefi):
+  // the book in progress; without one, the shelf.
+  const lireLaSuite = useCallback(() => {
+    if (continueBook) void openBook(continueBook);
+  }, [continueBook, openBook]);
+
   // The store apps open on the guided month for somebody new (app/mois).
   const moisDabord = useMoisDabord(
     libraryLoaded && !checkOpenWithBooks && !checkLastOpenBooks,
@@ -1701,6 +1708,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       )}
       {/* Before the tour and the gift: their effects find the pseudo awaited. */}
       <PseudoDefi />
+      <BilanDefi onLire={lireLaSuite} onLivre={openGift} />
       <FinEssai />
       <BonRetour />
       <ProposerNotifications />
