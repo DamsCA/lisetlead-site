@@ -1,5 +1,5 @@
 import { md5 } from 'js-md5';
-import { type Manche, mancheDu } from '@/libs/ouiread/defi';
+import { joursPourGagner, type Manche, mancheDu } from '@/libs/ouiread/defi';
 import {
   type Contexte,
   gagnants,
@@ -52,7 +52,7 @@ export const bilanDe = async (manche: Manche) => {
   const classement = base.scores
     .filter((s) => !horsClassement.has(s.id))
     .map((s) => ({ id: s.id, ...performance(manche, s.jours) }));
-  const recoivent = gagnants(classement, estOrganisateur);
+  const recoivent = gagnants(manche, classement, estOrganisateur);
   const suivante = mancheSuivante(manche);
   const finisseurs = classement.filter((l) => l.livres > 0).length;
 
@@ -66,6 +66,7 @@ export const bilanDe = async (manche: Manche) => {
       participants: classement.length,
       finisseurs,
       plusReguliers: classement.filter((x) => x.joursLus > l.joursLus).length,
+      joursDemandes: joursPourGagner(manche),
     };
   };
 

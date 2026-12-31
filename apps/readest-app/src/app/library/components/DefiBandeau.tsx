@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PiTrophyDuotone } from 'react-icons/pi';
 import { getAccessToken } from '@/utils/access';
+import { GAGNANTS, JOURS_POUR_GAGNER } from '@/libs/ouiread/defi';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import { ourApiUrl } from '@/services/environment';
 
@@ -60,7 +61,7 @@ const DefiBandeau = () => {
   const reste = moi ? Math.max(0, seuil - moi.minutesAujourdhui) : 0;
   const detail = !moi
     ? // Somebody who found the app in a store does not know Kevin Trudeau.
-      `Chaque minute de lecture compte. Les 3 premiers gagnent un livre${MOIS_POSSIBLE ? '' : ' conseillé par Kevin Trudeau'}.`
+      `Chaque minute compte. Les ${GAGNANTS} premiers gagnent un livre${MOIS_POSSIBLE ? '' : ' conseillé par Kevin Trudeau'}, avec au moins ${JOURS_POUR_GAGNER} jours de lecture.`
     : moi.horsConcours
       ? `${moi.points} points · hors concours`
       : `${moi.points} points${moi.rang ? ` · ${moi.rang}${moi.rang === 1 ? 'er' : 'e'}` : ''}${
