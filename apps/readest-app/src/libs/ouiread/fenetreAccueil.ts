@@ -216,7 +216,7 @@ ${STYLE_BOUTON}
 .eventail img:nth-child(2){position:relative;z-index:1}
 .eventail img:last-child{transform:rotate(7deg) translate(-5px,6px)}
 :host(.site) .voies{flex-direction:column}
-:host(.site) .voie{flex:none;min-height:54px;border-radius:18px;font-size:16px;gap:10px}
+:host(.site) .voie{flex:none;min-height:54px;border-radius:18px;font-size:clamp(13px,4.1vw,16px);gap:10px}
 :host(.site) .voie:first-child{color:#101728;background:#e8c06a;box-shadow:0 12px 28px -14px rgba(232,192,106,.9)}
 :host(.site) .court{display:none}
 :host(.site) .long{display:inline}
@@ -400,7 +400,28 @@ export const scriptAccueil = () =>
     setTimeout(liberer,20000);
     if(A.agir)A.agir(nom);else A.voulu=nom;
   };
+  // An iPhone drops the click of a tap during which something else to touch appears in the page
+  // (WebKit, ContentChangeObserver.cpp), and the site draws itself behind the window. When a finger
+  // was lifted on a button and no click followed, the click is made here.
+  var doigt=null,clics=0;
+  var poser=function(ev){
+    var c=ev.target,p=ev.touches[0];
+    c=c&&c.closest?c.closest('a,[data-geste]'):null;
+    doigt=c&&ev.touches.length===1?{c:c,x:p.clientX,y:p.clientY,t:Date.now(),n:clics}:null;
+  };
+  var lever=function(ev){
+    var f=doigt,p=ev.changedTouches[0];
+    doigt=null;
+    if(!f||Date.now()-f.t>700||Math.abs(p.clientX-f.x)>12||Math.abs(p.clientY-f.y)>12)return;
+    var refaire=function(){if(clics===f.n&&A.ouverte)f.c.click();};
+    // Two frames more: a click held up by a page that was busy has come through by then. And a
+    // frame, unlike a second delay, still counts as the reader's own tap, which the store needs.
+    setTimeout(function(){
+      requestAnimationFrame(function(){requestAnimationFrame(refaire);});
+    },350);
+  };
   var toucher=function(ev){
+    clics++;
     var c=ev.target;
     if(!c||!c.closest||!A.ouverte)return;
     var b=c.closest('[data-lel]'),m=c.closest('[data-boutique]'),g=c.closest('[data-geste]');
@@ -435,6 +456,8 @@ export const scriptAccueil = () =>
     boite=racine.attachShadow({mode:'open'});
     boite.appendChild(d.importNode(m.content,true));
     boite.addEventListener('click',toucher);
+    boite.addEventListener('touchstart',poser,{passive:true});
+    boite.addEventListener('touchend',lever,{passive:true});
     habiller();
     d.body.appendChild(racine);
     // Read out as a dialog, and the next Tab starts there.

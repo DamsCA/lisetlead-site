@@ -364,6 +364,55 @@ describe('a script that stands in the page', () => {
     }
   });
 
+  // A finger put on a button, then lifted. What the browser makes of it is left to the test.
+  const poserLeDoigt = (v: ReturnType<typeof visiter>, choix: string, ms = 90, glisse = 0) => {
+    const bouton = v.dedans(choix)[0]!;
+    const evenement = (nom: string, clientX: number, touches: number) => {
+      const point = { clientX, clientY: 300 };
+      const ev = new Event(nom, { bubbles: true, composed: true });
+      bouton.dispatchEvent(
+        Object.assign(ev, { touches: Array(touches).fill(point), changedTouches: [point] }),
+      );
+    };
+    evenement('touchstart', 100, 1);
+    vi.advanceTimersByTime(ms);
+    evenement('touchend', 100 + glisse, 0);
+  };
+
+  it('a tap whose click the iPhone dropped still works, once', () => {
+    const v = visiter(IPHONE);
+    poserLeDoigt(v, '.voie[data-geste="apple"] svg');
+    vi.advanceTimersByTime(340);
+    expect(v.envoyes()).not.toContain('invitation_apple');
+    vi.advanceTimersByTime(60);
+    expect(v.accueil.voulu).toBe('apple');
+    poserLeDoigt(v, '.plus-tard');
+    vi.advanceTimersByTime(5000);
+    expect(v.accueil.ouverte).toBe(false);
+    expect(v.envoyes().slice(-2)).toEqual(['invitation_apple', 'invitation_fermee']);
+  });
+
+  it('a tap that was clicked is not played again, even on a page that was busy', () => {
+    const v = visiter(IPHONE);
+    poserLeDoigt(v, '.or .bouton');
+    v.toucher('.or .bouton');
+    vi.advanceTimersByTime(5000);
+    poserLeDoigt(v, '.voie[data-geste="google"]');
+    vi.advanceTimersByTime(355);
+    v.toucher('.voie[data-geste="google"]');
+    vi.advanceTimersByTime(5000);
+    expect(v.envoyes().slice(-2)).toEqual(['invitation_app_store', 'invitation_google']);
+  });
+
+  it('a finger that slides, or that stays, is not a tap', () => {
+    const v = visiter(IPHONE);
+    const avant = v.envoyes();
+    poserLeDoigt(v, '.or .bouton', 90, 40);
+    poserLeDoigt(v, '.or .bouton', 900);
+    vi.advanceTimersByTime(5000);
+    expect(v.envoyes()).toEqual(avant);
+  });
+
   it('every tap it counts is accepted by the counter', () => {
     const route = readFileSync(join(process.cwd(), 'src/app/api/stats/evenement/route.ts'), 'utf8');
     const noms = new Set(
