@@ -212,13 +212,15 @@ final class Toucher: XCTestCase {
     note("RAFALE \(mode) \(nom) \(d) (appui avant \(String(format: "%.1f", appui)) s) : \(app.staticTexts["journal"].label)")
   }
 
-  // L'iPhone oublie chaque clic, exprès : chaque bouton doit marcher quand même.
-  func testPerdu() {
+  // Chaque bouton doit marcher quand même : si l'iPhone oublie chaque clic, exprès, puis si le site arrête tous les appuis.
+  func testPerdu() { chaqueBouton("perdu") }
+  func testRetenu() { chaqueBouton("retenu") }
+  func chaqueBouton(_ mode: String) {
     let (app, points) = appliDEssai([("plus-tard", "je visite d’abord"), ("dore", "Recevoir mes 3 livres offerts"), ("email", "E-mail"), ("apple", "Apple"), ("google", "Google"), ("croix", "Fermer")])
-    photo("perdu")
-    note("perdu : \(points)")
-    for (nom, p) in points { unAppui(app, "perdu", nom, p, vrai ? 3 : 10, vrai ? 7 : 18) }
-    note("RAFALE FIN PERDU")
+    photo(mode)
+    note("\(mode) : \(points)")
+    for (nom, p) in points { unAppui(app, mode, nom, p, vrai ? 3 : 10, vrai ? 7 : 18) }
+    note("RAFALE FIN \(mode)")
   }
 
   // Un appui pendant que le site se dessine derrière la fenêtre est-il perdu ? De plus en plus tard, un seul appui par page.

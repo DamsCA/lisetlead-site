@@ -2,8 +2,8 @@ import SwiftUI
 import WebKit
 
 // Une appli d'essai qui montre la page d'accueil dans le moteur de Safari, comme à un visiteur tout neuf, sans rien compter
-// (la marque « lel-moi » est posée avant la page). Elle note ce que la page reçoit d'un appui du robot (Toucher.swift, testRafale
-// et testPerdu), et où cet appui mène, sans y aller.
+// (la marque « lel-moi » est posée avant la page). Elle note ce que la page reçoit d'un appui du robot (Toucher.swift, testRafale,
+// testPerdu et testRetenu), et où cet appui mène, sans y aller.
 @main
 struct Vide: App { var body: some Scene { WindowGroup { Page().ignoresSafeArea() } } }
 
@@ -35,6 +35,12 @@ window.addEventListener('click',function(e){
 },true);
 """
 
+// Tous les appuis arrêtés au document, comme le fait React pendant que le site se met en route (une demi-seconde sur un bon
+// réseau, 3 à 8 s en 4G lente) : la fenêtre doit les entendre avant lui.
+let RETENIR = """
+['touchstart','touchend','click'].forEach(function(n){document.addEventListener(n,function(e){e.stopPropagation();},true);});
+"""
+
 final class Ecran: UIViewController, WKNavigationDelegate {
   var web: WKWebView?
   let journal = UILabel()
@@ -50,7 +56,7 @@ final class Ecran: UIViewController, WKNavigationDelegate {
     journal.font = .systemFont(ofSize: 6)
     journal.numberOfLines = 4
     view.addSubview(journal)
-    for (i, nom) in ["suivant", "perdu", "relever"].enumerated() {
+    for (i, nom) in ["suivant", "perdu", "retenu", "relever"].enumerated() {
       let b = UIButton(type: .system)
       b.setTitle(nom, for: .normal)
       b.accessibilityIdentifier = nom
@@ -63,13 +69,13 @@ final class Ecran: UIViewController, WKNavigationDelegate {
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     let h = max(view.safeAreaInsets.top, 20), l = view.bounds.width
-    for b in view.subviews.compactMap({ $0 as? UIButton }) { b.frame = CGRect(x: CGFloat(b.tag) * 84, y: h, width: 84, height: 34) }
+    for b in view.subviews.compactMap({ $0 as? UIButton }) { b.frame = CGRect(x: CGFloat(b.tag) * 63, y: h, width: 63, height: 34) }
     journal.frame = CGRect(x: 254, y: h, width: l - 256, height: 34)
     web?.frame = CGRect(x: 0, y: h + 36, width: l, height: view.bounds.height - h - 36 - view.safeAreaInsets.bottom)
   }
 
   @objc func fait(_ b: UIButton) {
-    if b.tag == 2 {
+    if b.tag == 3 {
       journal.text = "…"
       web?.evaluateJavaScript("window.__j.join(', ')+' ; etat '+window.__etat()+' ; page '+location.pathname") { r, e in
         self.journal.text = "releve " + ((r as? String) ?? String(describing: e)) + " ; departs " + self.departs.joined(separator: ", ")
@@ -79,7 +85,7 @@ final class Ecran: UIViewController, WKNavigationDelegate {
     web?.removeFromSuperview()
     let c = WKWebViewConfiguration()
     c.websiteDataStore = .nonPersistent()
-    let programmes = b.tag == 1 ? [RELEVE, PERDRE] : [RELEVE]
+    let programmes = b.tag == 1 ? [RELEVE, PERDRE] : b.tag == 2 ? [RELEVE, RETENIR] : [RELEVE]
     departs = []
     for s in programmes { c.userContentController.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
     let w = WKWebView(frame: .zero, configuration: c)

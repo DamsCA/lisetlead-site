@@ -91,4 +91,4 @@ jobs:
           (cd robot && zip -qry ../robot-doigt.zip .); ls -la robot-doigt.zip robot robot/Debug-iphoneos
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: robot-doigt, path: outils-essai/vraie-doigt/robot-doigt.zip, compression-level: 0, retention-days: 7 }
-# 1798697598
+# 1798699566
