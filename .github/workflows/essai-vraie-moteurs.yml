@@ -1,0 +1,47 @@
+name: La vraie version du site, dans les moteurs seulement
+# ESSAI seulement : la version fabriquee par essai-fabrique.yml (numero RUN) est servie ici. Rien n'est mis en ligne ni compte.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/vraie-moteurs/**', '.github/workflows/essai-vraie-moteurs.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-vraie-moteurs
+  cancel-in-progress: true
+env:
+  RUN: '52897534315'
+  QUOI: 'moteurs android iphone'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  moteurs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [webkit, chromium, ancien]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { sparse-checkout: outils-essai/vraie-moteurs }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with: { node-version: 24 }
+      - name: servir la vraie version
+        run: |
+          (docker pull -q mcr.microsoft.com/playwright:${{ matrix.essai == 'ancien' && 'v1.20.2-focal' || 'v1.60.0-noble' }} > /tmp/pull.txt 2>&1 &)
+          mkdir -p site && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n vraie-version -D site/.open-next && bash outils-essai/vraie-moteurs/servir.sh site
+      - working-directory: outils-essai/vraie-moteurs
+        run: |
+          set -uo pipefail; mkdir -p sortie; chmod 777 sortie
+          echo "127.0.0.1 apps.apple.com play.google.com accounts.google.com appleid.apple.com wwpqbnjktkpdpdaekfdu.supabase.co" | sudo tee -a /etc/hosts > /dev/null
+          case "${{ matrix.essai }}" in ancien) V=1.20.2; I=v1.20.2-focal; M=webkit;; mesure) V=1.60.0; I=v1.60.0-noble; M=;; *) V=1.60.0; I=v1.60.0-noble; M=${{ matrix.essai }};; esac
+          F=vraie.mjs; [ "${{ matrix.essai }}" = mesure ] && F=mesure.mjs
+          docker run --rm --network host --ipc host -e NOM="${{ matrix.essai }}" -e MOTEURS="$M" -e SEULS="${{ vars.ESSAI_SEULS }}" -e BASE=http://localhost:3000 -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai mcr.microsoft.com/playwright:$I \
+            bash -c "mkdir -p /tmp/t && cp *.mjs /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright@$V >/dev/null 2>&1 && ln -s /essai/sortie sortie && timeout 600 node $F"
+      - if: always()
+        run: cp site/wrangler.txt site/mandataire.txt outils-essai/vraie-moteurs/sortie/ 2>/dev/null; grep -iE 'error|⨯' site/wrangler.txt | sort | uniq -c | sort -rn | head -8 || true
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: "${{ matrix.essai }}", path: outils-essai/vraie-moteurs/sortie, retention-days: 5 }
+# 1798690086
