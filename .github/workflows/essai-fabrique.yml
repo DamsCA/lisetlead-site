@@ -1,0 +1,53 @@
+name: Fabriquer la vraie version du site, pour l'essayer
+# ESSAI seulement : la version de production du commit CODE, gardee ici 5 jours. Rien n'est mis en ligne.
+# Ses appels vont a http://localhost:3000, jamais a lisetlead.com.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-fabrique.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-fabrique
+  cancel-in-progress: true
+env:
+  CODE: '47d50ab45f58503dc4961a7fddbec1039b7963ef'
+jobs:
+  fabriquer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.CODE }}
+          submodules: 'true'
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline > /tmp/i.txt 2>&1 || { tail -20 /tmp/i.txt; exit 1; }
+      - run: pnpm --filter @readest/readest-app setup-vendors > /tmp/v.txt 2>&1 || { tail -20 /tmp/v.txt; exit 1; }
+      - name: la fabrication, comme deploy-web-ouiread.yml
+        working-directory: apps/readest-app
+        env:
+          NEXT_PUBLIC_APP_PLATFORM: web
+          NEXT_PUBLIC_CLOUD_ENABLED: 'true'
+          NEXT_PUBLIC_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
+          NEXT_PUBLIC_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
+          NEXT_PUBLIC_AUTH_EMAILS_ENABLED: ${{ vars.OUIREAD_AUTH_EMAILS_ENABLED }}
+          NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.OUIREAD_GOOGLE_WEB_CLIENT_ID }}
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3000
+          NEXT_PUBLIC_NODE_BASE_URL: http://localhost:3000
+        run: |
+          sed -i 's/next build"/next build --webpack"/' package.json
+          npx opennextjs-cloudflare build
+          cp wrangler.toml .open-next/wrangler.origine.toml
+          echo "--- ou se trouve le texte de la fenetre"; grep -rl 'lel-accueil' .open-next/assets/_next/static/chunks | xargs -r ls -la
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vraie-version
+          path: apps/readest-app/.open-next
+          include-hidden-files: true
+          retention-days: 5
+# 1798688438
