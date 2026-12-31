@@ -186,6 +186,18 @@ const NOMS: Record<string, string> = {
   liens_web: 'a préféré lire sur le site',
   liens_formation_kevin: 'a ouvert la formation gratuite de Kevin',
   liens_mentorat_kevin: 'a ouvert la page de Kevin en direct',
+  fr_page_vue: 'a ouvert la page du livre en français',
+  fr_demo_traduite: 'a essayé « Traduire » sur la page du livre',
+  fr_essai_faq: 'est allé essayer la liseuse depuis la page du livre',
+  fr_commander_haut: 'a touché « Commander mon livre » (en haut)',
+  fr_commander_milieu: 'a touché « Commander mon livre » (au milieu)',
+  fr_commander_bas: 'a touché « Commander mon livre » (en bas)',
+  fr_commander_barre: 'a touché « Commander mon livre » (bouton qui suit)',
+  fr_deja_commande: 'a touché « J’ai commandé »',
+  fr_retour_oui: 'est revenu : « Oui, ouvrir mon livre »',
+  fr_commande_vue: 'a ouvert la page d’après l’achat',
+  fr_cmd_appli: 'est allé installer l’appli après l’achat',
+  fr_cmd_web: 'est allé lire sur le site après l’achat',
 };
 
 const VIA: Record<string, string> = { google: 'Google', apple: 'Apple', email: 'E-mail' };

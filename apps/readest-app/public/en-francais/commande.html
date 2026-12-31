@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101728">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>J’ai commandé : ouvrons ton livre | Lis et Lead</title>
+<link rel="icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+:root{color-scheme:dark;background:#0b1120}
+body{position:relative;min-height:100vh;background:#0b1120;color:#f3ecdd;font:17px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+body::before{content:'';position:absolute;z-index:0;left:0;right:0;top:0;height:70rem;pointer-events:none;background:radial-gradient(120% 55% at 50% 0%,#223b78 0%,rgba(23,38,84,.55) 38%,rgba(11,17,32,0) 72%)}
+.page{position:relative;z-index:1}
+.page{max-width:30rem;margin:0 auto;padding:0 1.35rem 3rem}
+h1,h2{font-family:'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.015em}
+.haut{display:flex;align-items:center;justify-content:space-between;padding:1.1rem 0 .4rem;font-size:.9rem}
+.marque{display:flex;align-items:center;gap:.5rem;font-weight:700;text-decoration:none;color:#f3ecdd}
+.marque img{width:26px;height:26px;border-radius:.45rem}
+.retour{color:rgba(243,236,221,.6);text-decoration:none;font-size:.85rem}
+.bravo{margin-top:1.8rem;text-align:center;font-size:2.6rem;line-height:1}
+h1{margin-top:.5rem;text-align:center;font-size:2.2rem;line-height:1.05;font-weight:800;color:#f3d48d}
+.chapeau{margin-top:.8rem;text-align:center;color:rgba(243,236,221,.85)}
+.etapes{margin-top:1.8rem;display:grid;gap:.9rem;list-style:none;counter-reset:e}
+.etapes>li{position:relative;padding:1.05rem 1.05rem 1.1rem 3.7rem;border-radius:1rem;background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);counter-increment:e}
+.etapes>li::before{content:counter(e);position:absolute;left:1rem;top:1rem;width:1.95rem;height:1.95rem;border-radius:50%;display:grid;place-items:center;background:#e8c06a;color:#101728;font-weight:800}
+.etapes h2{font-size:1.18rem;line-height:1.25;color:#f3ecdd}
+.etapes p{margin-top:.4rem;font-size:.96rem;color:rgba(243,236,221,.82)}
+.etapes p.astuce{font-size:.88rem;color:rgba(243,236,221,.62)}
+.mot{display:inline-block;padding:0 .35rem;border-radius:.35rem;background:rgba(232,192,106,.16);color:#f3d48d;font-weight:600}
+.apps{margin-top:.8rem;display:grid;gap:.55rem}
+.app{display:flex;align-items:center;gap:.7rem;padding:.75rem .9rem;border-radius:.85rem;text-decoration:none;font-weight:700;font-size:.97rem}
+.app small{display:block;font-weight:500;font-size:.8rem;opacity:.72}
+.app.ios{background:#000;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.app.play{background:#0f5c3f;color:#fff}
+.app.web{background:#e8c06a;color:#101728}
+.cadeau{margin-top:1.6rem;padding:1.25rem 1.15rem 1.3rem;border-radius:1.1rem;background:linear-gradient(160deg,rgba(232,192,106,.22),rgba(232,192,106,.06));box-shadow:inset 0 0 0 1px rgba(232,192,106,.55)}
+.cadeau .sur{font-size:.74rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:#e8c06a}
+.cadeau h2{margin-top:.25rem;font-size:1.45rem;line-height:1.15;color:#f3d48d}
+.cadeau p{margin-top:.5rem;font-size:.95rem;color:rgba(243,236,221,.85)}
+label{display:block;margin-top:1rem;font-weight:600;font-size:.92rem}
+input{display:block;width:100%;margin-top:.4rem;padding:.85rem .95rem;border-radius:.8rem;border:1.5px solid rgba(232,192,106,.5);background:rgba(11,17,32,.6);color:#fff;font:600 1.1rem/1.2 system-ui,sans-serif;letter-spacing:.04em}
+input:focus{outline:none;border-color:#f3d48d;box-shadow:0 0 0 3px rgba(232,192,106,.25)}
+.bouton{display:flex;align-items:center;justify-content:center;width:100%;min-height:3.4rem;margin-top:.8rem;padding:.85rem 1.1rem;border:0;border-radius:1rem;background:linear-gradient(180deg,#f3d48d,#e8c06a);color:#101728;font:800 1.06rem/1.2 system-ui,sans-serif;text-decoration:none;cursor:pointer;box-shadow:0 14px 30px -12px rgba(232,192,106,.95)}
+.note{margin-top:.6rem;font-size:.84rem;color:rgba(243,236,221,.62);text-align:center}
+.aide{margin-top:2rem;text-align:center;font-size:.92rem;color:rgba(243,236,221,.75)}
+.aide a{color:#f3d48d;font-weight:600}
+.pied{margin-top:2.4rem;text-align:center;font-size:.78rem;color:rgba(243,236,221,.42)}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="haut">
+    <a class="marque" href="https://lisetlead.com/"><img src="/icon-tiny.png" alt="" width="26" height="26">Lis et Lead</a>
+    <a class="retour" href="/en-francais">Retour</a>
+  </header>
+  <h1 style="margin-top:1.8rem">C’est fait. Ouvrons ton livre.</h1>
+  <p class="chapeau">Tu viens de faire ce que beaucoup remettent à demain. Encore quatre gestes, et tu le lis en français. Ton mois de Plus offert t’attend en bas de la page.</p>
+
+  <ol class="etapes">
+    <li>
+      <h2>Prépare ta liseuse</h2>
+      <p>Pendant que l’e‑mail de l’éditeur arrive, ouvre Lis et Lead.</p>
+      <div class="apps">
+        <a class="app play" href="/appli" data-mesure="fr_cmd_appli">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.6" stroke="currentColor" stroke-width="1.9"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <span>Lis et Lead sur ton téléphone<small>iPhone et Android, gratuite</small></span></a>
+        <a class="app web" href="https://lisetlead.com/" data-mesure="fr_cmd_web">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.5C10.2 5.2 7.6 4.6 4 4.8v13.4c3.6-.2 6.2.4 8 1.7m0-13.4c1.8-1.3 4.4-1.9 8-1.7v13.4c-3.6-.2-6.2.4-8 1.7m0-13.4v13.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Lis et Lead sur ordinateur<small>Dans le navigateur, sans rien installer</small></span></a>
+      </div>
+    </li>
+    <li>
+      <h2>Ouvre l’e‑mail de l’éditeur</h2>
+      <p>Il arrive en anglais. L’éditeur l’annonce quelques minutes après ta commande. Télécharge ta version numérique : c’est un PDF. Si on te propose aussi un <span class="mot">EPUB</span>, prends-le : il est plus confortable à lire.</p>
+      <p class="astuce">Pas reçu ? Regarde dans Promotions et dans Spam. Toujours rien, ou pas de fichier à télécharger ? Écris-nous, on t’aide à le demander.</p>
+    </li>
+    <li>
+      <h2>Ouvre ton livre dans Lis et Lead</h2>
+      <p>Touche le fichier, puis <span class="mot">Ouvrir avec</span> → Lis et Lead. Ou, dans Lis et Lead : <span class="mot">Importer des livres</span> → <span class="mot">Depuis un fichier local</span>.</p>
+    </li>
+    <li>
+      <h2>Passe-le en français</h2>
+      <p>Dans le livre, touche <span class="mot">Traduire</span>, en haut : il s’affiche en français. Pour l’écouter, touche <span class="mot">Lire à haute voix</span>.</p>
+      <p class="astuce">Ton fichier est un PDF ? Dans le menu en haut du livre, touche d’abord <span class="mot">Mode texte</span>.</p>
+    </li>
+  </ol>
+
+  <section class="cadeau">
+    <p class="sur">Ton cadeau</p>
+    <h2>Ton mois de Lis et Lead Plus offert</h2>
+    <p>Notre traduction la plus fine pour lire le livre, et 2 heures de voix premium.</p>
+    <p><b>Écris-moi en message privé, là où je t’ai envoyé le lien,</b> avec ton numéro de commande et l’adresse e‑mail de ton compte Lis et Lead. J’active ton mois, sans carte bancaire.</p>
+    <p class="note">Ton numéro est dans l’e‑mail de l’éditeur, après <b>Order #</b>.</p>
+  </section>
+
+  <p class="aide">Un souci, une question ? Écris-nous : <a href="mailto:contact@lisetlead.com">contact@lisetlead.com</a></p>
+  <footer class="pied">lisetlead.com</footer>
+</div>
+
+<script>
+(function () {
+  function mesurer(e) {
+    if (location.hostname !== 'lisetlead.com') return;
+    try { if (localStorage.getItem('lel-moi') === '1') return; } catch (_) {}
+    try {
+      var corps = JSON.stringify({ e: e, p: '/en-francais/commande', r: document.referrer, c: false });
+      if (navigator.sendBeacon && navigator.sendBeacon('/api/stats/evenement', corps)) return;
+      fetch('/api/stats/evenement', { method: 'POST', body: corps, keepalive: true }).catch(function () {});
+    } catch (_) {}
+  }
+  mesurer('fr_commande_vue');
+  Array.prototype.forEach.call(document.querySelectorAll('a[data-mesure]'), function (a) {
+    a.addEventListener('click', function () { mesurer(a.getAttribute('data-mesure')); });
+  });
+
+})();
+</script>
+</body>
+</html>
