@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -463,6 +464,44 @@ const construire = (
 
 const TAP_MS = 260;
 
+const px = (v: string) => Number.parseFloat(v) || 0;
+
+/** How much the phone enlarges the characters (Android's own setting): 1 for no change.
+ * The letters that belong to a picture (the cover, the medals, the days) are drawn
+ * without it, or they would spill out of it. */
+const grossissement = (racine: HTMLElement) => {
+  const temoin = document.createElement('span');
+  temoin.style.fontSize = '100px';
+  racine.append(temoin);
+  const vu = px(getComputedStyle(temoin).fontSize) / 100;
+  temoin.remove();
+  return vu > 0 ? vu : 1;
+};
+
+/** A screen taller than its place (a small phone, large characters) is drawn a little
+ * smaller, until the whole of it shows. When that is not enough, it keeps the size the
+ * reader chose and slides under the finger: true. */
+const faireTenir = (corps: HTMLElement) => {
+  const enfants = [...corps.children].filter((e) => !e.classList.contains('sr-only'));
+  const premier = enfants[0] as HTMLElement | undefined;
+  const dernier = enfants.at(-1) as HTMLElement | undefined;
+  if (!premier || !dernier) return false;
+  const tient = () => {
+    const cadre = getComputedStyle(corps);
+    const place = corps.clientHeight - px(cadre.paddingTop) - px(cadre.paddingBottom);
+    const haut = premier.offsetTop - px(getComputedStyle(premier).marginTop);
+    return dernier.offsetTop + dernier.offsetHeight - haut <= place + 1;
+  };
+  corps.classList.remove('lb__corps--long');
+  for (let taille = 100; taille >= 70; taille -= 5) {
+    corps.style.setProperty('zoom', taille < 100 ? String(taille / 100) : '');
+    if (tient()) return false;
+  }
+  corps.style.setProperty('zoom', '');
+  corps.classList.add('lb__corps--long');
+  return true;
+};
+
 export default function BilanStory({
   bilan,
   onFermer,
@@ -542,6 +581,20 @@ export default function BilanStory({
   // As on the pages of the site (components/BandeHaut.tsx).
   const haut = Math.max(safeAreaInsets?.top ?? 0, android ? statusBarHeight : 0);
   const bas = safeAreaInsets?.bottom ?? 0;
+
+  const corps = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const refaire = () => {
+      if (!racine.current || !corps.current) return;
+      racine.current.style.setProperty('--grossi', String(grossissement(racine.current)));
+      setLong(faireTenir(corps.current));
+    };
+    refaire();
+    document.fonts?.ready.then(refaire);
+    window.addEventListener('resize', refaire);
+    return () => window.removeEventListener('resize', refaire);
+  }, [n, ecrans, haut, bas]);
 
   useEffect(() => {
     const avant = document.activeElement as HTMLElement | null;
@@ -639,7 +692,8 @@ export default function BilanStory({
                 {/* The bar itself keeps the time: held down, it stops. */}
                 <i
                   key={i === n ? 'en-cours' : 'fixe'}
-                  style={style({ '--duree': `${x.duree}ms` })}
+                  // Time to slide down a screen that does not show whole.
+                  style={style({ '--duree': `${i === n && long ? 2 * x.duree : x.duree}ms` })}
                   onAnimationEnd={i === n ? suivant : undefined}
                 />
               </span>
@@ -653,7 +707,12 @@ export default function BilanStory({
             </button>
           </div>
         </header>
-        <div key={ecran.id} className={clsx('lb__corps', ecran.classe)} aria-live='polite'>
+        <div
+          key={ecran.id}
+          ref={corps}
+          className={clsx('lb__corps', ecran.classe)}
+          aria-live='polite'
+        >
           <span className='sr-only'>{`Écran ${n + 1} sur ${ecrans.length}. ${ecran.titre}`}</span>
           {ecran.contenu}
         </div>
