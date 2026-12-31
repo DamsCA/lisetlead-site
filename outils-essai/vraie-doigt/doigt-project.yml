@@ -1,0 +1,27 @@
+name: Doigt
+options: { deploymentTarget: { iOS: "17.0" } }
+targets:
+  vide:
+    type: application
+    platform: iOS
+    sources: [Vide.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.vide
+        CODE_SIGNING_ALLOWED: NO
+  DoigtUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Toucher.swift]
+    dependencies: [{ target: vide }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.doigt
+        TEST_TARGET_NAME: vide
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  DoigtUI:
+    build: { targets: { vide: [test], DoigtUI: [test] } }
+    test: { config: Debug, targets: [DoigtUI] }

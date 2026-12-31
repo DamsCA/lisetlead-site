@@ -1,0 +1,94 @@
+name: La vraie version du site, touchée du doigt sur iPhone
+# ESSAI seulement : la version fabriquee par essai-fabrique.yml (numero RUN) est servie ici ; un robot la touche dans le vrai Safari d'un iPhone simule.
+# Le second travail fabrique le meme robot pour un vrai iPhone (a donner a Firebase Test Lab).
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/vraie-doigt/**', '.github/workflows/essai-vraie-doigt.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-vraie-doigt
+  cancel-in-progress: true
+env:
+  RUN: '52897534315'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  simule:
+    # Les Mac à puce Apple manquent souvent chez GitHub : on demande aussi un Mac Intel.
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-15]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { sparse-checkout: outils-essai/vraie-doigt }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with: { node-version: 24 }
+      - name: un Xcode qui a son simulateur, l'iPhone démarre
+        run: |
+          for x in $(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc|release_candidate' | sort -Vr); do
+            sudo xcode-select -s "$x"; sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            xcrun simctl list runtimes available | grep -q "iOS $sdk " && break
+          done
+          xcodebuild -version
+          id=$(xcrun simctl list devices available -j | SDK="$sdk" python3 -c "
+          import json,os,sys
+          d=json.load(sys.stdin)['devices']; c=[(r,x) for r in d for x in d[r] if 'iOS' in r and x['name'] in ('iPhone 16','iPhone 17','iPhone 16 Pro')]
+          c=[t for t in c if t[0].endswith('iOS-'+os.environ['SDK'].replace('.','-'))] or c
+          c.sort(key=lambda t:[int(n) for n in t[0].split('iOS-')[1].split('-')]); r,x=c[-1]; print(x['udid']); print(x['name'],r,file=sys.stderr)")
+          echo "IPHONE=$id" >> "$GITHUB_ENV"
+          (xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /tmp/boot.txt 2>&1 &)
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: servir la vraie version
+        run: mkdir -p site && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n vraie-version -D site/.open-next && bash outils-essai/vraie-doigt/servir.sh site
+      - name: toucher
+        working-directory: outils-essai/vraie-doigt
+        run: |
+          set -uo pipefail; mkdir -p sortie; S=$PWD/sortie; xcodegen generate --quiet --spec doigt-project.yml
+          P="-project Doigt.xcodeproj -scheme DoigtUI -destination id=$IPHONE -derivedDataPath /tmp/dd"
+          xcodebuild build-for-testing $P > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -5 /tmp/prepare.txt; exit 1; }
+          xcrun simctl bootstatus "$IPHONE" -b | tail -1
+          TEST_RUNNER_ESSAI_BASE=http://localhost:3000 TEST_RUNNER_ESSAI_SORTIE="$S" xcodebuild test-without-building $P > "$S/xcodebuild.txt" 2>&1
+          grep -E "error:|\*\* TEST" "$S/xcodebuild.txt" | cut -c1-300 | sort | uniq -c | head -8
+          cut -c1-1500 "$S/journal.txt"
+          curl -s http://localhost:3000/__compteurs | tee "$S/compteurs.json" | python3 -c "
+          import json,sys,time
+          for x in json.load(sys.stdin): print('COMPTE', time.strftime('%H:%M:%S', time.gmtime(x['t']/1000)), x['e'], x['p'])"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: "doigt-${{ matrix.mac }}", path: outils-essai/vraie-doigt/sortie, retention-days: 5 }
+  robot:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { sparse-checkout: outils-essai/vraie-doigt }
+      - name: xcodegen et la version d'Xcode que Google connait
+        run: |
+          for v in 26.2 26.2.0 26.1.1 26.1; do if [ -d "/Applications/Xcode_$v.app" ]; then sudo xcode-select -s "/Applications/Xcode_$v.app"; break; fi; done
+          xcodebuild -version
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: fabriquer le robot, signer sans compte et emballer
+        working-directory: outils-essai/vraie-doigt
+        run: |
+          set -euo pipefail; xcodegen generate --quiet --spec doigt-project.yml
+          xcodebuild build-for-testing -project Doigt.xcodeproj -scheme DoigtUI -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO > /tmp/prepare.txt 2>&1 || { grep -E 'error' /tmp/prepare.txt | head -20; tail -15 /tmp/prepare.txt; exit 1; }
+          P=/tmp/dd/Build/Products; D=$P/Debug-iphoneos; R=$D/DoigtUI-Runner.app
+          droits() { printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>application-identifier</key><string>ESSAI00000.%s</string>\n<key>com.apple.developer.team-identifier</key><string>ESSAI00000</string>\n<key>get-task-allow</key><true/>\n</dict></plist>\n' "$1" > "$2"; }
+          droits com.lisetlead.doigt.xctrunner /tmp/robot.plist; droits com.lisetlead.vide /tmp/vide.plist
+          find "$R/Frameworks" -mindepth 1 -maxdepth 1 -exec codesign -f -s - {} \;
+          codesign -f -s - "$R/PlugIns/DoigtUI.xctest"; codesign -f -s - --entitlements /tmp/robot.plist "$R"
+          find "$D/vide.app" -name '*.dylib' -exec codesign -f -s - {} \; ; codesign -f -s - --entitlements /tmp/vide.plist "$D/vide.app"
+          codesign --verify --deep "$R"; codesign --verify --deep "$D/vide.app"
+          mkdir -p robot/Debug-iphoneos; cp -R "$R" "$D/vide.app" robot/Debug-iphoneos/; cp $P/*.xctestrun robot/
+          (cd robot && zip -qry ../robot-doigt.zip .); ls -la robot-doigt.zip robot robot/Debug-iphoneos
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: robot-doigt, path: outils-essai/vraie-doigt/robot-doigt.zip, compression-level: 0, retention-days: 7 }
+# 1798694742
