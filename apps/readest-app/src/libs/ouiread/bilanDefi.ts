@@ -35,12 +35,19 @@ export type Prix = {
    * also goes in LIVRES_OFFERTS (livresFournis.ts). Empty until they are bought.
    */
   exemplaires: Array<{ fichier: string; hash: string }>;
+  /** Written in English: the winners' e-mail then says how to read it in French. */
+  enAnglais?: boolean;
 };
 export const PRIX: Record<string, Prix> = {
   '2026-12': {
     titre: 'Think and Grow Rich',
     auteur: 'Napoleon Hill',
-    exemplaires: [{ fichier: 'prix-2026-12', hash: '02c45b538fc10078e13dd45cd52cf2d5' }],
+    // Two copies of the same edition: one line each, the same file.
+    exemplaires: [
+      { fichier: 'prix-2026-12', hash: '02c45b538fc10078e13dd45cd52cf2d5' },
+      { fichier: 'prix-2026-12', hash: '02c45b538fc10078e13dd45cd52cf2d5' },
+    ],
+    enAnglais: true,
   },
 };
 

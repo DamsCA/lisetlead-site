@@ -9,6 +9,10 @@ const echapper = (s: string) =>
 
 const p = (html: string, style = '') => `<p style="margin:0 0 16px;${style}">${html}</p>`;
 
+// « 文A » is what the reader's button looks like (TranslationToggler.tsx): it has no word.
+const EN_ANGLAIS =
+  'Il est en anglais. Pour le lire en français, ouvrez-le, touchez le milieu de la page, puis le bouton 文A en haut&nbsp;: le français s’affiche sous le texte.';
+
 export const lettreBilan = ({
   manche,
   pseudo,
@@ -22,7 +26,7 @@ export const lettreBilan = ({
   pseudo: string | null;
   message: Message;
   lecon: Message;
-  prix: { titre: string; auteur: string } | null;
+  prix: { titre: string; auteur: string; enAnglais?: boolean } | null;
   lien: string;
   /** Null for a winner: the rules say winners are told by e-mail. */
   desinscription: string | null;
@@ -38,7 +42,10 @@ export const lettreBilan = ({
       ? [
           `<div style="margin:0 0 18px;padding:16px 18px;border-radius:14px;background:#101728;color:#f3ecdd"><p style="margin:0 0 4px;font-size:13px;color:#e8c06a;font-weight:bold">Votre livre</p><p style="margin:0;font-size:18px;font-weight:bold;line-height:1.3">${echapper(prix.titre)}</p><p style="margin:2px 0 0;font-size:14px;opacity:.8">${echapper(prix.auteur)}</p></div>`,
           p(
-            'Il est déjà dans votre bibliothèque Lis et Lead. Vous préférez un autre titre de la liste de Kevin Trudeau&nbsp;? Répondez à cet e-mail dans les 30&nbsp;jours.',
+            `Il est déjà dans votre bibliothèque Lis et Lead.${prix.enAnglais ? ` ${EN_ANGLAIS}` : ''}`,
+          ),
+          p(
+            'Vous préférez un autre titre de la liste de Kevin Trudeau&nbsp;? Répondez à cet e-mail dans les 30&nbsp;jours.',
           ),
         ]
       : []),
