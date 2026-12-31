@@ -44,6 +44,12 @@ const hote = () => document.querySelector('lel-accueil');
 const toucher = (choix: string) =>
   act(() => hote()!.shadowRoot!.querySelector<HTMLElement>(choix)!.click());
 const passer = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+/** The library, reached without a reload: the window's script did not come with the page. */
+const naviguer = async () => {
+  const vue = render(<InvitationInscription />);
+  await act(() => vi.dynamicImportSettled());
+  return vue;
+};
 /** The script that comes with the page's HTML, run before the site is there. */
 const arriver = () => new Function(scriptDePage())();
 const finTutoriel = (fin: Partial<FinTutoriel>) =>
@@ -96,8 +102,8 @@ describe('InvitationInscription', () => {
     expect(apple).toHaveBeenCalledExactlyOnceWith('/library');
   });
 
-  it('after a navigation without a reload, opens the window by itself', () => {
-    render(<InvitationInscription />);
+  it('after a navigation without a reload, opens the window by itself', async () => {
+    await naviguer();
     expect(hote()).toBe(null);
     passer(1499);
     expect(hote()).toBe(null);
@@ -138,9 +144,17 @@ describe('InvitationInscription', () => {
     expect(fermetures).toHaveBeenCalledTimes(2);
   });
 
-  it('waits while the tour is on screen, and after a tour that showed the gift', () => {
+  it('left before the window’s script is there, opens nothing', async () => {
+    render(<InvitationInscription />).unmount();
+    await act(() => vi.dynamicImportSettled());
+    passer(5000);
+    expect(hote()).toBe(null);
+    expect(evenements).toEqual([]);
+  });
+
+  it('waits while the tour is on screen, and after a tour that showed the gift', async () => {
     noterTutorielOuvert(true);
-    render(<InvitationInscription />);
+    await naviguer();
     passer(5000);
     expect(hote()).toBe(null);
     noterTutorielOuvert(false);

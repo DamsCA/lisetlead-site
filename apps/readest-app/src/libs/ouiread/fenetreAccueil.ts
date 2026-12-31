@@ -42,7 +42,7 @@ import {
   type Telephone,
 } from './sceneAppli';
 
-export const INSCRIPTION_EMAIL = '/auth?inscription=1';
+const INSCRIPTION_EMAIL = '/auth?inscription=1';
 
 // ---------- Drawings ----------
 
@@ -171,10 +171,12 @@ a:focus-visible,button:focus-visible{outline:3px solid #f3d48d;outline-offset:2p
 .attente a{padding:6px 12px;font-size:14px;text-decoration:underline;text-underline-offset:3px;opacity:0;pointer-events:auto;animation:parait .4s 14s both}
 :host(.attend) .fond::before,:host(.attend) .marque{opacity:1}
 :host(.fermee) .fenetre{visibility:hidden;transform:translateY(102%);transition:transform .3s cubic-bezier(.5,0,.8,.4),visibility 0s .3s}
+:host(.fermee) .haut{position:absolute;inset:0}
+:host(.fermee.attend) .haut{animation:parait .5s .1s both}
 :host(.fermee.attend) .attente{display:flex}
 :host(.part){opacity:0;pointer-events:none}
 
-.fenetre{position:relative;flex:none;display:flex;width:100%;max-width:29rem;max-height:calc(100% - 54px);margin:0 auto;outline:0;animation:monte .5s cubic-bezier(.2,.9,.25,1)}
+.fenetre{position:relative;flex:none;display:flex;width:100%;max-width:29rem;max-height:calc(100% - 54px);margin:auto auto 0;outline:0;animation:monte .5s cubic-bezier(.2,.9,.25,1)}
 .croix{position:absolute;right:10px;top:-48px;z-index:3;width:42px;height:42px;border-radius:50%;font:400 26px/1 var(--corps);color:#f3ecdd;background:rgba(243,236,221,.14)}
 .carte{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:19px 20px calc(7px + env(safe-area-inset-bottom));border-radius:30px 30px 0 0;text-align:center;background:radial-gradient(118% 300px at 50% 0,#2b4c9d 0,rgba(43,76,157,.5) 45%,rgba(43,76,157,0) 100%),#111a30;box-shadow:inset 0 1px 0 rgba(243,212,141,.42),0 -22px 60px -18px rgba(3,6,13,.8)}
 .dit{position:relative;z-index:1}

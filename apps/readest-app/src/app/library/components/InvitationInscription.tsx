@@ -6,11 +6,7 @@ import { isWebAppPlatform } from '@/services/environment';
 import { GOOGLE_WEB_CLIENT_ID } from '@/services/features';
 import { startGoogleSignIn } from '@/app/auth/utils/googleWeb';
 import { startAppleSignIn } from '@/app/auth/utils/appleWeb';
-import {
-  fenetreAccueil,
-  type GesteAccueil,
-  INSCRIPTION_EMAIL,
-} from '@/libs/ouiread/fenetreAccueil';
+import type { FenetreAccueil, GesteAccueil } from '@/libs/ouiread/fenetreAccueil';
 import {
   debloquerSon,
   type FinTutoriel,
@@ -32,6 +28,8 @@ import {
 // Since 31 Dec 2026 the window itself, with the phone app first, is drawn by the page's
 // HTML before any of this runs (libs/ouiread/fenetreAccueil.ts). This is what it needs from
 // the site: the sign-in with Apple or Google, the tour, and the moments when it opens again.
+// Its text is in the HTML already; it is fetched here only after a navigation without a
+// reload, from the sign-up page for instance.
 
 const DELAI_MS = 1500;
 
@@ -63,8 +61,38 @@ const agir = (geste: GesteAccueil) => {
   } else if (GOOGLE_WEB_CLIENT_ID) {
     void startGoogleSignIn('/library');
   } else {
-    window.location.assign(INSCRIPTION_EMAIL);
+    window.location.assign('/auth?inscription=1');
   }
+};
+
+/** Takes the window over for a visitor; returns what lets go of it. */
+const brancher = (fenetre: FenetreAccueil) => {
+  fenetre.agir = agir;
+  // The library is there: it shows behind the window, or in its place.
+  fenetre.arriver();
+  // Apple or Google, touched before the site was there.
+  const { voulu } = fenetre;
+  fenetre.voulu = null;
+  if (voulu) agir(voulu);
+
+  const attendre = () =>
+    setTimeout(() => {
+      if (doitInviter()) fenetre.ouvrir();
+    }, DELAI_MS);
+  let t = attendre();
+  const apresTutoriel = (e: Event) => {
+    clearTimeout(t);
+    const fin = (e as CustomEvent<FinTutoriel>).detail;
+    if (fin?.inscription) fenetre.ouvrir();
+    else if (fin?.cadeauVu) marquerFermee();
+    else t = attendre();
+  };
+  window.addEventListener(TUTORIEL_FERME, apresTutoriel);
+  return () => {
+    clearTimeout(t);
+    window.removeEventListener(TUTORIEL_FERME, apresTutoriel);
+    fenetre.agir = null;
+  };
 };
 
 export default function InvitationInscription() {
@@ -76,33 +104,16 @@ export default function InvitationInscription() {
       window.__lelAccueil?.retirer();
       return undefined;
     }
-    const fenetre = fenetreAccueil();
-    if (!fenetre) return undefined;
-    fenetre.agir = agir;
-    // The library is there: it shows behind the window, or in its place.
-    fenetre.arriver();
-    // Apple or Google, touched before the site was there.
-    const { voulu } = fenetre;
-    fenetre.voulu = null;
-    if (voulu) agir(voulu);
-
-    const attendre = () =>
-      setTimeout(() => {
-        if (doitInviter()) fenetre.ouvrir();
-      }, DELAI_MS);
-    let t = attendre();
-    const apresTutoriel = (e: Event) => {
-      clearTimeout(t);
-      const fin = (e as CustomEvent<FinTutoriel>).detail;
-      if (fin?.inscription) fenetre.ouvrir();
-      else if (fin?.cadeauVu) marquerFermee();
-      else t = attendre();
-    };
-    window.addEventListener(TUTORIEL_FERME, apresTutoriel);
+    if (window.__lelAccueil) return brancher(window.__lelAccueil);
+    let partie = false;
+    let lacher = () => {};
+    void import('@/libs/ouiread/fenetreAccueil').then(({ fenetreAccueil }) => {
+      const fenetre = partie ? null : fenetreAccueil();
+      if (fenetre) lacher = brancher(fenetre);
+    });
     return () => {
-      clearTimeout(t);
-      window.removeEventListener(TUTORIEL_FERME, apresTutoriel);
-      fenetre.agir = null;
+      partie = true;
+      lacher();
     };
   }, [user]);
 

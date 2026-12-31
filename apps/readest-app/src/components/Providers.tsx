@@ -16,7 +16,6 @@ import PreparationEcrans from '@/components/PreparationEcrans';
 import SignalerProbleme from '@/components/SignalerProbleme';
 import { installerJournalErreurs } from '@/utils/signaler';
 import { estPageDeTexte } from '@/utils/pagesDeTexte';
-import { scriptDePage } from '@/libs/ouiread/fenetreAccueil';
 import { isWebAppPlatform } from '@/services/environment';
 import { initSystemThemeListener, loadDataTheme } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -244,8 +243,15 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
     // Until then the page is empty, 12 seconds long on a slow phone. On the home page, the
     // window that welcomes a visitor is therefore drawn by a script in the page's HTML
     // (libs/ouiread/fenetreAccueil.ts): written on the server only, run before this code.
+    // Required there and not imported: its text, already in the HTML, would be downloaded a
+    // second time in the script that every page shares.
     if (!isWebAppPlatform() || (pathname !== '/' && pathname !== '/library')) return;
-    const script = typeof window === 'undefined' ? scriptDePage() : '';
+    const script =
+      typeof window === 'undefined'
+        ? (
+            require('@/libs/ouiread/fenetreAccueil') as typeof import('@/libs/ouiread/fenetreAccueil')
+          ).scriptDePage()
+        : '';
     return <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: script }} />;
   }
   if (!ecransPrets) return <PreparationEcrans />;
