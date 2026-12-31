@@ -192,7 +192,7 @@ export const STYLE_SCENE = `
 .scene .mascotte{left:50%;margin-left:7em;bottom:1.7em;width:10.6em;height:21.56em;transform-origin:50% 100%;filter:drop-shadow(0 1em 1.2em rgba(0,0,0,.45));animation:saute 12s ease-in-out infinite}
 .scene .sceau{left:50%;margin-left:7.6em;top:1.5em;width:9.4em;height:9.4em;filter:drop-shadow(0 .5em .8em rgba(0,0,0,.4));animation:bat 3.2s ease-in-out infinite}
 .sceau>*{position:absolute;inset:0;width:100%;height:100%}
-.sceau>span{display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 1.24em/1.12 var(--titre);letter-spacing:-.02em;color:#101728}
+.sceau>span{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font:800 1.24em/1.12 var(--titre);letter-spacing:-.02em;color:#101728}
 .sceau>span svg{width:1.9em;height:1.9em;margin-bottom:.15em}
 @keyframes tourne{to{transform:rotate(1turn)}}
 @keyframes son{from{transform:scaleY(.35)}}
