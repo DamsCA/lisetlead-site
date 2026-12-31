@@ -70,6 +70,7 @@ export async function POST(req: Request): Promise<Response> {
     const gagnant = gagne(lecteur) >= 0;
     const lienStop = gagnant ? null : await lienDesinscription(SITE, lecteur, secret);
     const { objet, html } = lettreBilan({
+      manche,
       pseudo: pseudos.get(lecteur) ?? null,
       message: b.message(rang),
       lecon: b.lecon,

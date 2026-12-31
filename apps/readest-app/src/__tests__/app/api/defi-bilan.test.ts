@@ -236,6 +236,9 @@ describe('the prizes and the e-mails', () => {
       { user_id: 'c', book_hash: 'hash-3' },
     ];
     const r = await poste(ECRIRE, { manche: '2026-12', essai: false });
+    expect(partis.find((p) => p.to[0] === 'd@exemple.fr')!.subject).toBe(
+      'Le défi de décembre est terminé : merci d’avoir participé',
+    );
     expect(partis.map((p) => p.to[0]).sort()).toEqual([
       'a@exemple.fr',
       'c@exemple.fr',

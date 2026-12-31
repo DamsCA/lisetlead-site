@@ -10,6 +10,7 @@ const echapper = (s: string) =>
 const p = (html: string, style = '') => `<p style="margin:0 0 16px;${style}">${html}</p>`;
 
 export const lettreBilan = ({
+  manche,
   pseudo,
   message,
   lecon,
@@ -17,6 +18,7 @@ export const lettreBilan = ({
   lien,
   desinscription,
 }: {
+  manche: { titre: string };
   pseudo: string | null;
   message: Message;
   lecon: Message;
@@ -27,7 +29,7 @@ export const lettreBilan = ({
 }) => {
   const objet = prix
     ? `${message.titre} au défi lecture : votre livre est arrivé`
-    : 'Le défi de décembre est terminé : merci d’avoir participé';
+    : `Le défi ${manche.titre.replace(/^Le défi lecture /, '')} est terminé : merci d’avoir participé`;
   const corps = [
     p(`Bonjour${pseudo ? ` ${echapper(pseudo)}` : ''},`),
     `<h1 style="margin:0 0 12px;font-size:24px;line-height:1.2">${echapper(message.titre)}</h1>`,
