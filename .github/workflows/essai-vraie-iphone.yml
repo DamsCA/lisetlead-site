@@ -1,0 +1,44 @@
+name: La vraie version du site, sur iPhone seulement
+# ESSAI seulement : la version fabriquee par essai-fabrique.yml (numero RUN) est servie ici. Rien n'est mis en ligne ni compte.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/vraie-iphone/**', '.github/workflows/essai-vraie-iphone.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-vraie-iphone
+  cancel-in-progress: true
+env:
+  RUN: '52897534315'
+  QUOI: 'moteurs android iphone'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  iphone:
+    # Les Mac à puce Apple manquent souvent chez GitHub : on demande aussi un Mac Intel.
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-26]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { sparse-checkout: outils-essai/vraie-iphone }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with: { node-version: 24 }
+      - name: servir la vraie version, l'iPhone démarre pendant ce temps
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; c=[(r,x) for r in d for x in d[r] if 'iOS' in r and x['name'] in ('iPhone 16','iPhone 17','iPhone 16 Pro')]
+          c.sort(key=lambda t:[int(n) for n in t[0].split('iOS-')[1].split('-')]); r,x=c[-1]; print(x['udid'])")
+          (xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /tmp/boot.txt 2>&1 &)
+          mkdir -p site && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n vraie-version -D site/.open-next && bash outils-essai/vraie-iphone/servir.sh site; xcrun simctl bootstatus "$id" -b | tail -1
+      - working-directory: outils-essai/vraie-iphone
+        run: bash iphone.sh
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: "iphone-${{ matrix.mac }}", path: outils-essai/vraie-iphone/sortie, retention-days: 5 }
+# 1798690827
