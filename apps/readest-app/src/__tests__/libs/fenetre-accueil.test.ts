@@ -54,15 +54,20 @@ interface Visite {
 
 // The page's script in a window and a document of its own: a visit that starts afresh.
 const visiter = (userAgent: string, { adresse = '/', doigts = 0, ...reste }: Visite = {}) => {
-  const doc = window.document.implementation.createHTMLDocument('accueil');
+  const cadre = window.document.body.appendChild(window.document.createElement('iframe'));
+  const page = cadre.contentWindow!;
+  const doc = cadre.contentDocument!;
   let visibilite: DocumentVisibilityState = 'visible';
   Object.defineProperty(doc, 'visibilityState', { get: () => visibilite, configurable: true });
   const url = new URL(adresse, 'https://lisetlead.com');
   const envoyer = vi.fn((_evenement: string) => {});
-  const fenetre = Object.assign(new EventTarget(), {
+  const fenetre = {
+    addEventListener: page.addEventListener.bind(page),
+    removeEventListener: page.removeEventListener.bind(page),
+    dispatchEvent: page.dispatchEvent.bind(page),
     location: { pathname: url.pathname, search: url.search },
     __lelEnvoyer: envoyer,
-  }) as unknown as Window;
+  } as unknown as Window;
   new Function('window', 'document', 'navigator', 'localStorage', 'sessionStorage', scriptDePage())(
     fenetre,
     doc,
@@ -76,6 +81,7 @@ const visiter = (userAgent: string, { adresse = '/', doigts = 0, ...reste }: Vis
   ];
   return {
     fenetre,
+    doc,
     accueil: fenetre.__lelAccueil as FenetreAccueil,
     hote,
     dedans,
@@ -107,6 +113,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  window.document.body.replaceChildren();
 });
 
 describe('the phone app comes first', () => {
@@ -411,6 +418,33 @@ describe('a script that stands in the page', () => {
     poserLeDoigt(v, '.or .bouton', 900);
     vi.advanceTimersByTime(5000);
     expect(v.envoyes()).toEqual(avant);
+  });
+
+  it('answers while the site starts, when React stops every tap at the document', () => {
+    for (const poser of [false, true]) {
+      const v = visiter(IPHONE);
+      for (const nom of ['touchstart', 'touchend', 'click', 'keydown']) {
+        v.doc.addEventListener(nom, (ev) => ev.stopPropagation(), true);
+      }
+      const toucher = (choix: string) => {
+        if (poser) poserLeDoigt(v, choix);
+        else v.toucher(choix);
+        vi.advanceTimersByTime(5000);
+      };
+      toucher('.voie[data-geste="apple"] svg');
+      expect(v.accueil.voulu).toBe('apple');
+      toucher('.or .bouton');
+      toucher('.plus-tard');
+      expect(v.accueil.ouverte).toBe(false);
+      expect(v.envoyes().slice(-3)).toEqual([
+        'invitation_apple',
+        'invitation_app_store',
+        'invitation_fermee',
+      ]);
+      v.accueil.ouvrir();
+      v.touche('Escape');
+      expect(v.accueil.ouverte).toBe(false);
+    }
   });
 
   it('every tap it counts is accepted by the counter', () => {

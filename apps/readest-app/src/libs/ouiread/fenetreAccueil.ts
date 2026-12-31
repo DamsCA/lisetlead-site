@@ -404,12 +404,12 @@ export const scriptAccueil = () =>
   // (WebKit, ContentChangeObserver.cpp), and the site draws itself behind the window. When a finger
   // was lifted on a button and no click followed, the click is made here.
   var doigt=null,clics=0;
-  var poser=function(ev){
-    var c=ev.target,p=ev.touches[0];
-    c=c&&c.closest?c.closest('a,[data-geste]'):null;
+  var poser=function(c,ev){
+    var p=ev.touches[0];
+    c=c.closest('a,[data-geste]');
     doigt=c&&ev.touches.length===1?{c:c,x:p.clientX,y:p.clientY,t:Date.now(),n:clics}:null;
   };
-  var lever=function(ev){
+  var lever=function(c,ev){
     var f=doigt,p=ev.changedTouches[0];
     doigt=null;
     if(!f||Date.now()-f.t>700||Math.abs(p.clientX-f.x)>12||Math.abs(p.clientY-f.y)>12)return;
@@ -420,16 +420,28 @@ export const scriptAccueil = () =>
       requestAnimationFrame(function(){requestAnimationFrame(refaire);});
     },350);
   };
-  var toucher=function(ev){
+  var toucher=function(c){
     clics++;
-    var c=ev.target;
-    if(!c||!c.closest||!A.ouverte)return;
+    if(!A.ouverte)return;
     var b=c.closest('[data-lel]'),m=c.closest('[data-boutique]'),g=c.closest('[data-geste]');
     if(c.closest('.bouton,.tableau'))fete();
     if(b)envoyer(b.getAttribute('data-lel'));
     if(m)suivre(m.getAttribute('data-boutique'));
     if(g)geste(g.getAttribute('data-geste'),g);
   };
+  // While the site starts, React stops every tap at the document (dispatchEvent, react-dom), for
+  // seconds on a slow phone: the window listens above it. From there its host is the target.
+  var ecouter=function(nom,faire){
+    w.addEventListener(nom,function(ev){
+      if(!racine||ev.target!==racine)return;
+      var c=ev.composedPath()[0];
+      if(c&&!c.closest)c=c.parentNode;
+      if(c&&c.closest)faire(c,ev);
+    },{capture:true,passive:true});
+  };
+  ecouter('click',toucher);
+  ecouter('touchstart',poser);
+  ecouter('touchend',lever);
 
   A.ouvrir=function(){
     if(A.ouverte)return;
@@ -455,9 +467,6 @@ export const scriptAccueil = () =>
     racine=d.createElement('lel-accueil');
     boite=racine.attachShadow({mode:'open'});
     boite.appendChild(d.importNode(m.content,true));
-    boite.addEventListener('click',toucher);
-    boite.addEventListener('touchstart',poser,{passive:true});
-    boite.addEventListener('touchend',lever,{passive:true});
     habiller();
     d.body.appendChild(racine);
     // Read out as a dialog, and the next Tab starts there.
@@ -489,7 +498,7 @@ export const scriptAccueil = () =>
     }catch(e){}
   };
   if(/[?&]site(=|&|$)/.test(l.search))garder(SITE);
-  d.addEventListener('keydown',function(ev){if(ev.key==='Escape')fermer();});
+  w.addEventListener('keydown',function(ev){if(ev.key==='Escape')fermer();},true);
   w.addEventListener('pageshow',function(ev){if(ev.persisted)liberer();});
 })();`.replace(/\n *(\/\/[^\n]*)?/g, '\n');
 
