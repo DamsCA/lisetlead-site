@@ -61,7 +61,7 @@ const DefiBandeau = () => {
   const reste = moi ? Math.max(0, seuil - moi.minutesAujourdhui) : 0;
   const detail = !moi
     ? // Somebody who found the app in a store does not know Kevin Trudeau.
-      `Chaque minute compte. Les ${GAGNANTS} premiers gagnent un livre${MOIS_POSSIBLE ? '' : ' conseillé par Kevin Trudeau'}, avec au moins ${JOURS_POUR_GAGNER} jours de lecture.`
+      `Lisez ${JOURS_POUR_GAGNER} jours dans le mois : les ${GAGNANTS} premiers gagnent un livre${MOIS_POSSIBLE ? '' : ' conseillé par Kevin Trudeau'}.`
     : moi.horsConcours
       ? `${moi.points} points · hors concours`
       : `${moi.points} points${moi.rang ? ` · ${moi.rang}${moi.rang === 1 ? 'er' : 'e'}` : ''}${
