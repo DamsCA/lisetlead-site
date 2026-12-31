@@ -11,16 +11,18 @@ const bornes = (texte, x = ecran()) => { for (const m of x.matchAll(/<node [^>]*
 let rates = 0; const note = (nom, vu, bon) => { if (bon === false) rates++; console.log(`${bon === undefined ? '   ' : bon ? 'OK ' : 'NON'} ${nom} : ${vu}`); };
 let depuis = 0; const dits = async () => (await (await fetch(`${B}/__compteurs?id=appareil`)).json()).filter((c) => c.t >= depuis);
 const dit = async () => (await dits()).map((c) => `${c.e} (${c.p})`).join(', ') || 'aucun'; const compte = async (e, p) => (await dits()).filter((c) => c.e === e && (!p || c.p === p)).length;
-const chercher = async (texte, fois = 14) => { for (let i = 0; i < fois; i++) { const x = ecran(); const c = bornes(texte, x); if (c) return c; const ok = bornes(/text="(Accept &amp; continue|Use without an account|No thanks|Got it|Skip|No, thanks|Wait)"/, x); if (ok) sh(`input tap ${ok.join(' ')}`); await dors(1000); } return null; };
-const ouvrir = async (chemin) => { sh('input keyevent 3'); sh('am force-stop com.android.chrome'); await dors(700); depuis = Date.now(); sh(`am start -a android.intent.action.VIEW -d '${B}${chemin}' com.android.chrome`); };
+const chercher = async (texte, fois = 14) => { for (let i = 0; i < fois; i++) { const x = ecran(); const c = bornes(texte, x); if (c) return c; const ok = bornes(/text="(Accept &amp; continue|Use without an account|No thanks|Got it|Skip|No, thanks|Wait|Accepter et continuer|Utiliser sans compte|Non merci|Non, merci|Ignorer)"/, x); if (ok) sh(`input tap ${ok.join(' ')}`); await dors(1000); } return null; };
+const ouvrir = async (chemin, chaud) => { if (!chaud) { sh('input keyevent 3'); sh('am force-stop com.android.chrome'); await dors(700); } depuis = Date.now(); sh(`am start -a android.intent.action.VIEW -d '${B}${chemin}' com.android.chrome`); };
 const toucher = async (c, duree = 7000) => { const t0 = Date.now(); sh(`input tap ${c.join(' ')}`); const vus = []; let avant = ''; while (Date.now() - t0 < duree) { const d = devant(); if (d !== avant) { vus.push(`${d} à ${((Date.now() - t0) / 1000).toFixed(1)} s`); avant = d; } await dors(150); } note("à l'écran", vus.join(' → ')); return avant; };
 note('écran', (sh('wm size').match(/\d+x\d+/) || ['?'])[0]); note('le site sur le téléphone', adb('reverse', 'tcp:3000', 'tcp:3000').trim());
-sh(`'echo "_ --disable-fre --no-first-run --no-default-browser-check --disable-features=Translate,TranslateUI" > /data/local/tmp/chrome-command-line'`); sh('am set-debug-app --persistent com.android.chrome');
+sh(`'echo "_ --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'`); sh('am set-debug-app --persistent com.android.chrome');
+// Chrome en français, comme chez un lecteur : en anglais, il pose sa barre « Traduire » sur le bas de la page.
+sh('cmd locale set-app-locales com.android.chrome --locales fr-FR'); note('Chrome parle', sh('cmd locale get-app-locales com.android.chrome').trim());
 const DORE = /Dans l.appli, sur/, PLAY = /Puis touchez/, PLUS_TARD = /Plus tard, je visite/, PASSER = /text="Passer"|content-desc="Passer"/;
 await ouvrir('/appli'); await chercher(PLAY); // Chrome est réveillé.
 // 1. La fenêtre (filmée), le bouton doré, le vrai Google Play, le retour.
-const film = spawn('adb', ['shell', 'screenrecord', '--time-limit', '7', '--size', '540x1200', '/sdcard/accueil.mp4'], { stdio: 'ignore' }); await dors(500);
-await ouvrir('/'); await new Promise((r) => film.on('exit', r)); await dors(500); adb('pull', '/sdcard/accueil.mp4', `${S}/accueil.mp4`); let c = await chercher(DORE); photo('1-fenetre'); note('1. la fenêtre', c, !!c);
+const film = spawn('adb', ['shell', 'screenrecord', '--time-limit', '9', '--size', '540x1200', '/sdcard/accueil.mp4'], { stdio: 'ignore' }); await dors(500);
+await ouvrir('/', true); await new Promise((r) => film.on('exit', r)); await dors(500); adb('pull', '/sdcard/accueil.mp4', `${S}/accueil.mp4`); let c = await chercher(DORE); photo('1-fenetre'); note('1. la fenêtre', c, !!c);
 if (c) {
   await dors(6000); photo('1-site-pret'); note('1. comptés', await dit(), (await compte('vue')) === 1 && (await compte('invitation_vue')) === 1 && !(await compte('erreur_js')));
   c = (await chercher(DORE)) || c; const d = await toucher(c); photo('1-google-play'); note("1. l'appli Google Play est devant", d, d.startsWith('com.android.vending/')); note('1. comptés', await dit(), (await compte('invitation_play')) === 1 && (await compte('invitation_play_parti')) === 1);
