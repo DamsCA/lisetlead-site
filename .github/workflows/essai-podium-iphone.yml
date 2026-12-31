@@ -1,0 +1,116 @@
+name: Essai de la story du podium, iPhone simule
+
+# ESSAI seulement : la vraie appli de l'App Store, passee au simulateur, avec les ecrans pas encore publies, au matin du 1er janvier.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-podium-iphone.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-podium-iphone
+  cancel-in-progress: true
+env:
+  RUN: '51773087863'
+  ECRANS: '52975778580'
+jobs:
+  iphone:
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: macos-15, modele: 'iPhone SE (3rd generation)', type: 'iPhone-SE-3rd-generation' }
+          - { mac: macos-26, modele: '', type: '' }
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: l'appli de l'App Store, passee au simulateur, et les nouveaux ecrans
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p sortie; gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n lisetlead-ios -D recu
+          gh run download "$ECRANS" -R "$GITHUB_REPOSITORY" -n ecrans-ios -D paquet; ls -la paquet
+          unzip -q "$(find recu -name '*.ipa' | head -1)" -d ipa
+          A="$(ls -d ipa/Payload/*.app | head -1)"; mv "$A" appli.app; A=appli.app
+          rm -rf $A/PlugIns $A/_CodeSignature $A/SC_Info $A/embedded.mobileprovision
+          plutil -extract CFBundleShortVersionString raw $A/Info.plist
+          plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' $A/Info.plist
+          plutil -replace DTPlatformName -string iphonesimulator $A/Info.plist
+          find $A -type f | while IFS= read -r f; do
+            file -b "$f" | grep -q Mach-O || continue
+            min=$(vtool -show-build "$f" | awk '/minos/{print $2; exit}'); sdk=$(vtool -show-build "$f" | awk '/ sdk/{print $2; exit}')
+            vtool -set-build-version 7 "$min" "$sdk" -replace -output /tmp/un "$f" && cp /tmp/un "$f" && chmod +x "$f"
+          done
+          [ -d $A/Frameworks ] && find $A/Frameworks -maxdepth 1 -mindepth 1 -exec codesign -f -s - {} \;
+          codesign -f -s - $A
+      - name: le matin du 1er janvier
+        env:
+          MODELE: ${{ matrix.modele }}
+          TYPE: ${{ matrix.type }}
+        run: |
+          set +e -uo pipefail
+          S=$PWD/sortie; A=appli.app; P=$PWD/paquet; V=$(ls paquet | sed -n 's/^ios-\([0-9]*\)\.zip$/\1/p')
+          B=$(plutil -extract CFBundleIdentifier raw $A/Info.plist); X=$(plutil -extract CFBundleExecutable raw $A/Info.plist)
+          contient() { [ "$(grep -c -- "$1")" -gt 0 ]; }
+          dit() { echo "$(date -u +%H:%M:%S) $*" | tee -a "$S/resume.txt"; }
+          mono() { python3 -c 'import time; print(int(time.monotonic()))'; }
+          ecart=$(( $(date +%s) - $(mono) ))
+          remettre_l_heure() { sudo date -u "$(date -u -r $(( ecart + $(mono) )) +%m%d%H%M%Y.%S)" >/dev/null; }
+          # Le faux lisetlead.com, avec un certificat que ce telephone simule accepte.
+          printf '[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=Essai\n[v3]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > ca.cnf
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 60 -sha256 -config ca.cnf 2>/dev/null
+          printf '[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=lisetlead.com\n' > s.cnf; openssl req -newkey rsa:2048 -nodes -keyout s.key -out s.csr -config s.cnf 2>/dev/null
+          printf 'subjectAltName=DNS:lisetlead.com\nextendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature,keyEncipherment\nbasicConstraints=CA:FALSE\n' > s.ext
+          openssl x509 -req -in s.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out s.pem -days 60 -sha256 -extfile s.ext 2>/dev/null; dit "certificat : $?"
+          sudo "$(which node)" outils-essai/podium/serveur.mjs "$P" "$S/serveur.txt" > "$S/serveur-erreurs.txt" 2>&1 &
+          id=$(python3 - <<'PY'
+          import json, os, subprocess, sys
+          d = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))['devices']
+          v = lambda n: [int(p) for p in n.split('iOS-')[1].split('-')]
+          k = max((k for k in d if 'iOS' in k and d[k]), key=v); m, t = os.environ['MODELE'], os.environ['TYPE']
+          l = [x for x in d[k] if (x['name'] == m if m else x['name'].startswith('iPhone'))]
+          l.sort(key=lambda x: ('e' not in x['name'][6:], 'Pro' in x['name'], 'Max' in x['name'], x['name']))
+          i = l[0]['udid'] if l else subprocess.check_output(['xcrun', 'simctl', 'create', 'essai', 'com.apple.CoreSimulator.SimDeviceType.' + t, k], text=True).strip()
+          sys.stderr.write(k + ' ' + (l[0]['name'] if l else m) + '\n'); print(i)
+          PY
+          ) 2>"$S/appareil.txt"
+          dit "$(cat "$S/appareil.txt")"
+          xcrun simctl bootstatus "$id" -b | tail -1
+          xcrun simctl spawn "$id" defaults write "Apple Global Domain" AppleLanguages -array fr-FR; xcrun simctl spawn "$id" defaults write "Apple Global Domain" AppleLocale fr_FR
+          xcrun simctl keychain "$id" add-root-cert ca.pem; dit "certificat accepte par le telephone : $?"
+          xcrun simctl install "$id" $A; dit "installation : $?"
+          printf '127.0.0.1 lisetlead.com\n::1 lisetlead.com\n' | sudo tee -a /etc/hosts >/dev/null; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 2
+          D=$(xcrun simctl get_app_container "$id" "$B" data)
+          journal() { find "$D/Library" -name '*.log' -exec cat {} + 2>/dev/null; }
+          # 1. Les ecrans de l'App Store ; les nouveaux arrivent comme chez un lecteur.
+          xcrun simctl launch --terminate-running-process "$id" "$B" >/dev/null; for t in $(seq 1 45); do sleep 1; journal | contient "$V is here" && break; done; sleep 3
+          xcrun simctl io "$id" screenshot "$S/00-avant.png" >/dev/null 2>&1; xcrun simctl terminate "$id" "$B"; sleep 2
+          E=$(find "$D" -type d -name ecrans | head -1)
+          if journal | contient "$V is here"; then dit "les nouveaux ecrans sont arrives tout seuls, en $t s"; else
+            dit "pas arrives seuls : $(journal | grep -a 'screens:' | tail -2 | tr '\n' ' ')"
+            cp "$P/ios-$V.zip" "$E/$V.zip"; cp "$P/ios-$V.zip.sig" "$E/$V.sig"; printf '{"nouvelle":%s}' "$V" > "$E/carnet.json"; dit "poses a la main dans $(basename "$E")"; fi
+          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100'); INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-mois', X'7B002200760022003A0031002C0022006900640022003A0022006500730073006100690022007D00');"; dit "accueil deja vu : $?"; done
+          # 2. Le 1er janvier a 8 h (UTC) : la story doit s'ouvrir seule, puis avancer seule.
+          sudo systemsetup -setusingnetworktime off >/dev/null 2>&1; sudo date -u 010108002027.00 >/dev/null; dit "le telephone croit etre le $(date -u '+%d/%m/%Y %H:%M')"
+          xcrun simctl launch --terminate-running-process "$id" "$B" >/dev/null; m=$(mono)
+          for k in $(seq -w 1 95); do xcrun simctl io "$id" screenshot --type=jpeg "$S/film-$k-$(( $(mono) - m ))s.jpg" >/dev/null 2>&1; sleep 0.35; [ $(( $(mono) - m )) -gt 66 ] && break; done
+          xcrun simctl terminate "$id" "$B"; sleep 2
+          # 3. Rouverte : elle ne doit pas revenir toute seule.
+          xcrun simctl launch "$id" "$B" >/dev/null; sleep 14; xcrun simctl io "$id" screenshot "$S/rouverte.png" >/dev/null 2>&1; xcrun simctl terminate "$id" "$B"; sleep 2
+          # 4. Un lecteur qui n'a rien gagne : elle va seule jusqu'au dernier ecran.
+          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do dit "ce que l'appli a retenu : $(sqlite3 "$f" "select key from ItemTable where key like 'lel-bilan%'")"; sqlite3 "$f" "DELETE FROM ItemTable WHERE key='lel-bilan-vu'"; done; touch autre
+          xcrun simctl launch "$id" "$B" >/dev/null; m=$(mono)
+          for k in $(seq -w 1 70); do xcrun simctl io "$id" screenshot --type=jpeg "$S/lecteur-$k-$(( $(mono) - m ))s.jpg" >/dev/null 2>&1; sleep 0.6; [ $(( $(mono) - m )) -gt 66 ] && break; done
+          xcrun simctl terminate "$id" "$B"
+          remettre_l_heure; dit "heure remise : $(date -u '+%d/%m/%Y %H:%M:%S')"
+          journal > "$S/journal.txt"; journal | grep -a "screens:" | tail -6 | while IFS= read -r l; do dit "    $l"; done
+          cp "$HOME/Library/Logs/DiagnosticReports/$X"*.ips "$S/" 2>/dev/null; grep -c "defi/bilan 200" "$S/serveur.txt" | sed 's/^/demandes de la story au serveur : /' | tee -a "$S/resume.txt"
+          sudo chown -R "$(whoami)" "$S"; journal | contient "screens: $V\$" && dit "OK : les nouveaux ecrans ont servi" || { dit "NON : pas les nouveaux ecrans"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: podium-${{ matrix.mac }}
+          path: sortie
+          retention-days: 7
