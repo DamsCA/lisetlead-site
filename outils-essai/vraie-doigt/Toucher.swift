@@ -178,44 +178,57 @@ final class Toucher: XCTestCase {
     note("FIN")
   }
 
-  // Un appui pendant que le site se dessine derrière la fenêtre est-il perdu ? Dans l'appli d'essai (Vide.swift), sans rien compter :
-  // une page neuve à chaque fois, un seul appui, de plus en plus tard, sans puis avec le rattrapage.
-  func testRafale() {
+  // L'appli d'essai (Vide.swift), sur la page d'accueil, avec la place des boutons demandés. Rien n'est compté.
+  func appliDEssai(_ mots: [(String, String)]) -> (XCUIApplication, [(String, CGPoint)]) {
     let app = XCUIApplication()
     app.launchEnvironment["ESSAI_BASE"] = base
     app.launch()
     _ = app.buttons["suivant"].waitForExistence(timeout: 30)
     app.buttons["suivant"].tap()
     var points: [(String, CGPoint)] = []
-    let fin = Date(timeIntervalSinceNow: 60)
-    while points.count < 2 && Date() < fin {
+    let fin = Date(timeIntervalSinceNow: 90)
+    while points.count < mots.count && Date() < fin {
       dors(1)
       points = []
       let l = lire(app)
-      for (nom, mot) in [("plus-tard", "je visite d’abord"), ("dore", "Recevoir mes 3 livres offerts")] {
-        if let v = l.first(where: { $0.nom.contains(mot) && $0.cadre.width > 30 }) { points.append((nom, CGPoint(x: v.cadre.midX, y: v.cadre.midY))) }
+      for (nom, mot) in mots {
+        if let v = l.first(where: { ($0.nom == mot || (mot.count > 8 && $0.nom.contains(mot))) && $0.cadre.width > 30 }) { points.append((nom, CGPoint(x: v.cadre.midX, y: v.cadre.midY))) }
       }
     }
     dors(3)
+    return (app, points)
+  }
+
+  // Une page neuve, un seul appui après `d` secondes, puis ce que la page en a reçu.
+  func unAppui(_ app: XCUIApplication, _ mode: String, _ nom: String, _ p: CGPoint, _ d: Double, _ duree: Double) {
+    app.buttons[mode].tap()
+    let t = Date()
+    dors(d)
+    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).tap()
+    let appui = Date().timeIntervalSince(t)
+    dors(max(1, duree - Date().timeIntervalSince(t)))
+    app.buttons["relever"].tap()
+    dors(0.6)
+    note("RAFALE \(mode) \(nom) \(d) (appui avant \(String(format: "%.1f", appui)) s) : \(app.staticTexts["journal"].label)")
+  }
+
+  // L'iPhone oublie chaque clic, exprès : chaque bouton doit marcher quand même.
+  func testPerdu() {
+    let (app, points) = appliDEssai([("plus-tard", "je visite d’abord"), ("dore", "Recevoir mes 3 livres offerts"), ("email", "E-mail"), ("apple", "Apple"), ("google", "Google"), ("croix", "Fermer")])
+    photo("perdu")
+    note("perdu : \(points)")
+    for (nom, p) in points { unAppui(app, "perdu", nom, p, vrai ? 3 : 10, vrai ? 7 : 18) }
+    note("RAFALE FIN PERDU")
+  }
+
+  // Un appui pendant que le site se dessine derrière la fenêtre est-il perdu ? De plus en plus tard, un seul appui par page.
+  // Le 31/12, iPhone SE sous iOS 26.3 : doigt levé 0,1 s après l'arrivée du site, clic oublié par l'iPhone.
+  func testRafale() {
+    let (app, points) = appliDEssai([("plus-tard", "je visite d’abord"), ("dore", "Recevoir mes 3 livres offerts")])
     photo("rafale")
     note("rafale : \(points)")
-    let delais: [Double] = vrai ? [0, 0.25, 0.5, 0.75, 1, 1.3, 1.7, 2.2, 3] : [0, 1.5, 3, 5, 8]
-    let duree: Double = vrai ? 6 : 16
-    for mode in ["suivant", "rattrapage"] {
-      for (nom, p) in points {
-        for d in delais {
-          app.buttons[mode].tap()
-          let t = Date()
-          dors(d)
-          app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).tap()
-          let appui = Date().timeIntervalSince(t)
-          dors(max(1, duree - Date().timeIntervalSince(t)))
-          app.buttons["relever"].tap()
-          dors(0.6)
-          note("RAFALE \(mode) \(nom) \(d) (appui avant \(String(format: "%.1f", appui)) s) : \(app.staticTexts["journal"].label)")
-        }
-      }
-    }
+    let delais: [Double] = vrai ? Array(stride(from: 0.0, through: 1.1, by: 0.1)) : [0, 1.5, 3, 5, 8]
+    for d in delais { for (nom, p) in points { unAppui(app, "suivant", nom, p, d, vrai ? 5 : 16) } }
     photo("rafale-fin")
     note("RAFALE FIN")
   }
