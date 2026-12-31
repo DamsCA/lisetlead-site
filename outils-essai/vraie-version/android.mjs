@@ -1,6 +1,6 @@
 // Sur un Android qui a le vrai Google Play : la vraie version du site, de la fenêtre d'accueil jusqu'à la fiche de l'appli (servir.sh doit tourner).
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 const S = 'sortie/android'; fs.mkdirSync(S, { recursive: true }); const B = 'http://localhost:3000';
 const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 40000 }); return (r.stdout || '') + (r.stderr || ''); };
 const sh = (c) => adb('shell', c); const dors = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -15,11 +15,12 @@ const chercher = async (texte, fois = 14) => { for (let i = 0; i < fois; i++) { 
 const ouvrir = async (chemin) => { sh('input keyevent 3'); sh('am force-stop com.android.chrome'); await dors(700); depuis = Date.now(); sh(`am start -a android.intent.action.VIEW -d '${B}${chemin}' com.android.chrome`); };
 const toucher = async (c, duree = 7000) => { const t0 = Date.now(); sh(`input tap ${c.join(' ')}`); const vus = []; let avant = ''; while (Date.now() - t0 < duree) { const d = devant(); if (d !== avant) { vus.push(`${d} à ${((Date.now() - t0) / 1000).toFixed(1)} s`); avant = d; } await dors(150); } note("à l'écran", vus.join(' → ')); return avant; };
 note('écran', (sh('wm size').match(/\d+x\d+/) || ['?'])[0]); note('le site sur le téléphone', adb('reverse', 'tcp:3000', 'tcp:3000').trim());
-sh(`'echo "_ --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'`); sh('am set-debug-app --persistent com.android.chrome');
+sh(`'echo "_ --disable-fre --no-first-run --no-default-browser-check --disable-features=Translate,TranslateUI" > /data/local/tmp/chrome-command-line'`); sh('am set-debug-app --persistent com.android.chrome');
 const DORE = /Dans l.appli, sur/, PLAY = /Puis touchez/, PLUS_TARD = /Plus tard, je visite/, PASSER = /text="Passer"|content-desc="Passer"/;
 await ouvrir('/appli'); await chercher(PLAY); // Chrome est réveillé.
-// 1. La fenêtre, le bouton doré, le vrai Google Play, le retour.
-await ouvrir('/'); await dors(2500); photo('1-a-2-5-s'); let c = await chercher(DORE); photo('1-fenetre'); note('1. la fenêtre', c, !!c);
+// 1. La fenêtre (filmée), le bouton doré, le vrai Google Play, le retour.
+const film = spawn('adb', ['shell', 'screenrecord', '--time-limit', '7', '--size', '540x1200', '/sdcard/accueil.mp4'], { stdio: 'ignore' }); await dors(500);
+await ouvrir('/'); await new Promise((r) => film.on('exit', r)); await dors(500); adb('pull', '/sdcard/accueil.mp4', `${S}/accueil.mp4`); let c = await chercher(DORE); photo('1-fenetre'); note('1. la fenêtre', c, !!c);
 if (c) {
   await dors(6000); photo('1-site-pret'); note('1. comptés', await dit(), (await compte('vue')) === 1 && (await compte('invitation_vue')) === 1 && !(await compte('erreur_js')));
   c = (await chercher(DORE)) || c; const d = await toucher(c); photo('1-google-play'); note("1. l'appli Google Play est devant", d, d.startsWith('com.android.vending/')); note('1. comptés', await dit(), (await compte('invitation_play')) === 1 && (await compte('invitation_play_parti')) === 1);

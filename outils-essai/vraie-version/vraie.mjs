@@ -1,7 +1,9 @@
 // La vraie version du site, dans les moteurs de Safari et de Chrome : la fenêtre d'accueil de bout en bout (servir.sh doit tourner).
 //   NOM=pw MOTEURS="chromium webkit" node vraie.mjs
 import * as pw from 'playwright';
+import http from 'node:http';
 import { mkdirSync } from 'node:fs';
+const lire = (u) => new Promise((ok, non) => http.get(u, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => ok(JSON.parse(d))); }).on('error', non)); // l'image d'iOS 15.4 n'a pas fetch
 const { NOM = 'pw', MOTEURS = 'chromium webkit', BASE: B = 'http://localhost:3000', SEULS = '' } = process.env;
 const S = `sortie/${NOM}`; mkdirSync(S, { recursive: true });
 const UA = {
@@ -31,12 +33,14 @@ for (const m of MOTEURS.split(' ')) {
     await c.addInitScript(() => { new MutationObserver(() => { if (document.querySelector('lel-accueil')) window.__vue = true; }).observe(document, { childList: true, subtree: true }); });
     if (avant) await c.addInitScript(avant);
     const p = await c.newPage(); p.fautes = []; p.dehors = []; p.id = id; p.nom = nom;
-    p.on('pageerror', (e) => p.fautes.push(`page ${String(e).slice(0, 160)}`)); p.on('console', (x) => { if (x.type() === 'error' && /react|hydrat|removeChild|insertBefore|did not match/i.test(x.text())) p.fautes.push(`console ${x.text().slice(0, 200)}`); });
+    // Playwright bloque la mémoire hors ligne du site (serviceWorkers), dont l'outil se plaint alors de « waiting » : pas une faute du site.
+    const vraie = (x) => sw || !/waiting/.test(x);
+    p.on('pageerror', (e) => vraie(String(e)) && p.fautes.push(`page ${String(e).slice(0, 160)}`)); p.on('console', (x) => { if (x.type() === 'error' && /react|hydrat|removeChild|insertBefore|did not match/i.test(x.text())) p.fautes.push(`console ${x.text().slice(0, 200)}`); });
     await c.route(/apps\.apple\.com|play\.google\.com|accounts\.google\.com|appleid\.apple\.com|supabase\.co/, (r) => { const u = r.request().url(); if (r.request().isNavigationRequest()) { p.dehors.push(u); return m === 'chromium' ? r.fulfill({ status: 204 }) : r.abort(); } return r.abort(); });
     if (retard) await c.route(/_next\/static\/.*\.js/, async (r) => { await pause(retard); await r.continue().catch(() => {}); });
     const t0 = Date.now(); await p.goto(B + chemin, { waitUntil: 'commit' }); p.t0 = t0;
     p.photo = (x) => p.screenshot({ path: `${S}/${m}-${nom}-${x}.png` }).catch(() => {});
-    p.voir = () => p.evaluate(etat); p.compte = async () => (await (await fetch(`${B}/__compteurs?id=${id}`)).json()).map((x) => x.e);
+    p.voir = () => p.evaluate(etat); p.compte = async () => (await lire(`${B}/__compteurs?id=${id}`)).filter((x) => x.e !== 'erreur_js' || vraie(x.p)).map((x) => x.e);
     p.fenetre = async (ms = 25000) => { await p.waitForSelector('lel-accueil .fenetre', { state: 'visible', timeout: ms }); return Date.now() - t0; };
     p.pret = async (ms = 60000) => { await p.waitForFunction(() => { const a = document.querySelector('lel-accueil'); return a && !/attend/.test(a.className); }, null, { timeout: ms }); return Date.now() - t0; };
     p.fin = () => c.close(); return p;
@@ -59,14 +63,14 @@ for (const m of MOTEURS.split(' ')) {
   }]);
   // 2. Avant que le site soit là (ses programmes arrivent 6 s plus tard).
   travaux.push(['tot-plus-tard', async (nom) => {
-    const p = await ouvrir(nom, 'iphone', '/', { retard: 1500 }); await p.fenetre(); await pause(700); await p.click('lel-accueil .plus-tard'); await pause(700); const e = await p.voir(); await p.photo('1-on-attend');
+    const p = await ouvrir(nom, 'iphone', '/', { retard: 6000 }); await p.fenetre(); await pause(700); await p.click('lel-accueil .plus-tard'); await pause(700); const e = await p.voir(); await p.photo('1-on-attend');
     note(`${m} fermée avant le site : on attend`, `${e.classes}, message ${e.attente}`, /fermee/.test(e.classes) && /attend/.test(e.classes) && e.attente === 'flex');
     await p.waitForSelector(TOUR, { timeout: 90000 }); await pause(1000); const f = await p.voir(); await p.photo('2-visite-guidee'); const k = await p.compte();
     note(`${m} puis la visite guidée`, `${f.combien} fenêtre, visite ${f.tour}, ${k.join(' ')}`, f.combien === 0 && f.tour && fois(k, 'vue') === 1 && fois(k, 'invitation_vue') === 1 && fois(k, 'invitation_fermee') === 1); note(`${m} tôt, erreurs`, p.fautes.join(' | ') || 'aucune', !p.fautes.length); await p.fin();
   }]);
   for (const [qui, geste, attendu] of [['android', 'google', 'accounts.google.com'], ['iphone', 'apple', 'appleid.apple.com']]) travaux.push([`tot-${geste}`, async (nom) => {
-    const p = await ouvrir(nom, qui, '/', { retard: 1500 }); await p.fenetre(); await pause(600); await p.click(`lel-accueil [data-geste="${geste}"]`); await pause(300); const e = await p.voir(); await p.photo('1-roue'); const avant = p.dehors.length;
-    for (let i = 0; i < 180 && !p.dehors.length; i++) await pause(500); const k = await p.compte(); note(`${m} ${geste} touché avant le site`, `roue ${e.occupe}, puis ${(p.dehors[0] || 'rien').slice(0, 60)}`, e.occupe && !avant && (p.dehors[0] || '').includes(attendu) && p.dehors.length === 1 && fois(k, `invitation_${geste}`) === 1); await p.fin();
+    const p = await ouvrir(nom, qui, '/', { retard: 6000 }); await p.fenetre(); await pause(600); await p.click(`lel-accueil [data-geste="${geste}"]`); await pause(300); const e = await p.voir(); await p.photo('1-roue'); const avant = p.dehors.length;
+    for (let i = 0; i < 180 && !p.dehors.length; i++) await pause(500); await pause(500); const k = await p.compte(); note(`${m} ${geste} touché avant le site`, `roue ${e.occupe}, puis ${(p.dehors[0] || 'rien').slice(0, 60)}, ${avant} avant, ${k.join(' ')}`, e.occupe && !avant && (p.dehors[0] || '').includes(attendu) && p.dehors.length === 1 && fois(k, `invitation_${geste}`) === 1); await p.fin();
   }]);
   // 3. Les chemins vers l'extérieur, le site prêt.
   for (const [qui, choix, attendu, compte] of [['iphone', '.or .bouton', 'apps.apple.com', 'invitation_app_store'], ['android', '.or .bouton', 'play.google.com', 'invitation_play'], ['android', '[data-geste="google"]', 'accounts.google.com', 'invitation_google'], ['ordinateur', '[data-geste="apple"]', 'appleid.apple.com', 'invitation_apple']]) travaux.push([`vers-${compte}`, async (nom) => {
@@ -82,7 +86,7 @@ for (const m of MOTEURS.split(' ')) {
     await p.goBack({ waitUntil: 'commit' }); await p.fenetre(); await pause(4500); const e = await p.voir(); await p.photo('2-retour'); note(`${m} E-mail → l'inscription → retour`, `${e.chemin}, ${e.combien} fenêtre, ${k.filter((x) => /invit/.test(x)).join(' ')}`, e.combien === 1 && fois(k, 'invitation_email') === 1); await p.fin();
   }]);
   travaux.push(['par-inscription', async (nom) => {
-    const p = await ouvrir(nom, 'android', '/auth?inscription=1&redirect=/library'); await p.waitForSelector('input[type=email]', { timeout: 40000 }); const a = await p.voir(); await p.click('button[aria-label="Retour"], button[aria-label="Go Back"], button[aria-label="Revenir en arrière"]', { timeout: 9000 }); await p.waitForURL('**/library**', { timeout: 20000 });
+    const p = await ouvrir(nom, 'android', '/auth?inscription=1&redirect=/library'); await p.waitForSelector('input[type=email]', { timeout: 40000 }); const a = await p.voir(); await pause(1500); await p.click('button.fixed.left-6', { timeout: 9000 }); await p.waitForURL('**/library**', { timeout: 20000 });
     await p.fenetre(30000); await pause(1200); const e = await p.voir(); await p.photo('1-bibliotheque'); const k = await p.compte(); note(`${m} de l'inscription à la bibliothèque, sans rechargement`, `avant ${a.combien}, après ${e.combien} (${e.classes}), ${k.join(' ')}`, a.combien === 0 && e.combien === 1 && !/attend/.test(e.classes) && fois(k, 'invitation_vue') === 1 && fois(k, 'vue') === 2 && !p.fautes.length); if (p.fautes.length) note(nom, p.fautes.join(' | ')); await p.fin();
   }]);
   // 5. Qui ne doit pas la voir, et le visage « sur le site ».
@@ -92,8 +96,17 @@ for (const m of MOTEURS.split(' ')) {
     const p = await ouvrir(nom, 'iphone', '/?site=1'); await p.fenetre(); await p.pret(); await pause(600); const e = await p.voir(); await p.photo('1'); await p.goto(`${B}/`, { waitUntil: 'commit' }); await p.fenetre(); const f = await p.voir(); note(`${m} « lire sur le site » : l'inscription d'abord, et ça reste`, `${e.titre} / ${f.titre}`, /sur le site/.test(e.titre) && /site/.test(e.classes) && /sur le site/.test(f.titre)); await p.fin();
   }]);
   travaux.push(['library', async (nom) => { const p = await ouvrir(nom, 'android', '/library'); const t = await p.fenetre(); await p.pret(); await pause(2500); const e = await p.voir(); note(`${m} /library aussi`, `${t} ms, ${e.combien}`, e.combien === 1); await p.fin(); }]);
+  // La page des statistiques de Damien, avec des chiffres d'essai : les nouvelles étapes.
+  if (m === 'chromium') for (const qui of ['android', 'ordinateur']) travaux.push([`stats-${qui}`, async (nom) => {
+    const p = await ouvrir(nom, qui, '/robots.txt', { avant: () => { localStorage.setItem('token', 'x'); localStorage.setItem('user', '{"id":"x"}'); } }); const j = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+    const faux = { jours: 7, entonnoir: { visiteurs: 120, invitation: 64, clic: 21, inscrits: 12 }, boutiques: { touchees: 18, ouvertes: 15 }, par_jour: j.map((jour, i) => ({ jour, visiteurs: 20 + 7 * i, clics_inscription: 3 + i, inscriptions: 1 + i })), inscrits: [], provenances: [{ provenance: 'TikTok', visiteurs: 40 }], appareils: [{ appareil: 'iPhone', visiteurs: 60 }], pays: [{ pays: 'FR', visiteurs: 70 }], argent: { abonnes: 0, encaisse: 0, abonnements: [], paiements: [] },
+      derniers: ['invitation_vue', 'invitation_app_store', 'invitation_app_store_parti', 'invitation_play_parti', 'invitation_page_appli', 'appli_qr', 'invitation_google', 'invitation_email', 'fr_page_vue', 'fr_commander_haut'].map((evenement, i) => ({ heure: `2026-12-31T03:${10 + i}:00Z`, evenement, chemin: '/', provenance: 'TikTok', appareil: 'iPhone', pays: 'FR' })) };
+    await p.context().route('**/api/stats/resume**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(faux) })); await p.goto(`${B}/stats`, { waitUntil: 'commit' });
+    await p.waitForSelector('text=Sont allés vers l’appli', { timeout: 40000 }); await pause(1200); const t = await p.evaluate(() => document.body.innerText); await p.screenshot({ path: `${S}/${m}-${nom}.png`, fullPage: true });
+    note(`${m} ${nom}`, (t.match(/Visiteurs[\s\S]{0,220}Se sont inscrits[^\n]*/i) || [t.slice(0, 200)])[0].replace(/\s+/g, ' '), /pour 15 d’entre eux/.test(t.replace(/\s+/g, ' ')) && /a scanné le code/.test(t)); await p.fin();
+  }]);
   if (m === 'chromium') travaux.push(['service', async (nom) => {
-    const p = await ouvrir(nom, 'android', '/', { sw: true }); await p.fenetre(); await p.pret(); await pause(5000); const c = p.context(); const q = await c.newPage(); await q.goto(`${B}/library`, { waitUntil: 'commit' }); await q.waitForSelector('lel-accueil .fenetre', { state: 'visible', timeout: 20000 }); await pause(5000); const e = await q.evaluate(etat); note(`${m} deuxième visite, le site gardé en mémoire`, e.combien, e.combien === 1); await p.fin();
+    const p = await ouvrir(nom, 'android', '/', { sw: true }); await p.fenetre(); await p.pret(); await pause(5000); const c = p.context(); const q = await c.newPage(); await q.goto(`${B}/library`, { waitUntil: 'commit' }); await q.waitForSelector('lel-accueil .fenetre', { state: 'visible', timeout: 20000 }); await pause(5000); const e = await q.evaluate(etat); note(`${m} deuxième visite, le site gardé en mémoire`, `${e.combien}, erreurs ${p.fautes.join(' | ') || 'aucune'}`, e.combien === 1 && !p.fautes.length); await p.fin();
   }]);
   const file = [...travaux]; await Promise.all([0, 1, 2].map(async () => { while (file.length) { const [nom, f] = file.shift(); await faire(nom, f); } })); await nav.close();
 }

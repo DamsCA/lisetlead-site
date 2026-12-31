@@ -9,8 +9,9 @@ xcrun simctl openurl "$id" "$B/appli"; sleep 22; photo 0-safari-reveille
 xcrun simctl openurl "$id" "$B/?v=2"
 xcrun simctl io "$id" recordVideo --codec h264 --force "$S/accueil.mp4" & film=$!; for i in 01 02 03 04 05 06 08 10 12 14 16; do sleep 1; photo "1-accueil-$i"; done; sleep 6; photo 1-accueil-site-pret; kill -INT $film; wait $film
 avconvert --source "$S/accueil.mp4" --output "$S/accueil-petit.mp4" --preset Preset960x540 --replace > /dev/null 2>&1; rm -f "$S/accueil.mp4"
-xcrun simctl openurl "$id" "$B/?n=iphoneTikTok"; sleep 16; photo 2-tiktok
-xcrun simctl openurl "$id" "$B/?site=1"; sleep 16; photo 3-sur-le-site
+xcrun simctl openurl "$id" "$B/?n=iphoneTikTok"; sleep 12; photo 2-tiktok
+xcrun simctl openurl "$id" "$B/?site=1"; sleep 12; photo 3-sur-le-site
+sudo safaridriver --enable 2>/dev/null || true; IPHONE="$id" node safari.mjs; gestes=$?
 curl -s "$B/__compteurs" | python3 -c "
 import json,sys
-c=json.load(sys.stdin); print(' '.join(x['e']+x['p'] for x in c)); e=[x for x in c if x['e']=='erreur_js']; print('erreurs', e); v=sum(x['e']=='invitation_vue' for x in c); print('fenêtre vue', v, 'fois'); sys.exit(1 if e or v<3 else 0)"
+c=json.load(sys.stdin); print(' '.join(x['e']+x['p'] for x in c)); e=[x for x in c if x['e']=='erreur_js']; print('erreurs', e); v=sum(x['e']=='invitation_vue' for x in c); print('fenêtre vue', v, 'fois'); sys.exit(1 if e or v<3 else 0)" && exit $gestes
