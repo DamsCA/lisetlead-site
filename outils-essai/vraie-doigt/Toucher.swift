@@ -2,8 +2,7 @@ import XCTest
 
 // Dans le vrai Safari d'un iPhone, simulé (chez GitHub) ou prêté par Google (Firebase Test Lab) :
 // on touche la fenêtre d'accueil de lisetlead.com avec un doigt, comme un lecteur.
-// Rien n'est tapé dans une page de connexion. Sur le vrai site, la marque « lel-moi » est posée d'abord :
-// ces visites ne comptent pas dans l'audience.
+// Rien n'est tapé dans une page de connexion.
 final class Toucher: XCTestCase {
   let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
   let boutique = XCUIApplication(bundleIdentifier: "com.apple.AppStore")
@@ -98,33 +97,6 @@ final class Toucher: XCTestCase {
     return "?"
   }
 
-  // Ce qu'on tape dans la barre d'adresse.
-  func taper(_ t: String) -> Bool {
-    let barre = safari.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'TabBarItemTitle' OR label == 'Address' OR label == 'Adresse' OR identifier == 'URL'")).firstMatch
-    guard barre.waitForExistence(timeout: 15) else { note("pas de barre d'adresse : \(resume(safari))"); return false }
-    barre.tap()
-    dors(1.5)
-    ecarter()
-    let champ = safari.textFields.firstMatch
-    guard champ.waitForExistence(timeout: 8) else { note("pas de champ d'adresse : \(resume(safari))"); return false }
-    champ.typeText(t + "\n")
-    dors(2)
-    return true
-  }
-
-  // /stats n'envoie rien aux compteurs : on y pose la marque, puis on relit qu'elle y est.
-  func poserLaMarque() -> Bool {
-    ouvrir("/stats")
-    dors(8)
-    ecarter()
-    photo("avant-la-marque")
-    _ = taper("javascript:localStorage.setItem('lel-moi','1');document.body.innerHTML='<h1>marque '+localStorage.getItem('lel-moi')+' posee</h1>';void(0)")
-    let posee = attendre(["marque 1 posee"], 10) != nil
-    note("marque posée : \(posee)")
-    photo("marque")
-    return posee
-  }
-
   // La fenêtre d'accueil, dans un onglet neuf.
   func accueil(_ nom: String, _ chemin: String = "/") -> Bool {
     let t = Date()
@@ -159,12 +131,15 @@ final class Toucher: XCTestCase {
     if ok.exists { note("\(nom) : message de Safari « \(safari.alerts.firstMatch.label) »"); ok.tap(); dors(1) }
   }
 
-  func testToucher() {
-    var compte = false
-    if vrai { compte = !poserLaMarque() } else { ouvrir("/appli"); dors(6); ecarter(); photo("safari") }
-    // Si la marque n'a pas pris sur le vrai site, un seul passage : le bouton doré.
+  // Dans Safari même. Sur le vrai site, chaque passage compte comme une visite (rien ne permet de poser la marque :
+  // « Safari cannot run the script ») : le 31/12, un seul par iPhone, le bouton doré, App Store devant en 0,5 s.
+  func testToucher() throws {
+    try XCTSkipIf(vrai, "compterait des visites")
+    ouvrir("/appli")
+    dors(6)
+    ecarter()
+    photo("safari")
     if accueil("dore") { versLaBoutique("dore", ["Recevoir mes 3 livres offerts"]) }
-    if compte { note("la marque n'a pas pris : je m'arrête là"); return }
 
     if accueil("plus-tard"), let b = attendre(["je visite d’abord"], 5) {
       toucher(b)
@@ -200,8 +175,48 @@ final class Toucher: XCTestCase {
     dors(6)
     photo("appli")
     versLaBoutique("appli", ["Ouvrir l’App Store"])
-    // Chez GitHub, seulement pour savoir si cette façon de poser la marque marchera sur un vrai iPhone.
-    if !vrai { _ = poserLaMarque() }
     note("FIN")
+  }
+
+  // Un appui pendant que le site se dessine derrière la fenêtre est-il perdu ? Dans l'appli d'essai (Vide.swift), sans rien compter :
+  // une page neuve à chaque fois, un seul appui, de plus en plus tard, sans puis avec le rattrapage.
+  func testRafale() {
+    let app = XCUIApplication()
+    app.launchEnvironment["ESSAI_BASE"] = base
+    app.launch()
+    _ = app.buttons["suivant"].waitForExistence(timeout: 30)
+    app.buttons["suivant"].tap()
+    var points: [(String, CGPoint)] = []
+    let fin = Date(timeIntervalSinceNow: 60)
+    while points.count < 2 && Date() < fin {
+      dors(1)
+      points = []
+      let l = lire(app)
+      for (nom, mot) in [("plus-tard", "je visite d’abord"), ("dore", "Recevoir mes 3 livres offerts")] {
+        if let v = l.first(where: { $0.nom.contains(mot) && $0.cadre.width > 30 }) { points.append((nom, CGPoint(x: v.cadre.midX, y: v.cadre.midY))) }
+      }
+    }
+    dors(3)
+    photo("rafale")
+    note("rafale : \(points)")
+    let delais: [Double] = vrai ? [0, 0.25, 0.5, 0.75, 1, 1.3, 1.7, 2.2, 3] : [0, 1.5, 3, 5, 8]
+    let duree: Double = vrai ? 6 : 16
+    for mode in ["suivant", "rattrapage"] {
+      for (nom, p) in points {
+        for d in delais {
+          app.buttons[mode].tap()
+          let t = Date()
+          dors(d)
+          app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).tap()
+          let appui = Date().timeIntervalSince(t)
+          dors(max(1, duree - Date().timeIntervalSince(t)))
+          app.buttons["relever"].tap()
+          dors(0.6)
+          note("RAFALE \(mode) \(nom) \(d) (appui avant \(String(format: "%.1f", appui)) s) : \(app.staticTexts["journal"].label)")
+        }
+      }
+    }
+    photo("rafale-fin")
+    note("RAFALE FIN")
   }
 }

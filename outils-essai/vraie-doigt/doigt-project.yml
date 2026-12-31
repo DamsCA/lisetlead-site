@@ -5,9 +5,12 @@ targets:
     type: application
     platform: iOS
     sources: [Vide.swift]
+    info:
+      path: Vide-Info.plist
+      properties: { UILaunchScreen: {}, NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }, UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait] }
     settings:
       base:
-        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.lisetlead.vide
         CODE_SIGNING_ALLOWED: NO
   DoigtUI:
