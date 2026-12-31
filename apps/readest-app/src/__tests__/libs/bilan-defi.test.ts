@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Contexte,
   dureeEcrite,
@@ -56,8 +56,14 @@ describe('who receives a book', () => {
   const l = (...joursLus: number[]) =>
     ['lui', 'a', 'b', 'c', 'd'].map((id, i) => ({ id, joursLus: joursLus[i] ?? 0 }));
   const lui = (id: string) => id === 'lui';
-  afterEach(() => {
+  // Whatever the owner chose for this round: the rule itself is what is checked here.
+  const choisi = LIVRES_JUSQU_A[manche.id];
+  beforeEach(() => {
     delete LIVRES_JUSQU_A[manche.id];
+  });
+  afterEach(() => {
+    if (choisi) LIVRES_JUSQU_A[manche.id] = choisi;
+    else delete LIVRES_JUSQU_A[manche.id];
   });
 
   it('leaves out the organizer: the three readers behind him win', () => {
