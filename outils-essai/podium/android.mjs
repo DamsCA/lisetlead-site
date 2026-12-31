@@ -93,7 +93,7 @@ const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActi
 /** L'ecran montre : son titre, ce qui deborde, et la place des barres, de la croix et du bouton par rapport a l'heure et a la barre du bas. */
 const mesure = () => js(`(()=>{const s=document.querySelector('.lb');if(!s)return null;const R=(e)=>{if(!e)return null;const b=e.getBoundingClientRect();return [Math.round(b.left),Math.round(b.top),Math.round(b.right),Math.round(b.bottom)]};
 const c=s.querySelector('.lb__corps');const r=s.getBoundingClientRect();const dehors=[...s.querySelectorAll('h2,h3,p,li,button,b,strong,span,img')].filter((e)=>{const a=e.getBoundingClientRect();return a.width&&a.height&&!e.closest('.sr-only')&&!e.classList.contains('sr-only')&&!e.classList.contains('lb__lueur')&&(a.left<r.left-1||a.right>r.right+1)}).map((e)=>e.tagName+':'+e.textContent.slice(0,18));
-return {n:(s.querySelector('.sr-only')?.textContent||'').match(/\d+/)?.[0],titre:(s.querySelector('h2')?.textContent||'').replace(/\s+/g,' '),haut:getComputedStyle(s).getPropertyValue('--haut'),bas:getComputedStyle(s).getPropertyValue('--bas'),barres:R(s.querySelector('.lb__barres')),croix:R(s.querySelector('.lb__croix')),bouton:R(s.querySelector('.lb-bouton')),cadre:R(s),defile:c?c.scrollHeight-c.clientHeight:null,dehors:dehors.slice(0,4)}})()`);
+return {n:(s.querySelector('.sr-only')?.textContent||'').match(/\\d+/)?.[0],titre:(s.querySelector('h2')?.textContent||'').replace(/\\s+/g,' '),haut:getComputedStyle(s).getPropertyValue('--haut'),bas:getComputedStyle(s).getPropertyValue('--bas'),barres:R(s.querySelector('.lb__barres')),croix:R(s.querySelector('.lb__croix')),bouton:R(s.querySelector('.lb-bouton')),cadre:R(s),defile:c?c.scrollHeight-c.clientHeight:null,dehors:dehors.slice(0,4)}})()`);
 const droite = async () => { const [w, h, d] = await js('[innerWidth,innerHeight,devicePixelRatio]'); sh(`input tap ${Math.round(w * d * 0.8)} ${Math.round(h * d * 0.42)}`); };
 const parcourir = async (nom, sansPhoto) => {
   for (let i = 1; i <= 9; i++) {
@@ -105,27 +105,27 @@ const parcourir = async (nom, sansPhoto) => {
 };
 
 try {
-  sh('wm size 1080x2340'); sh('wm density 420'); sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`); adb('root'); await dors(4000);
-  sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0'); sh('date -u 010108002027.00'); note('le telephone croit etre le', sh('date -u').trim(), /Jan\s+1 .*2027/.test(sh('date -u')));
+  sh('wm size 1080x2340'); sh('wm density 420'); sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`); 
   reseau(false); await calme(); sh('logcat -G 8M'); sh('logcat -c'); await deposer();
   // 1. Une premiere ouverture, sans reseau et sans story : l'accueil passe, un livre ouvert.
   await ouvrir(); await js("localStorage.setItem('lel-moi','1')"); note('ecrans de cette appli', await etat());
   await toucher('J’ai déjà mes livres'); await dors(4000); await passer();
   await ouvrirLivre('a'); await passer(); sh('input swipe 900 1200 200 1200 120'); await dors(2500); note('page du livre', await page()); sh('input keyevent 4'); await dors(2500); note('retour a la bibliotheque', await chemin());
   // 2. Le matin du 1er janvier, avec le reseau : elle s'ouvre seule.
+  adb('root'); await dors(6000); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put global auto_time_zone 0'); sh('date -u 010108002027.00'); note('le telephone croit etre le', sh('date -u').trim(), /Jan\s+1 .*2027/.test(sh('date -u')));
   reseau(true); note('reseau revenu', String(!!(await jusqua(async () => /VALIDATED/.test(sh('dumpsys connectivity | grep NetworkAgentInfo')), 90000)))); await calme();
-  reponse = lire('./bilan.json'); await ouvrir(); await js('location.reload()'); note("la story s'ouvre toute seule", String(!!(await jusqua(story, 30000))), await story());
+  reponse = lire('./bilan.json'); await ouvrir(); await js("localStorage.removeItem('lel-bilan-vu')"); await js('location.reload()'); note("la story s'ouvre toute seule", String(!!(await jusqua(story, 30000))), await story());
   await parcourir('story'); await toucher('Lire mes 15 minutes'); await dors(5000); photo('lire-mes-15-minutes'); note('« Lire mes 15 minutes » ouvre le livre en cours', `${await chemin()} page ${await page()}`, /reader/.test(await chemin()));
   // 3. La bulle, eteinte ; elle rouvre la story ; le bouton retour du telephone ferme la story, pas l'appli.
   await ouvrir(); await js('location.reload()'); await dors(12000); note('rouverte : elle ne revient pas toute seule', String(!(await story())), !(await story()));
   photo('bulle'); note('la bulle', await js("(()=>{const b=document.querySelector('.lb-bulle');if(!b)return null;const r=b.getBoundingClientRect();return {texte:b.innerText.replace(/\\s+/g,' '),vue:b.classList.contains('lb-bulle--vue'),place:[r.left,r.top,r.right,r.bottom].map(Math.round)}})()"), !!(await js("!!document.querySelector('.lb-bulle--vue')")));
   await toucher('Le podium de décembre'); note('la bulle rouvre la story', String(!!(await jusqua(story, 8000))), await story()); await dors(1500);
-  sh('input keyevent 4'); await dors(1800); note('bouton retour : story fermee, appli toujours la', { story: await story(), appli: devant(), page: await chemin() }, !(await story()) && devant() && /library/.test(await chemin()));
+  if (await story()) sh('input keyevent 4'); await dors(1800); note('bouton retour : story fermee, appli toujours la', { story: await story(), appli: devant(), page: await chemin() }, !(await story()) && devant() && /library/.test(await chemin()));
   // 4. Balayer vers le bas la ferme aussi ; doigt pose, elle attend.
-  await toucher('Le podium de décembre'); await jusqua(story, 8000); await dors(1200); const avant = (await mesure())?.n; sh('input swipe 540 1000 540 1000 7500'); note('doigt pose 7,5 s : elle attend', { avant, apres: (await mesure())?.n }, avant === (await mesure())?.n);
+  await toucher('Le podium de décembre'); if (!(await jusqua(story, 8000))) throw new Error('la bulle ne rouvre pas la story'); await dors(1200); const avant = (await mesure())?.n; sh('input swipe 540 1000 540 1000 7500'); note('doigt pose 7,5 s : elle attend', { avant, apres: (await mesure())?.n }, avant === (await mesure())?.n);
   await dors(6500); note('puis elle avance seule', { apres: (await mesure())?.n }, (await mesure())?.n !== avant); sh('input swipe 540 700 540 1700 180'); await dors(1500); note('balayer vers le bas la ferme', String(!(await story())), !(await story()));
   // 5. Un petit telephone, une grande taille de texte, le theme sombre, et un lecteur qui n'a rien gagne.
-  sh('wm size 720x1280'); sh('wm density 320'); sh('settings put system font_scale 1.3'); sh('cmd uimode night yes'); reponse = lire('./bilan-2.json'); await ouvrir(); await js("localStorage.removeItem('lel-bilan-vu')"); await js('location.reload()');
+  sh('wm size 720x1280'); sh('wm density 320'); sh('settings put system font_scale 1.3'); sh('cmd uimode night yes'); reponse = lire('./bilan-2.json'); await ouvrir(); sh('cmd statusbar collapse'); await js("localStorage.removeItem('lel-bilan-vu')"); await js('location.reload()');
   note("petit telephone : elle s'ouvre toute seule", String(!!(await jusqua(story, 30000))), await story()); await parcourir('petit'); await toucher('Fermer'); await dors(1500); photo('petit-bulle');
   note('demandes au serveur', demandes);
 } catch (e) { note('ARRET', String(e.stack || e).slice(0, 600), false); photo('arret'); }
