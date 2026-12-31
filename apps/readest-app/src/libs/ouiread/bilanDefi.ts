@@ -22,7 +22,7 @@ import {
  */
 
 /** The rounds whose story he has read and approved: nothing opens without it. */
-export const BILANS_VALIDES = new Set<string>([]);
+export const BILANS_VALIDES = new Set<string>(['2026-12']);
 
 /** The book given to the winners, by round, once bought (one copy each). */
 export type Prix = {
