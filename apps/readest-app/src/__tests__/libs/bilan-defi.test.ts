@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Contexte,
   dureeEcrite,
   gagnants,
   joursDe,
   leconDe,
+  LIVRES_JUSQU_A,
   messageDe,
   performance,
   pointsSansSauterUnJour,
@@ -29,6 +30,7 @@ const contexte = (plus: Partial<Contexte> = {}): Contexte => ({
   participants: 97,
   finisseurs: 34,
   plusReguliers: 40,
+  joursDemandes: 0,
   ...plus,
 });
 const dit = (...a: Parameters<typeof messageDe>) => {
@@ -51,10 +53,34 @@ describe('what a reader did in the round', () => {
 });
 
 describe('who receives a book', () => {
+  const l = (...joursLus: number[]) =>
+    ['lui', 'a', 'b', 'c', 'd'].map((id, i) => ({ id, joursLus: joursLus[i] ?? 0 }));
+  const lui = (id: string) => id === 'lui';
+  // Whatever the owner chose for this round: the rule itself is what is checked here.
+  const choisi = LIVRES_JUSQU_A[manche.id];
+  beforeEach(() => {
+    delete LIVRES_JUSQU_A[manche.id];
+  });
+  afterEach(() => {
+    if (choisi) LIVRES_JUSQU_A[manche.id] = choisi;
+    else delete LIVRES_JUSQU_A[manche.id];
+  });
+
   it('leaves out the organizer: the three readers behind him win', () => {
-    const l = ['lui', 'a', 'b', 'c', 'd'].map((id) => ({ id }));
-    expect(gagnants(l, (id) => id === 'lui').map((g) => g.id)).toEqual(['a', 'b', 'c']);
-    expect(gagnants(l, () => false).map((g) => g.id)).toEqual(['lui', 'a', 'b']);
+    expect(gagnants(manche, l(), lui).map((g) => g.id)).toEqual(['a', 'b', 'c']);
+    expect(gagnants(manche, l(), () => false).map((g) => g.id)).toEqual(['lui', 'a', 'b']);
+  });
+
+  it('asks for ten days of reading from January on, and gives nothing without them', () => {
+    const janvier = mancheDu('2027-01-31');
+    expect(gagnants(janvier, l(21, 12, 9, 10, 2), lui).map((g) => g.id)).toEqual(['a', 'c']);
+    expect(gagnants(janvier, l(21, 6, 2, 1, 2), lui)).toEqual([]);
+    expect(gagnants(manche, l(21, 6, 2, 1, 2), lui)).toHaveLength(3);
+  });
+
+  it('can stop the books at a place of the ranking', () => {
+    LIVRES_JUSQU_A[manche.id] = 2;
+    expect(gagnants(manche, l(), lui).map((g) => g.id)).toEqual(['a']);
   });
 });
 
@@ -81,6 +107,19 @@ describe('the words', () => {
     expect(dit(peu, contexte({ rang: 4, gagnant: true }))).toContain(
       'Le premier joue hors concours, alors le troisième livre est pour vous.',
     );
+  });
+
+  it('says what was missing to a reader of the podium who receives nothing', () => {
+    const peu = lu([4, 50, 1], [5, 43, 1], [6, 1]);
+    const dix = dit(peu, contexte({ rang: 3, joursDemandes: 10 }));
+    expect(dix).toContain('Troisième place. 1 h 34 de lecture et 2 livres terminés, en 3 jours.');
+    expect(dix).toContain(
+      'Pour gagner un livre, il fallait au moins 10 jours à 15 minutes ou plus : vous en avez 2.',
+    );
+    expect(dit(lu([4, 14]), contexte({ rang: 2, joursDemandes: 10 }))).toContain(
+      'vous n’en avez aucun.',
+    );
+    expect(dit(peu, contexte({ rang: 3 }))).toContain('trop peu pour un livre.');
   });
 
   it('thanks everybody else with their own figures', () => {
@@ -114,6 +153,8 @@ describe('the words', () => {
           contexte({ rang: 2, gagnant: true }),
           contexte({ rang: 4, gagnant: true }),
           contexte({ rang: 12, gagnant: true, derriereHorsConcours: false }),
+          contexte({ rang: 3 }),
+          contexte({ rang: 3, joursDemandes: 10 }),
         ]) {
           const m = messageDe(p, c);
           const texte = `${m.titre} ${m.texte}`;
@@ -135,6 +176,19 @@ describe('the words', () => {
     expect(lecon(1106)).toContain('Janvier commence, et tout le monde repart de zéro.');
     expect(lecon(1300)).toContain('valent 1 085 points en janvier');
     expect(lecon(1300)).not.toContain('Personne');
+    // The first round had no condition: the next one's is told, once.
+    for (const points of [1106, 1300]) {
+      expect(lecon(points)).toContain(
+        'La règle change : pas d’effort, pas de récompense. Pour gagner un livre, il faudra au moins 10 jours à 15 minutes ou plus.',
+      );
+    }
+    const fevrier = leconDe({
+      manche: suivante,
+      suivante: mancheDu('2027-02-01'),
+      meilleur: 900,
+      tousLesJours: false,
+    });
+    expect(fevrier.texte).not.toContain('La règle change');
   });
 
   it('writes a time as we say it', () => {

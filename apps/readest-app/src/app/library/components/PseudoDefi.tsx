@@ -7,6 +7,7 @@ import { getAccessToken } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
 import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
 import { noterPseudoEnAttente, PSEUDO_CHOISI } from '../utils/tutoriel';
+import { GAGNANTS, JOURS_POUR_GAGNER } from '@/libs/ouiread/defi';
 import { TEXTE_NOUVELLES } from '@/libs/ouiread/nouvelles';
 
 // The pseudo for the monthly reading challenge, asked right after the sign-up
@@ -137,9 +138,9 @@ export default function PseudoDefi() {
           Votre pseudo pour le défi lecture
         </h2>
         <p className='lel-pseudo__texte'>
-          Chaque mois, les 3 premiers lecteurs gagnent un livre conseillé par Kevin Trudeau. C’est
-          ce nom que les autres verront dans le classement. Votre nom et votre e-mail restent
-          privés.
+          Chaque mois, les {GAGNANTS} premiers qui ont lu au moins {JOURS_POUR_GAGNER} jours gagnent
+          un livre conseillé par Kevin Trudeau. C’est ce nom que les autres verront dans le
+          classement. Votre nom et votre e-mail restent privés.
         </p>
         <label className='lel-pseudo__label' htmlFor='lel-pseudo-champ'>
           Pseudo
