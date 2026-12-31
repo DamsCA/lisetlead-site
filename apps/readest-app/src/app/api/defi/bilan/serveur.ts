@@ -62,7 +62,6 @@ export const bilanDe = async (manche: Manche) => {
       rang,
       gagnant: recoivent.includes(l),
       horsConcours: estOrganisateur(l.id),
-      derriereHorsConcours: classement.slice(0, rang - 1).some((x) => estOrganisateur(x.id)),
       participants: classement.length,
       finisseurs,
       plusReguliers: classement.filter((x) => x.joursLus > l.joursLus).length,

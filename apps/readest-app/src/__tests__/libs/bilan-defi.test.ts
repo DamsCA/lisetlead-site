@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   type Contexte,
   dureeEcrite,
   gagnants,
   joursDe,
   leconDe,
-  LIVRES_JUSQU_A,
   messageDe,
   performance,
   pointsSansSauterUnJour,
@@ -26,7 +25,6 @@ const contexte = (plus: Partial<Contexte> = {}): Contexte => ({
   rang: 30,
   gagnant: false,
   horsConcours: false,
-  derriereHorsConcours: true,
   participants: 97,
   finisseurs: 34,
   plusReguliers: 40,
@@ -56,31 +54,20 @@ describe('who receives a book', () => {
   const l = (...joursLus: number[]) =>
     ['lui', 'a', 'b', 'c', 'd'].map((id, i) => ({ id, joursLus: joursLus[i] ?? 0 }));
   const lui = (id: string) => id === 'lui';
-  // Whatever the owner chose for this round: the rule itself is what is checked here.
-  const choisi = LIVRES_JUSQU_A[manche.id];
-  beforeEach(() => {
-    delete LIVRES_JUSQU_A[manche.id];
-  });
-  afterEach(() => {
-    if (choisi) LIVRES_JUSQU_A[manche.id] = choisi;
-    else delete LIVRES_JUSQU_A[manche.id];
-  });
 
-  it('leaves out the organizer: the three readers behind him win', () => {
-    expect(gagnants(manche, l(), lui).map((g) => g.id)).toEqual(['a', 'b', 'c']);
+  it('gives one to the second and the third: the organizer’s place gives none', () => {
+    expect(gagnants(manche, l(), lui).map((g) => g.id)).toEqual(['a', 'b']);
     expect(gagnants(manche, l(), () => false).map((g) => g.id)).toEqual(['lui', 'a', 'b']);
+    expect(gagnants(manche, l().reverse(), lui).map((g) => g.id)).toEqual(['d', 'c', 'b']);
   });
 
   it('asks for ten days of reading from January on, and gives nothing without them', () => {
     const janvier = mancheDu('2027-01-31');
     expect(gagnants(janvier, l(21, 12, 9, 10, 2), lui).map((g) => g.id)).toEqual(['a', 'c']);
+    expect(gagnants(janvier, l(21, 12, 11, 10), lui).map((g) => g.id)).toEqual(['a', 'b']);
+    expect(gagnants(janvier, l(3, 12, 11, 10), lui).map((g) => g.id)).toEqual(['a', 'b', 'c']);
     expect(gagnants(janvier, l(21, 6, 2, 1, 2), lui)).toEqual([]);
-    expect(gagnants(manche, l(21, 6, 2, 1, 2), lui)).toHaveLength(3);
-  });
-
-  it('can stop the books at a place of the ranking', () => {
-    LIVRES_JUSQU_A[manche.id] = 2;
-    expect(gagnants(manche, l(), lui).map((g) => g.id)).toEqual(['a']);
+    expect(gagnants(manche, l(21, 6, 2, 1, 2), lui)).toHaveLength(2);
   });
 });
 
@@ -98,15 +85,12 @@ describe('the words', () => {
     expect(deuxieme).toContain('Il manque la régularité : 6 jours à 15 minutes ou plus, sur 34.');
   });
 
-  it('is frank with a winner who read two days, and explains the fourth one’s book', () => {
+  it('is frank with a winner who read two days', () => {
     const peu = lu([4, 50, 1], [5, 43, 1], [6, 1]);
     const troisieme = dit(peu, contexte({ rang: 3, gagnant: true }));
     expect(troisieme).toContain('Puis plus rien pendant 27 jours. Franchement, c’est peu');
     expect(troisieme).toContain('la règle est la règle : le livre est à vous.');
     expect(troisieme).not.toMatch(/bravo|félicitations/i);
-    expect(dit(peu, contexte({ rang: 4, gagnant: true }))).toContain(
-      'Le premier joue hors concours, alors le troisième livre est pour vous.',
-    );
   });
 
   it('says what was missing to a reader of the podium who receives nothing', () => {
@@ -152,7 +136,6 @@ describe('the words', () => {
           contexte({ rang: 1, horsConcours: true }),
           contexte({ rang: 2, gagnant: true }),
           contexte({ rang: 4, gagnant: true }),
-          contexte({ rang: 12, gagnant: true, derriereHorsConcours: false }),
           contexte({ rang: 3 }),
           contexte({ rang: 3, joursDemandes: 10 }),
         ]) {

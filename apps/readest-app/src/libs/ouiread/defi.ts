@@ -183,7 +183,7 @@ export const REGLEMENT: Array<[string, string[]]> = [
     'Lots',
     [
       `Les ${GAGNANTS} premiers du classement reçoivent chacun un livre de la liste de lecture conseillée par Kevin Trudeau dans Your Wish Is Your Command, au choix du gagnant, dans son édition française quand elle existe, en e-book (version numérique), d’une valeur de 30 € au plus. L’organisateur achète le livre au format EPUB sans verrou et le dépose dans la bibliothèque Lis et Lead du gagnant, qui le lit et l’écoute dans Lis et Lead. Seuls les titres vendus en EPUB sans verrou peuvent être choisis. Les lots ne sont pas échangeables contre de l’argent ni contre une carte cadeau.`,
-      `À partir du défi de janvier 2027, il faut aussi avoir lu ou écouté au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois. Les livres vont aux ${GAGNANTS} premiers du classement qui remplissent cette condition. S’ils sont moins de ${GAGNANTS}, les livres restants ne sont pas attribués.`,
+      `À partir du défi de janvier 2027, il faut aussi avoir lu ou écouté au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois. Les livres vont aux ${GAGNANTS} premiers du classement qui remplissent cette condition. S’ils sont moins de ${GAGNANTS}, les livres restants ne sont pas attribués. Si l’organisateur est parmi eux, sa place ne donne pas de livre.`,
       `Exemples de livres de cette liste : ${LIVRES_DE_KEVIN.join(' ; ')}.`,
     ],
   ],

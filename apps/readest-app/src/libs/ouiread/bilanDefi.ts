@@ -90,14 +90,12 @@ export const performance = (manche: Manche, jours: Jour[]): Performance => {
 export const pointsSansSauterUnJour = (manche: Manche) =>
   joursDe(manche).length * (SEUIL_JOUR + BONUS_JOUR);
 
-/** Rounds whose books stop at a place of the ranking (the organizer's counts). */
-export const LIVRES_JUSQU_A: Record<string, number> = {};
-
 /**
- * Who receives a book: the first GAGNANTS readers who compete and read enough days
- * (joursPourGagner). The rules (libs/ouiread/defi.ts): « L'organisateur et ses
- * proches ne concourent pas. » The organizer keeps his place on the podium, marked
- * « hors concours ».
+ * Who receives a book: the first GAGNANTS of the ranking who read enough days
+ * (joursPourGagner), without the organizer. He does not compete (libs/ouiread/
+ * defi.ts): he keeps his place, marked « hors concours », and it gives no book, to
+ * him or to the next one (his word, 31 Dec 2026: « juste 2 livres. Le deuxième et
+ * le troisième. C'est tout. Le premier, c'est moi »).
  */
 export const gagnants = <T extends { id: string; joursLus: number }>(
   manche: Pick<Manche, 'id'>,
@@ -105,9 +103,9 @@ export const gagnants = <T extends { id: string; joursLus: number }>(
   horsConcours: (id: string) => boolean,
 ) =>
   classement
-    .slice(0, LIVRES_JUSQU_A[manche.id] ?? classement.length)
-    .filter((l) => !horsConcours(l.id) && l.joursLus >= joursPourGagner(manche))
-    .slice(0, GAGNANTS);
+    .filter((l) => l.joursLus >= joursPourGagner(manche))
+    .slice(0, GAGNANTS)
+    .filter((l) => !horsConcours(l.id));
 
 // ---------- The words ----------
 
@@ -148,8 +146,6 @@ export type Contexte = {
   gagnant: boolean;
   /** The organizer: on the podium, without a book. */
   horsConcours: boolean;
-  /** Somebody above them does not compete: their book needs a word of explanation. */
-  derriereHorsConcours: boolean;
   participants: number;
   /** Readers who finished at least a book. */
   finisseurs: number;
@@ -167,7 +163,7 @@ const arretDe = (p: Performance) =>
   p.silence >= 7 ? `Puis plus rien pendant ${pluriel(p.silence, 'jour')}. ` : '';
 
 /** What the month was worth, said frankly to somebody who receives a book. */
-const verdict = (p: Performance, c: Contexte) => {
+const verdict = (p: Performance) => {
   const duree = p.calendrier.length;
   if (p.joursLus * 2 >= duree) {
     return `${pluriel(p.joursLus, 'jour')} à ${SEUIL}, sur${E}${duree}${E}: c’est régulier, et ce livre est mérité.`;
@@ -175,14 +171,7 @@ const verdict = (p: Performance, c: Contexte) => {
   if (p.joursLus >= 4) {
     return `Vous savez lire longtemps. Il manque la régularité${E}: ${pluriel(p.joursLus, 'jour')} à ${SEUIL}, sur${E}${duree}. La première place s’est jouée${E}là. Ce livre est à vous${E}: lisez-en un peu chaque jour.`;
   }
-  const arret = arretDe(p);
-  return c.rang <= 3
-    ? `${arret}Franchement, c’est peu pour un podium. Mais la règle est la règle${E}: le livre est à vous.`
-    : `${arret}Franchement, c’est peu pour un mois.${
-        c.derriereHorsConcours
-          ? ` Le premier joue hors concours, alors le ${c.rang === 4 ? 'troisième livre' : 'livre'} est pour vous.`
-          : ` Mais la règle est la règle${E}: le livre est à vous.`
-      }`;
+  return `${arretDe(p)}Franchement, c’est peu pour un podium. Mais la règle est la règle${E}: le livre est à vous.`;
 };
 
 /** On the podium, without a book: what was missing. */
@@ -207,7 +196,7 @@ export const messageDe = (p: Performance, c: Contexte): Message => {
       texte: `${dureeEcrite(p.minutes)} de lecture et ${pluriel(p.serie, 'jour')} d’affilée à ${SEUIL}. C’est la régularité qui a fait la différence.`,
     };
   }
-  if (c.gagnant) return { titre: placeEcrite(c.rang), texte: `${faits} ${verdict(p, c)}` };
+  if (c.gagnant) return { titre: placeEcrite(c.rang), texte: `${faits} ${verdict(p)}` };
   if (c.rang <= 3) return { titre: placeEcrite(c.rang), texte: `${faits} ${sansLivre(p, c)}` };
 
   const titre = 'Merci d’avoir participé';
