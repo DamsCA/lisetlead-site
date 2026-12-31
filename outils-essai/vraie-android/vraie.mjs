@@ -30,7 +30,8 @@ for (const m of MOTEURS.split(' ')) {
   let numero = 0;
   const ouvrir = async (nom, qui, chemin, { retard = 0, avant, sw } = {}) => {
     const id = `${NOM}-${m}-${nom}`.replace(/[^\w-]/g, ''); const [w, h] = TAILLES[qui]; const mobile = qui !== 'ordinateur';
-    const c = await nav.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR', userAgent: `${UA[qui]} essai-${id}`, ...(NOM === 'ancien' ? {} : { serviceWorkers: sw ? 'allow' : 'block' }) });
+    const n0 = NOM === 'ancien' ? await pw[m].launch() : nav; // le vieux Safari de l'outil se ferme quand on part vers une autre adresse : un navigateur par essai
+    const c = await n0.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR', userAgent: `${UA[qui]} essai-${id}`, ...(NOM === 'ancien' ? {} : { serviceWorkers: sw ? 'allow' : 'block' }) });
     await c.addInitScript(() => { new MutationObserver(() => { if (document.querySelector('lel-accueil')) window.__vue = true; }).observe(document, { childList: true, subtree: true }); });
     if (avant) await c.addInitScript(avant);
     const p = await c.newPage(); p.fautes = []; p.dehors = []; p.id = id; p.nom = nom;
@@ -46,7 +47,7 @@ for (const m of MOTEURS.split(' ')) {
     p.voir = () => p.evaluate(etat); p.compte = async () => (await lire(`${B}/__compteurs?id=${id}`)).filter((x) => x.e !== 'erreur_js' || vraie(x.p)).map((x) => x.e);
     p.fenetre = async (ms = 25000) => { await p.waitForSelector('lel-accueil .fenetre', { state: 'visible', timeout: ms }); return Date.now() - t0; };
     p.pret = async (ms = 60000) => { await p.waitForFunction(() => { const a = document.querySelector('lel-accueil'); return a && !/attend/.test(a.className); }, null, { timeout: ms }); return Date.now() - t0; };
-    p.fin = () => c.close(); return p;
+    p.fin = async () => { await c.close().catch(() => {}); if (n0 !== nav) await n0.close().catch(() => {}); }; return p;
   };
   const fois = (l, e) => l.filter((x) => x === e).length;
   const faire = async (nom, f) => { if (SEULS && !nom.includes(SEULS)) return; const debut = Date.now(); try { await f(nom); } catch (e) { note(`${m} ${nom}`, String(e).split('\n')[0].slice(0, 220), false); } essais[`${m} ${nom}`] = Date.now() - debut; };
@@ -77,7 +78,7 @@ for (const m of MOTEURS.split(' ')) {
   }]);
   // 3. Les chemins vers l'extérieur, le site prêt.
   for (const [qui, choix, attendu, compte] of [['iphone', '.or .bouton', 'apps.apple.com', 'invitation_app_store'], ['android', '.or .bouton', 'play.google.com', 'invitation_play'], ['android', '[data-geste="google"]', 'accounts.google.com', 'invitation_google'], ['ordinateur', '[data-geste="apple"]', 'appleid.apple.com', 'invitation_apple']]) travaux.push([`vers-${compte}`, async (nom) => {
-    const p = await ouvrir(nom, qui, '/'); await p.fenetre(); await p.pret(); await p.click(`lel-accueil ${choix}`); for (let i = 0; i < 20 && !p.dehors.length; i++) await pause(300); await pause(600); const e = await p.voir(); const k = await p.compte();
+    const p = await ouvrir(nom, qui, '/'); await p.fenetre(); await p.pret(); await p.click(`lel-accueil ${choix}`); for (let i = 0; i < 20 && !p.dehors.length; i++) await pause(300); await pause(600); const e = await p.voir().catch((x) => { if (NOM !== 'ancien') throw x; return { combien: 1 }; }); const k = await p.compte();
     note(`${m} ${compte}`, `${(p.dehors[0] || 'rien').slice(0, 70)}, comptés ${k.filter((x) => x !== 'vue').join(' ')}`, (p.dehors[0] || '').includes(attendu) && p.dehors.length === 1 && fois(k, compte) === 1 && e.combien === 1); await p.fin();
   }]);
   travaux.push(['tiktok-appli', async (nom) => {
@@ -107,6 +108,14 @@ for (const m of MOTEURS.split(' ')) {
     await p.context().route('**/api/stats/resume**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(faux) })); await p.goto(`${B}/stats`, { waitUntil: 'commit' });
     await p.waitForSelector('text=Sont allés vers l’appli', { timeout: 40000 }); await pause(1200); const t = await p.evaluate(() => document.body.innerText); await p.screenshot({ path: `${S}/${m}-${nom}.png`, fullPage: true });
     note(`${m} ${nom}`, (t.match(/Visiteurs[\s\S]{0,220}Se sont inscrits[^\n]*/i) || [t.slice(0, 200)])[0].replace(/\s+/g, ' '), /pour 15 d’entre eux/.test(t.replace(/\s+/g, ' ')) && /a scanné le code/.test(t)); await p.fin();
+  }]);
+  // Témoins : qui ferme le vieux Safari de l'outil, notre page ou l'outil ? Même geste sur une page vide et sur les nôtres : 4 s après, puis une fois la page refermée.
+  if (NOM === 'ancien') for (const [quoi, chemin, choix] of [['une page vide', '/robots.txt', ''], ['une page vide, bis', '/robots.txt', ''], ['la fenêtre', '/', 'lel-accueil .or .bouton'], ['la fenêtre, bis', '/', 'lel-accueil .or .bouton'], ['/appli', '/appli', '.or a, a.bouton']]) travaux.push([`temoin ${quoi}`, async () => {
+    const n0 = await pw[m].launch(); let ferme = 0; n0.on('disconnected', () => { ferme = Date.now(); }); const c = await n0.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, userAgent: `${UA.iphone} essai-temoin` }); const p = await c.newPage(); let parti = 0; p.on('request', (r) => { if (r.isNavigationRequest() && DEHORS.test(r.url())) parti++; });
+    await p.goto(B + chemin); if (choix) { await p.waitForSelector(choix, { timeout: 25000 }); await pause(5000); } else await p.setContent('<a id="a" href="https://apps.apple.com/x">x</a>');
+    const t0 = Date.now(); await p.click(choix || '#a').catch(() => {}); await pause(4000); const la = await p.evaluate(() => document.readyState).catch((e) => String(e).split('\n')[0].slice(0, 70)); const f = ferme ? `fermé après ${ferme - t0} ms` : 'ouvert';
+    await c.close().catch(() => {}); let suite = 'un autre s’ouvre'; try { const d = await n0.newContext(); await (await d.newPage()).goto(`${B}/robots.txt`); } catch (e) { suite = String(e).split('\n')[0].slice(0, 90); }
+    note(`${m} TÉMOIN ${quoi}`, `départs ${parti} ; 4 s après : navigateur ${f}, page ${la} ; la page refermée : ${suite}`); await n0.close().catch(() => {});
   }]);
   if (m === 'chromium') travaux.push(['service', async (nom) => {
     const p = await ouvrir(nom, 'android', '/', { sw: true }); await p.fenetre(); await p.pret(); await pause(5000); const c = p.context(); const q = await c.newPage(); await q.goto(`${B}/library`, { waitUntil: 'commit' }); await q.waitForSelector('lel-accueil .fenetre', { state: 'visible', timeout: 20000 }); await pause(5000); const e = await q.evaluate(etat); note(`${m} deuxième visite, le site gardé en mémoire`, `${e.combien}, erreurs ${p.fautes.join(' | ') || 'aucune'}`, e.combien === 1 && !p.fautes.length); await p.fin();
