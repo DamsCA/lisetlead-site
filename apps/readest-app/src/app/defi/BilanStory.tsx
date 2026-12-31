@@ -173,11 +173,6 @@ const Place = ({ lecteur, jours }: { lecteur: Bilan['podium'][number]; jours: nu
       <p className='lb-chiffre lb-place__points' style={style({ '--i': 3 })}>
         <Compteur valeur={lecteur.points} ecrit={enPoints} />
       </p>
-      {lecteur.horsConcours && (
-        <p className='lb-pastille' style={style({ '--i': 4 })}>
-          Hors concours
-        </p>
-      )}
       <ul className='lb-faits' style={style({ '--i': 5 })}>
         {faits.map(({ Icone, couleur, valeur, legende }) => (
           <li key={legende}>
@@ -193,12 +188,9 @@ const Place = ({ lecteur, jours }: { lecteur: Bilan['podium'][number]; jours: nu
 
 const enumerer = (noms: string[]) =>
   noms.length < 2 ? (noms[0] ?? '') : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`;
-const NOMBRES = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq'];
 
 const Podium = ({ bilan }: { bilan: Bilan }) => {
   const { podium, gagnants } = bilan;
-  const hors = podium.filter((l) => l.horsConcours);
-  const n = NOMBRES[gagnants.length] ?? gagnants.length;
   return (
     <>
       <ol className='lb-marches' style={style({ '--i': 0 })}>
@@ -228,16 +220,7 @@ const Podium = ({ bilan }: { bilan: Bilan }) => {
       {gagnants.length > 0 && (
         <div className='lb-remise' style={style({ '--i': 5 })}>
           <p className='lb-remise__titre'>
-            {gagnants.length > 1
-              ? `Un livre chacun pour les ${n} gagnants`
-              : `Un livre pour ${nom(gagnants[0]!)}`}
-          </p>
-          <p className='lb-remise__texte'>
-            {hors.length
-              ? `${enumerer(hors.map(nom))} joue hors concours${E}: ${
-                  gagnants.length > 1 ? `les ${n} livres vont` : 'le livre va'
-                } à ${enumerer(gagnants.map(nom))}.`
-              : `Bravo à ${enumerer(gagnants.map(nom))}.`}
+            {`Un livre${gagnants.length > 1 ? ' chacun' : ''} pour ${enumerer(gagnants.map(nom))}`}
           </p>
         </div>
       )}

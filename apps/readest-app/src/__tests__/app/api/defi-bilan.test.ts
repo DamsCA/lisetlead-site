@@ -9,10 +9,10 @@ const copie = vi.fn();
 let lignes: Array<Record<string, unknown>> = [];
 let livres: Array<{ user_id: string; book_hash: string }> = [];
 let comptes: Array<Record<string, unknown>> = [];
-const LUI = 'organisateur';
+const LUI = 'lui';
 
 vi.mock('js-md5', () => ({
-  md5: (id: string) => (id === 'organisateur' ? '4ec47577f2857f9b7218788210489e3e' : `md5-${id}`),
+  md5: (id: string) => (id === 'lui' ? '4ec47577f2857f9b7218788210489e3e' : `md5-${id}`),
 }));
 vi.mock('@/utils/access', () => ({ validateUserAndToken: (...a: unknown[]) => lecteur(...a) }));
 vi.mock('@/libs/ouiread/welcomeGift', () => ({ copyGift: (...a: unknown[]) => copie(...a) }));
@@ -149,19 +149,16 @@ describe('GET /api/defi/bilan', () => {
   it('gives the podium, and the books to the second and the third', async () => {
     const d = await demande();
     expect(d).toMatchObject({ ouvert: true, enTete: true, participants: 5, livres: 1, moi: null });
-    expect(
-      d.podium.map((l: { pseudo: string; horsConcours: boolean }) => [l.pseudo, l.horsConcours]),
-    ).toEqual([
-      ['P-organisateur', true],
-      ['P-a', false],
-      ['P-b', false],
-    ]);
+    expect(d.podium.map((l: { pseudo: string }) => l.pseudo)).toEqual(['P-lui', 'P-a', 'P-b']);
+    // The first one looks like the two others.
+    expect(Object.keys(d.podium[0])).toEqual(Object.keys(d.podium[1]));
+    expect(JSON.stringify(d)).not.toMatch(/concours|sansLot/i);
     expect(d.gagnants.map((l: { pseudo: string }) => l.pseudo)).toEqual(['P-a', 'P-b']);
     // Public: neither an account's id nor its address, nor anybody's days.
     expect(JSON.stringify(d)).not.toMatch(/exemple\.fr|calendrier|md5-|user_id/);
   });
 
-  it('thanks the fourth one: the organizer’s place gives no book', async () => {
+  it('thanks the fourth one, who receives no book', async () => {
     connecte('c');
     expect((await demande()).moi).toMatchObject({
       rang: 4,
