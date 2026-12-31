@@ -108,6 +108,29 @@ describe('GET /api/stats/resume', () => {
     expect(pagesLues.filter((t) => t === 'visites')).toHaveLength(6);
   });
 
+  it('counts once each visitor sent to a store, and those whose store opened', async () => {
+    const at = new Date().toISOString();
+    const visite = (visiteur: string, evenement: string) => ({ visiteur, evenement, at });
+    tables['visites'] = [
+      visite('a', 'invitation_vue'),
+      visite('a', 'invitation_app_store'),
+      visite('a', 'invitation_app_store_parti'),
+      visite('a', 'invitation_app_store'),
+      visite('b', 'liens_play'),
+      visite('b', 'invitation_play'),
+      // Inside TikTok, then in the phone's own browser: counted there, on /appli.
+      visite('c', 'invitation_page_appli'),
+      visite('d', 'liens_app_store'),
+      visite('d', 'liens_app_store_parti'),
+    ];
+    const r = await GET(
+      new Request('https://lisetlead.com/api/stats/resume?jours=7', {
+        headers: { authorization: 'Bearer x' },
+      }) as never,
+    );
+    expect((await r.json()).boutiques).toEqual({ touchees: 3, ouvertes: 2 });
+  });
+
   it('asks Stripe for every page of each Lis et Lead customer', async () => {
     const r = await GET(
       new Request('https://lisetlead.com/api/stats/resume', {

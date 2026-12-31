@@ -1,15 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  APP_STORE,
-  FORMATION_FIN,
-  GOOGLE_PLAY,
-  lireTelephone,
-  type NomPage,
-  pageAppli,
-  repondre,
-} from '@/libs/ouiread/pageAppli';
+import { FORMATION_FIN, type NomPage, pageAppli, repondre } from '@/libs/ouiread/pageAppli';
+import { APP_STORE, GOOGLE_PLAY, lireTelephone } from '@/libs/ouiread/sceneAppli';
 import { SONDE_PAGE } from '@/utils/sondePage';
 
 // lisetlead.com/liens and /appli (owner's ask, 30 Dec 2026: the three free books are
@@ -100,7 +93,7 @@ describe('what the page says', () => {
         const doc = lire(page, navigateur);
         expect(texte(doc.querySelector('h1'))).toMatch(/3 livres .*dans l’appli$/);
         expect(texte(doc.body)).not.toMatch(/application web|sans rien installer|[Bb]ientôt/);
-        const site = doc.querySelectorAll('main a[href="/"]');
+        const site = doc.querySelectorAll('main a[href="/?site=1"]');
         expect(site).toHaveLength(1);
         expect(site[0]!.closest('.pied')).not.toBe(null);
         expect(site[0]!.getAttribute('data-lel')).toBe('liens_web');
@@ -187,6 +180,7 @@ describe('a page that stands on its own', () => {
       'liens_play_parti',
       'liens_play_bloque',
       'liens_nom_copie',
+      'appli_qr',
     ]) {
       expect(route, nom).toContain(`'${nom}'`);
     }
@@ -211,7 +205,7 @@ describe('a page that stands on its own', () => {
 
 // The page in a document and a window of its own, with its two scripts, so that each test
 // starts afresh.
-const ouvrir = (page: NomPage, userAgent: string, moi: string | null = null) => {
+const ouvrir = (page: NomPage, userAgent: string, moi: string | null = null, search = '') => {
   const doc = window.document.implementation.createHTMLDocument('appli');
   doc.body.innerHTML = lire(page, userAgent).body.innerHTML;
   const scripts = [...html(page, userAgent).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
@@ -222,7 +216,7 @@ const ouvrir = (page: NomPage, userAgent: string, moi: string | null = null) => 
   let devant = true;
   doc.hasFocus = () => devant;
   const fenetre = Object.assign(new EventTarget(), {
-    location: { pathname: `/${page}`, search: '', href: `https://lisetlead.com/${page}` },
+    location: { pathname: `/${page}`, search, href: `https://lisetlead.com/${page}` },
   });
   const sendBeacon = vi.fn((_adresse: string, _corps: string) => true);
   const writeText = vi.fn((_texte: string) => Promise.resolve());
@@ -284,6 +278,11 @@ describe('what happens after the tap', () => {
     vi.advanceTimersByTime(9000);
     expect(page.aide()).toBe(false);
     expect(page.envoyes()).toEqual(['vue', 'liens_appli']);
+  });
+
+  it('knows a phone that scanned the code of the home page', () => {
+    const page = ouvrir('appli', IPHONE_SAFARI, null, '?qr');
+    expect(page.envoyes()).toEqual(['vue', 'appli_qr']);
   });
 
   it('in the phone’s browser, opens the store and says nothing more', () => {

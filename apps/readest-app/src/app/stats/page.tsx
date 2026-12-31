@@ -108,6 +108,8 @@ interface Stats {
     | 'notif_ouverte',
     number
   >;
+  /** Visitors who touched their store's button, and those whose store opened. */
+  boutiques?: { touchees: number; ouvertes: number };
   notifications?: ChiffresNotifications;
   applis?: ChiffresApplis | null;
   retours?: { connectes: number; revenus: number };
@@ -143,10 +145,17 @@ interface Stats {
 
 const NOMS: Record<string, string> = {
   vue: 'a ouvert',
-  invitation_vue: 'a vu la fenêtre du livre offert',
-  invitation_google: 'a cliqué « Recevoir mon livre avec Google »',
-  invitation_apple: 'a cliqué « Recevoir mon livre avec Apple »',
-  invitation_email: 'a cliqué « Avec mon adresse e-mail »',
+  invitation_vue: 'a vu la fenêtre des 3 livres offerts',
+  invitation_appli: 'a ouvert l’accueil dans TikTok, Instagram ou Facebook',
+  invitation_app_store: 'a touché le bouton App Store de l’accueil',
+  invitation_app_store_parti: 'est arrivé dans l’App Store',
+  invitation_play: 'a touché le bouton Google Play de l’accueil',
+  invitation_play_parti: 'est arrivé sur Google Play',
+  invitation_page_appli: 'a touché « Recevoir mes 3 livres offerts » sur l’accueil',
+  appli_qr: 'a scanné le code de l’accueil avec son téléphone',
+  invitation_google: 'a choisi de s’inscrire sur le site avec Google',
+  invitation_apple: 'a choisi de s’inscrire sur le site avec Apple',
+  invitation_email: 'a choisi de s’inscrire sur le site avec son e-mail',
   invitation_fermee: 'a fermé la fenêtre',
   invitation_navigateur: 'a touché « Ouvrir dans mon navigateur »',
   bio_vue: 'a ouvert la page de la bio',
@@ -276,8 +285,9 @@ export default function StatsPage() {
   const etapes = e
     ? [
         { nom: 'Visiteurs', n: e.visiteurs },
-        { nom: 'Ont vu le livre offert', n: e.invitation },
-        { nom: 'Ont cliqué pour s’inscrire', n: e.clic },
+        { nom: 'Ont vu la fenêtre des 3 livres offerts', n: e.invitation },
+        { nom: 'Sont allés vers l’appli', n: stats?.boutiques?.touchees ?? 0 },
+        { nom: 'Ont choisi de s’inscrire sur le site', n: e.clic },
         { nom: 'Se sont inscrits', n: e.inscrits },
       ]
     : [];
@@ -375,6 +385,11 @@ export default function StatsPage() {
               </div>
             ))}
           </div>
+          <p className='lel-stats__petit'>
+            Vers l’appli : l’App Store ou Google Play s’est bien ouvert pour{' '}
+            {stats.boutiques?.ouvertes ?? 0} d’entre eux. Compté depuis le 30/12 sur la page des
+            liens, depuis le 31/12 sur l’accueil.
+          </p>
 
           <h2>Jour par jour (heure de La Réunion)</h2>
           <div className='lel-stats__graphe'>
