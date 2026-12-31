@@ -33,8 +33,8 @@ if (c) {
 // 2. Dans TikTok (la page le croit) : /appli, puis Google Play.
 await ouvrir('/?n=androidTikTok'); c = await chercher(DORE); photo('2-tiktok'); note('2. TikTok, la fenêtre', c, !!c);
 if (c) { sh(`input tap ${c.join(' ')}`); const g = await chercher(PLAY); photo('2-appli'); note('2. le bouton doré ouvre /appli', await dit(), !!g && (await compte('invitation_page_appli')) === 1 && (await compte('vue', '/appli')) === 1); if (g) { const d = await toucher(g); note('2. puis Google Play', d, d.startsWith('com.android.vending/')); } }
-// 3. Un téléphone lent : fermée avant que le site soit là.
+// 3. Un téléphone lent : fermée avant que le site soit là. La visite guidée, déjà vue à la première épreuve, ne revient pas : c'est la bibliothèque.
 await fetch(`${B}/__retard?ms=7000`); await ouvrir('/?lent'); c = await chercher(PLUS_TARD); photo('3-avant-le-site'); note('3. la fenêtre, le site pas encore là', c, !!c);
-if (c) { sh(`input tap ${c.join(' ')}`); await dors(900); photo('3-on-attend'); note('3. on attend', !!bornes(/Votre biblioth.que s.ouvre/), undefined); const v = await chercher(PASSER, 40); photo('3-visite-guidee'); note('3. puis la visite guidée', await dit(), !!v && (await compte('invitation_fermee')) === 1 && (await compte('vue')) === 1); }
+if (c) { sh(`input tap ${c.join(' ')}`); await dors(900); photo('3-on-attend'); note('3. on attend', !!bornes(/Votre biblioth.que s.ouvre/), undefined); const v = await chercher(/text="Passer"|content-desc="Passer"|Commencez votre biblioth/, 40); photo('3-bibliotheque'); note('3. puis la bibliothèque', await dit(), !!v && (await compte('invitation_fermee')) === 1 && (await compte('vue')) === 1); }
 await fetch(`${B}/__retard?ms=0`);
 console.log(rates ? `${rates} point(s) à revoir` : 'TOUT EST BON'); process.exit(rates ? 1 : 0);

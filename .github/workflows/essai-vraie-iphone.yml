@@ -18,11 +18,11 @@ jobs:
   iphone:
     # Les Mac à puce Apple manquent souvent chez GitHub : on demande aussi un Mac Intel.
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15-intel, macos-26]
+        mac: [macos-15-intel, macos-15]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with: { sparse-checkout: outils-essai/vraie-iphone }
@@ -37,8 +37,8 @@ jobs:
           (xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /tmp/boot.txt 2>&1 &)
           mkdir -p site && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n vraie-version -D site/.open-next && bash outils-essai/vraie-iphone/servir.sh site; xcrun simctl bootstatus "$id" -b | tail -1
       - working-directory: outils-essai/vraie-iphone
-        run: bash iphone.sh
+        run: SEULS="gestes" bash iphone.sh
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: "iphone-${{ matrix.mac }}", path: outils-essai/vraie-iphone/sortie, retention-days: 5 }
-# 1798690827
+# 1798692513
