@@ -119,7 +119,8 @@ export const contenuFenetre = (tel: Telephone) => {
       : `href="${GOOGLE_PLAY}" data-lel="invitation_play" data-boutique="play"`;
   const versAppli = 'href="/appli" data-lel="invitation_page_appli"';
   const but = ordinateur ? versAppli : boutique;
-  return espaces(`<div class="fond" data-geste="fermer"></div>
+  return (
+    espaces(`<div class="fond" data-geste="fermer"></div>
 <div class="haut"><p class="marque"><img src="/images/appli/icone.webp" alt="" width="36" height="36">Lis et Lead</p>
 <p class="attente" role="status"><i></i>Votre bibliothèque s’ouvre…<a href="/library">Réessayer</a></p></div>
 <div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre" tabindex="-1">
@@ -131,24 +132,27 @@ export const contenuFenetre = (tel: Telephone) => {
 <p class="sous">Ils arrivent dès votre inscription. <span>Gratuit, sans carte bancaire.</span></p></div>
 <a class="tableau" data-si="appli" ${but} tabindex="-1" aria-hidden="true"><span class="rayons"></span><span class="scene">${scene(tel)}</span></a>
 <p class="eventail" data-si="site">${LIVRES.map(
-    (l) =>
-      `<img src="${couverture(l.image)}" alt="« ${l.titre} »" width="300" height="${l.image === 'guide-formule' ? 426 : 480}">`,
-  ).join('')}</p>
+      (l) =>
+        `<img src="${couverture(l.image)}" alt="« ${l.titre} »" width="300" height="${l.image === 'guide-formule' ? 426 : 480}">`,
+    ).join('')}</p>
 ${
   ordinateur
     ? `<div class="scan" data-si="appli"><span class="code"><svg viewBox="0 0 ${COTE} ${COTE}" role="img" aria-label="Code à scanner : lisetlead.com/appli" shape-rendering="crispEdges"><path d="${codeAScanner()}"/></svg><img src="/images/appli/icone.webp" alt="" width="96" height="96"></span><p><b>Scannez ce code avec l’appareil photo de votre téléphone</b>iPhone ou Android. Ou tapez <span>lisetlead.com/appli</span> dans son navigateur.</p></div>`
     : ''
 }<div class="or" data-si="appli">${bouton(
-    but,
-    ordinateur ? TELEPHONE : tel === 'iphone' ? POMME : PLAY,
-    'Recevoir mes 3 livres offerts',
-    ordinateur ? 'Dans l’appli, sur votre téléphone' : `Dans l’appli, sur ${magasin}`,
-  )}</div>
+      but,
+      ordinateur ? TELEPHONE : tel === 'iphone' ? POMME : PLAY,
+      'Recevoir mes 3 livres offerts',
+      ordinateur ? 'Dans l’appli, sur votre téléphone' : `Dans l’appli, sur ${magasin}`,
+    )}</div>
 <p class="ou" data-si="appli">ou inscrivez-vous ${ordinateur ? 'sur cet ordinateur' : 'sur le site'} avec</p>
 <div class="voies">${voies(tel)}</div>
 <p class="plutot" data-si="site"><a ${but}>${ordinateur ? 'Ou dans l’appli, sur votre téléphone' : `Ou dans l’appli, sur ${magasin}`}</a></p>
 <button type="button" class="plus-tard" data-geste="fermer">Plus tard, je visite d’abord</button>
-</div></div>`);
+</div></div>`)
+      // Before the site's own scripts, which nobody waits for while the window is on screen.
+      .replace(/<img /g, '<img fetchpriority="high" ')
+  );
 };
 
 // ---------- Style ----------
