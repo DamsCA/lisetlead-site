@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import * as pw from 'playwright';
 const { BASE, NOM } = process.env;
 mkdirSync('sortie', { recursive: true });
-const TAILLES = [['iphone', 390, 724], ['petit', 320, 508]];
+const TAILLES = [['iphone', 390, 724], ['petit', 320, 508], ['couche', 664, 320]];
 for (const moteur of (process.env.MOTEURS || 'webkit').split(' ')) {
   const b = await pw[moteur].launch();
   console.log(`#### ${NOM} ${moteur} ${b.version()}`);
