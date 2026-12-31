@@ -364,7 +364,7 @@ const construire = (
             <div className='lb-vous__mois'>
               <Calendrier debut={manche.debut} minutes={moi.calendrier} />
               <img
-                src={`${MASCOTTE}-${moi.joursLus >= 10 ? 'fier' : moi.prix ? 'complice' : moi.livres ? 'fier' : 'montre'}.webp`}
+                src={`${MASCOTTE}-${moi.joursLus >= 10 ? 'fier' : moi.prix ? 'complice' : moi.livres && !(moi.rang && moi.rang <= 3) ? 'fier' : 'montre'}.webp`}
                 alt=''
                 draggable={false}
               />

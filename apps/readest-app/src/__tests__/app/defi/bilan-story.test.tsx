@@ -93,6 +93,16 @@ describe('BilanStory', () => {
     expect(bilanFini('2026-12')).toBe(true);
   });
 
+  it('names the only winner, and does not cheer a podium without a book', () => {
+    ouvrir({ ...bilan(), gagnants: [{ rang: 2, pseudo: 'Deux', avatar: null }] });
+    for (let i = 0; i < 4; i++) fleche('ArrowRight');
+    const podium = document.querySelector('.lb__corps')!.textContent!.replace(/\u00a0/g, ' ');
+    expect(podium).toContain('Un livre pour Deux');
+    expect(podium).toContain('Un joue hors concours : le livre va à Deux.');
+    fleche('ArrowRight');
+    expect(document.querySelector('.lb-vous__mois img')!.getAttribute('src')).toContain('-montre.');
+  });
+
   it('is held by the finger, turned by a tap or a slide, closed downwards', () => {
     const { onFermer } = ouvrir(bilan());
     const scene = document.querySelector('.lb__scene')!;
