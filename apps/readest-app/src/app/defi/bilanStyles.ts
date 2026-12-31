@@ -5,6 +5,7 @@
 export const STYLES = `
 .lb {
   --ton: #e8c06a;
+  --grossi: 1;
   position: fixed; inset: 0; z-index: 900;
   display: flex; align-items: center; justify-content: center; gap: 18px;
   background: #070a12; color: #f3ecdd;
@@ -66,9 +67,11 @@ export const STYLES = `
 /* One idea per screen */
 .lb__corps {
   position: relative; z-index: 1; flex: 1; min-height: 0;
-  display: flex; flex-direction: column; justify-content: center;
+  display: flex; flex-direction: column; justify-content: center; justify-content: safe center;
   padding: 6px 24px 12px;
 }
+/* Too tall even drawn smaller (BilanStory.tsx, faireTenir): it slides under the finger. */
+.lb__corps.lb__corps--long { overflow-y: auto; justify-content: flex-start; touch-action: pan-y; }
 .lb__corps > * { animation: lb-monte .55s cubic-bezier(.2,.85,.3,1) both; animation-delay: calc(var(--i, 0) * 95ms + 60ms); }
 .lb__bas { position: relative; z-index: 3; padding: 4px 20px calc(var(--bas) + 20px); }
 .lb__bas:empty { padding-top: 0; }
@@ -104,7 +107,7 @@ export const STYLES = `
   width: var(--cote); height: var(--cote); border-radius: 999px; object-fit: cover;
   box-shadow: 0 0 0 4px var(--anneau, var(--ton)), 0 22px 44px rgba(0,0,0,.4);
   font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 700; color: #fff;
-  font-size: calc(var(--cote) * .46); line-height: 1;
+  font-size: calc(var(--cote) * .46 / var(--grossi)); line-height: 1;
 }
 .lb-portrait__couronne { position: absolute; left: 50%; bottom: calc(100% - 4px); translate: -50% 0; color: #e8c06a; filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); }
 .lb-portrait__medaille {
@@ -113,7 +116,7 @@ export const STYLES = `
   display: flex; align-items: center; justify-content: center; width: var(--m); height: var(--m); border-radius: 999px;
   background: linear-gradient(160deg, color-mix(in srgb, var(--ton) 70%, #fff), var(--ton)); background-color: var(--ton);
   box-shadow: 0 0 0 4px #131c36, 0 8px 18px rgba(0,0,0,.4); color: #101728;
-  font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 800; font-size: calc(var(--m) * .53); line-height: 1;
+  font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 800; font-size: calc(var(--m) * .53 / var(--grossi)); line-height: 1;
 }
 .lb-place .lb-portrait { margin-top: clamp(14px, 3vh, 28px); }
 .lb-place--une .lb-portrait { margin-top: clamp(44px, 7.4vh, 64px); }
@@ -131,10 +134,11 @@ export const STYLES = `
 .lb-faits span:last-child { font-size: 14px; line-height: 1.25; color: rgba(243,236,221,.78); }
 
 /* 5. The podium, and the books */
-.lb-podium { justify-content: flex-end; text-align: center; }
-.lb-marches { display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: 8px; width: 100%; margin-top: auto; }
+.lb-podium { justify-content: flex-start; text-align: center; }
+/* The padding is the place of the crown. */
+.lb-marches { display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: 8px; width: 100%; margin-top: auto; padding-top: 40px; }
 .lb-marche { display: flex; min-width: 0; flex-direction: column; align-items: center; }
-.lb-marche__nom { margin-top: 10px; width: 100%; font-weight: 700; font-size: clamp(11px, calc((100vw - 64px) / (1.81 * var(--lettres, 8))), 15px); line-height: 1.15; overflow-wrap: anywhere; }
+.lb-marche__nom { margin-top: 10px; width: 100%; font-weight: 700; font-size: clamp(calc(11px / var(--grossi)), calc((100vw - 64px) / (1.81 * var(--lettres, 8) * var(--grossi))), 15px); line-height: 1.15; overflow-wrap: anywhere; }
 .lb-marche__points { margin-top: 2px; font-size: 13px; color: rgba(243,236,221,.74); font-variant-numeric: tabular-nums; }
 .lb-marche__bloc {
   width: 100%; margin-top: 10px; border-radius: 16px 16px 0 0; display: flex; justify-content: center; padding-top: 10px;
@@ -148,14 +152,15 @@ export const STYLES = `
 .lb-marche--1 { --h: min(24vh, 210px); }
 .lb-marche--2 { --h: min(16.5vh, 146px); }
 .lb-marche--3 { --h: min(11.5vh, 100px); }
-.lb-marche__bloc { height: var(--h); font-size: 34px; }
-.lb-marche--1 .lb-marche__bloc { font-size: 46px; }
+.lb-marche__bloc { height: var(--h); font-size: calc(34px / var(--grossi)); }
+.lb-marche--1 .lb-marche__bloc { font-size: calc(46px / var(--grossi)); }
 .lb-remise__titre { text-wrap: balance; font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 700; font-size: clamp(1.15rem, 2.7vh, 1.35rem); line-height: 1.15; }
 .lb-remise__texte { margin-top: 6px; font-size: 15px; line-height: 1.45; }
 
 /* 6. The reader's own month */
 .lb-vous { gap: clamp(12px, 2.3vh, 22px); }
 .lb-vous__qui { display: flex; align-items: center; gap: 12px; }
+.lb-vous__qui p { line-height: 1.25; }
 .lb-vous__qui b { display: block; font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; }
 .lb-vous__qui p span { font-size: 14px; color: rgba(243,236,221,.76); font-variant-numeric: tabular-nums; }
 .lb-vous__mois { position: relative; }
@@ -164,10 +169,10 @@ export const STYLES = `
 .lb-calendrier { display: grid; grid-template-columns: repeat(7, clamp(22px, 3.5vh, 30px)); gap: clamp(4px, .7vh, 6px); }
 .lb-calendrier li {
   display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 8px;
-  font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+  font-size: calc(11px / var(--grossi)); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
   background: rgba(243,236,221,.07); color: rgba(243,236,221,.42);
 }
-.lb-calendrier .lb-j { background: none; font-size: 11px; aspect-ratio: auto; height: 14px; color: rgba(243,236,221,.55); }
+.lb-calendrier .lb-j { background: none; aspect-ratio: auto; height: 14px; color: rgba(243,236,221,.55); }
 .lb-calendrier .lb-j--peu { background: rgba(232,192,106,.2); color: #f0d698; box-shadow: inset 0 0 0 1px rgba(232,192,106,.45); }
 .lb-calendrier .lb-j--lu { background: #e8c06a; color: #101728; font-weight: 800; }
 .lb-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 9px; font-size: 12px; color: rgba(243,236,221,.7); }
@@ -185,8 +190,8 @@ export const STYLES = `
   box-shadow: 0 34px 60px rgba(0,0,0,.5), inset 10px 0 14px -10px rgba(0,0,0,.42), inset -1px 0 0 rgba(255,255,255,.3);
 }
 .lb-couverture::after { content: ''; position: absolute; inset: 0 auto 0 7%; width: 1px; background: rgba(16,23,40,.22); }
-.lb-couverture b { font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 800; font-size: calc(var(--l) * .122); line-height: 1.06; letter-spacing: -.015em; }
-.lb-couverture span { font-size: calc(var(--l) * .07); font-weight: 600; }
+.lb-couverture b { font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 800; font-size: calc(var(--l) * .122 / var(--grossi)); line-height: 1.06; letter-spacing: -.015em; }
+.lb-couverture span { font-size: calc(var(--l) * .07 / var(--grossi)); font-weight: 600; }
 .lb-livre .lb-texte, .lb-livre .lb-note { text-wrap: balance; }
 .lb-note { font-size: 14px; line-height: 1.45; color: rgba(243,236,221,.74); }
 
@@ -226,6 +231,7 @@ export const STYLES = `
   .lb-marche--3 { --h: 6.5vh; }
   .lb-marche__nom, .lb-marche__bloc { margin-top: 6px; }
   .lb-podium .lb-portrait__couronne svg { width: 26px; height: 26px; }
+  .lb-marches { padding-top: 22px; }
   .lb-remise { padding-block: 12px; }
   .lb-remise__texte { margin-top: 4px; font-size: 14px; line-height: 1.38; }
   .lb-calendrier { gap: 3px; }
@@ -234,9 +240,6 @@ export const STYLES = `
   .lb-lecon { gap: 12px; }
   .lb-duel { gap: 8px; }
   .lb__bas { padding-bottom: calc(var(--bas) + 12px); }
-}
-@media (max-height: 460px) {
-  .lb__corps { overflow-y: auto; justify-content: flex-start; touch-action: pan-y; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lb, .lb * { animation-duration: .01ms !important; animation-delay: 0s !important; }
