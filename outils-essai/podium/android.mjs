@@ -86,19 +86,19 @@ const ouvrirLivre = async (x) => {
 };
 
 const lire = (n) => fs.readFileSync(new URL(n, import.meta.url), 'utf8');
-const bouton = (t) => js(`[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim()===${JSON.stringify(t)})`);
+const bouton = (t) => js(`[...document.querySelectorAll('button')].some(b=>b.offsetParent&&b.innerText.trim().replace(/\\s+/g,' ')===${JSON.stringify(t)})`);
 const passer = async () => { if (await bouton('Passer')) { await toucher('Passer'); await dors(1500); } };
 const story = () => js("!!document.querySelector('.lb')");
 const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*/) || ['?'])[0].includes(PKG);
 /** L'ecran montre : son titre, ce qui deborde, et la place des barres, de la croix et du bouton par rapport a l'heure et a la barre du bas. */
 const mesure = () => js(`(()=>{const s=document.querySelector('.lb');if(!s)return null;const R=(e)=>{if(!e)return null;const b=e.getBoundingClientRect();return [Math.round(b.left),Math.round(b.top),Math.round(b.right),Math.round(b.bottom)]};
 const c=s.querySelector('.lb__corps');const r=s.getBoundingClientRect();const dehors=[...s.querySelectorAll('h2,h3,p,li,button,b,strong,span,img')].filter((e)=>{const a=e.getBoundingClientRect();return a.width&&a.height&&!e.closest('.sr-only')&&!e.classList.contains('sr-only')&&!e.classList.contains('lb__lueur')&&(a.left<r.left-1||a.right>r.right+1)}).map((e)=>e.tagName+':'+e.textContent.slice(0,18));
-return {n:(s.querySelector('.sr-only')?.textContent||'').match(/\\d+/)?.[0],titre:(s.querySelector('h2')?.textContent||'').replace(/\\s+/g,' '),haut:getComputedStyle(s).getPropertyValue('--haut'),bas:getComputedStyle(s).getPropertyValue('--bas'),barres:R(s.querySelector('.lb__barres')),croix:R(s.querySelector('.lb__croix')),bouton:R(s.querySelector('.lb-bouton')),cadre:R(s),defile:c?c.scrollHeight-c.clientHeight:null,dehors:dehors.slice(0,4)}})()`);
+return {n:(s.querySelector('.sr-only')?.textContent||'').match(/\\d+/)?.[0],titre:(s.querySelector('h2')?.textContent||'').replace(/\\s+/g,' '),haut:getComputedStyle(s).getPropertyValue('--haut'),bas:getComputedStyle(s).getPropertyValue('--bas'),barres:R(s.querySelector('.lb__barres')),croix:R(s.querySelector('.lb__croix')),bouton:R(s.querySelector('.lb-bouton')),cadre:R(s),long:!!c?.classList.contains('lb__corps--long'),zoom:c?.style.zoom||'1',grossi:s.style.getPropertyValue('--grossi'),defile:c?c.scrollHeight-c.clientHeight:null,dehors:dehors.slice(0,4)}})()`);
 const droite = async () => { const [w, h, d] = await js('[innerWidth,innerHeight,devicePixelRatio]'); sh(`input tap ${Math.round(w * d * 0.8)} ${Math.round(h * d * 0.42)}`); };
 const parcourir = async (nom, sansPhoto) => {
   for (let i = 1; i <= 9; i++) {
     await dors(1300); const m = await mesure(); if (!m) return note(`${nom} : ecran ${i}`, 'plus de story', false);
-    if (!sansPhoto) photo(`${nom}-${i}`); note(`${nom} ${m.n}. ${m.titre}`, { barres: m.barres?.[1], croix: m.croix, bouton: m.bouton, cadre: m.cadre, defile: m.defile, dehors: m.dehors }, !m.dehors.length && !(m.defile > 1) && (!m.bouton || m.bouton[3] <= m.cadre[3]));
+    if (!sansPhoto) photo(`${nom}-${i}`); note(`${nom} ${m.n}. ${m.titre}`, { barres: m.barres?.[1], croix: m.croix, bouton: m.bouton, cadre: m.cadre, zoom: m.zoom, grossi: m.grossi, long: m.long, defile: m.defile, dehors: m.dehors }, !m.dehors.length && (m.long || !(m.defile > 1)) && (!m.bouton || m.bouton[3] <= m.cadre[3]));
     if (await bouton('Lire mes 15 minutes')) return m;
     if (await bouton('Continuer')) await toucher('Continuer'); else await droite();
   }
@@ -120,13 +120,20 @@ try {
   await ouvrir(); await js('location.reload()'); await dors(12000); note('rouverte : elle ne revient pas toute seule', String(!(await story())), !(await story()));
   photo('bulle'); note('la bulle', await js("(()=>{const b=document.querySelector('.lb-bulle');if(!b)return null;const r=b.getBoundingClientRect();return {texte:b.innerText.replace(/\\s+/g,' '),vue:b.classList.contains('lb-bulle--vue'),place:[r.left,r.top,r.right,r.bottom].map(Math.round)}})()"), !!(await js("!!document.querySelector('.lb-bulle--vue')")));
   await toucher('Le podium de décembre'); note('la bulle rouvre la story', String(!!(await jusqua(story, 8000))), await story()); await dors(1500);
-  if (await story()) sh('input keyevent 4'); await dors(1800); note('bouton retour : story fermee, appli toujours la', { story: await story(), appli: devant(), page: await chemin() }, !(await story()) && devant() && /library/.test(await chemin()));
+  if (await story()) sh('input keyevent 4'); await dors(1800); note('bouton retour : story fermee, appli toujours la', { story: await story(), appli: devant(), page: await chemin() }, !(await story()) && devant() && /^\/(library)?$/.test(await chemin()));
   // 4. Balayer vers le bas la ferme aussi ; doigt pose, elle attend.
   await toucher('Le podium de décembre'); if (!(await jusqua(story, 8000))) throw new Error('la bulle ne rouvre pas la story'); await dors(1200); const avant = (await mesure())?.n; sh('input swipe 540 1000 540 1000 7500'); note('doigt pose 7,5 s : elle attend', { avant, apres: (await mesure())?.n }, avant === (await mesure())?.n);
   await dors(6500); note('puis elle avance seule', { apres: (await mesure())?.n }, (await mesure())?.n !== avant); sh('input swipe 540 700 540 1700 180'); await dors(1500); note('balayer vers le bas la ferme', String(!(await story())), !(await story()));
-  // 5. Un petit telephone, une grande taille de texte, le theme sombre, et un lecteur qui n'a rien gagne.
-  sh('wm size 720x1280'); sh('wm density 320'); sh('settings put system font_scale 1.3'); sh('cmd uimode night yes'); reponse = lire('./bilan-2.json'); await ouvrir(); sh('cmd statusbar collapse'); await js("localStorage.removeItem('lel-bilan-vu')"); await js('location.reload()');
-  note("petit telephone : elle s'ouvre toute seule", String(!!(await jusqua(story, 30000))), await story()); await parcourir('petit'); await toucher('Fermer'); await dors(1500); photo('petit-bulle');
+  // 5. Un petit telephone, de plus en plus gros caracteres, le theme sombre, un lecteur qui n'a rien gagne puis un gagnant.
+  sh('wm size 720x1280'); sh('wm density 320'); sh('cmd uimode night yes');
+  for (const [taille, qui] of [['1.0', 2], ['1.3', 2], ['1.3', 1], ['1.8', 2]]) {
+    sh(`settings put system font_scale ${taille}`); reponse = lire(qui === 1 ? './bilan.json' : './bilan-2.json');
+    await ouvrir(); sh('cmd statusbar collapse'); await js("localStorage.removeItem('lel-bilan-vu')"); await js('location.reload()');
+    note(`petit telephone, caracteres ${taille} : elle s'ouvre toute seule`, String(!!(await jusqua(story, 30000))), await story()); await parcourir(`petit-${taille}-${qui}`);
+  }
+  // La croix, sous un vrai doigt.
+  const croix = await js("(()=>{const r=document.querySelector('.lb__croix').getBoundingClientRect();return [Math.round((r.x+r.width/2)*devicePixelRatio),Math.round((r.y+r.height/2)*devicePixelRatio)]})()");
+  sh(`input tap ${croix[0]} ${croix[1]}`); await dors(1800); note('la croix ferme la story', String(!(await story())), !(await story())); sh('settings put system font_scale 1.3'); await ouvrir(); await dors(6000); photo('petit-bulle');
   note('demandes au serveur', demandes);
 } catch (e) { note('ARRET', String(e.stack || e).slice(0, 600), false); photo('arret'); }
 fs.writeFileSync(`${S}/console.txt`, consoles.join('\n')); await vivante('a la fin'); fs.writeFileSync(`${S}/logcat.txt`, adb('logcat', '-d', '-v', 'time'));
