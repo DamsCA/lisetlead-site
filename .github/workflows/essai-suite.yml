@@ -9,7 +9,7 @@ permissions:
 concurrency:
   group: essai-suite-${{ github.sha }}
 env:
-  CODE: b3a42c201cc1d27c194e40215ce61e179594f2f2
+  CODE: ef42f6e191f10ce66ff52286403ad0cc8b6a59fe
 jobs:
   essais:
     # Playwright n'installe pas encore Chromium sur la derniere Ubuntu.
