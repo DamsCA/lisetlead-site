@@ -18,7 +18,7 @@ for (const [tel, reseau, chemin] of [['android', 'lent', '/'], ['iphone', 'moyen
     const t = (window.__t = {});
     new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'first-contentful-paint') t.premier = Math.round(e.startTime); }).observe({ type: 'paint', buffered: true });
     new PerformanceObserver((l) => { for (const e of l.getEntries()) { t.principal = Math.round(e.startTime); t.quoi = (e.element && (e.element.className || e.element.tagName) || '').toString().slice(0, 60); } }).observe({ type: 'largest-contentful-paint', buffered: true });
-    const voir = () => { if (!t.fenetre && document.querySelector('.lel-invite__carte')) t.fenetre = Math.round(performance.now()); if (!t.biblio && document.querySelector('[aria-label="Votre bibliothèque"], .library-page, .bookshelf')) t.biblio = Math.round(performance.now()); };
+    const voir = () => { if (!t.fenetre && (document.querySelector('.lel-invite__carte') || document.querySelector('lel-accueil'))) t.fenetre = Math.round(performance.now()); if (!t.biblio && document.querySelector('[aria-label="Votre bibliothèque"], .library-page, .bookshelf')) t.biblio = Math.round(performance.now()); };
     new MutationObserver(voir).observe(document, { childList: true, subtree: true, attributes: true });
   });
   await c.route('**/api/stats/**', (q) => q.abort());
