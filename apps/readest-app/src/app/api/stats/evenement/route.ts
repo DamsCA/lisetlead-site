@@ -134,6 +134,21 @@ const EVENEMENTS = new Set([
   'liens_play_web',
   'liens_play_question',
   'liens_play_ios',
+  // The two French pages around the book (public/en-francais.html and
+  // public/en-francais/commande.html, 31 Dec 2026): opened, the order buttons, and the way
+  // back after the order.
+  'fr_page_vue',
+  'fr_demo_traduite',
+  'fr_essai_faq',
+  'fr_commander_haut',
+  'fr_commander_milieu',
+  'fr_commander_bas',
+  'fr_commander_barre',
+  'fr_deja_commande',
+  'fr_retour_oui',
+  'fr_commande_vue',
+  'fr_cmd_appli',
+  'fr_cmd_web',
   // The bell with the news, and the opinions and ideas button (30 Nov 2026).
   'annonces_vues',
   'avis_ouvert',
