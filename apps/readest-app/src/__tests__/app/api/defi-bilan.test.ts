@@ -76,6 +76,7 @@ import { viderCacheClassement } from '@/app/api/defi/cache';
 import { GET } from '@/app/api/defi/bilan/route';
 import { POST as REMETTRE } from '@/app/api/defi/bilan/livres/route';
 import { POST as ECRIRE } from '@/app/api/defi/bilan/messages/route';
+import { LIVRES_JUSQU_A } from '@/libs/ouiread/bilanDefi';
 import { TYPE_LIVRES, TYPE_MINUTES } from '@/libs/ouiread/defi';
 
 const jourLu = (id: string, jour: string, count: number, usage_type: string = TYPE_MINUTES) => ({
@@ -97,6 +98,8 @@ const connecte = (id: string | null) =>
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
+  // Whatever the owner chose for this round: each test says what it needs.
+  delete LIVRES_JUSQU_A['2026-12'];
   le('2027-01-01T08:00:00Z');
   viderCacheClassement();
   connecte(null);
@@ -159,6 +162,15 @@ describe('GET /api/defi/bilan', () => {
     expect(d.gagnants.map((l: { pseudo: string }) => l.pseudo)).toEqual(['P-a', 'P-b', 'P-c']);
     // Public: neither an account's id nor its address, nor anybody's days.
     expect(JSON.stringify(d)).not.toMatch(/exemple\.fr|calendrier|md5-|user_id/);
+  });
+
+  it('stops the books at the place the owner chose, and tells the podium why', async () => {
+    LIVRES_JUSQU_A['2026-12'] = 2;
+    connecte('b');
+    const d = await demande();
+    expect(d.gagnants.map((l: { pseudo: string }) => l.pseudo)).toEqual(['P-a']);
+    expect(d.moi).toMatchObject({ rang: 3, prix: null, message: { titre: 'Troisième place' } });
+    expect(d.moi.message.texte).toContain('trop peu pour un livre');
   });
 
   it('gives each reader their own month, and the winner their book once it is there', async () => {

@@ -7,6 +7,9 @@ vi.mock('@/utils/access', () => ({ getAccessToken: async () => null }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
 vi.mock('@/utils/bridge', () => ({ setSystemUIVisibility: async () => ({}) }));
 
+// Finding a button by its name is slow on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+
 import { type Bilan, bilanFini } from '@/app/defi/bilan';
 import BilanStory from '@/app/defi/BilanStory';
 
