@@ -18,7 +18,7 @@ for (const [tel, reseau, chemin] of [['android', 'lent', '/'], ['iphone', 'moyen
     const t = (window.__t = {});
     new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'first-contentful-paint') t.premier = Math.round(e.startTime); }).observe({ type: 'paint', buffered: true });
     new PerformanceObserver((l) => { for (const e of l.getEntries()) { t.principal = Math.round(e.startTime); t.quoi = (e.element && (e.element.className || e.element.tagName) || '').toString().slice(0, 60); } }).observe({ type: 'largest-contentful-paint', buffered: true });
-    const voir = () => { if (!t.fenetre && (document.querySelector('.lel-invite__carte') || document.querySelector('lel-accueil'))) t.fenetre = Math.round(performance.now()); if (!t.biblio && document.querySelector('[aria-label="Votre bibliothèque"], .library-page, .bookshelf')) t.biblio = Math.round(performance.now()); };
+    const voir = () => { if (!t.fenetre && (document.querySelector('.lel-invite__carte') || document.querySelector('lel-accueil'))) t.fenetre = Math.round(performance.now()); if (!t.biblio && document.querySelector('[aria-label="Votre bibliothèque"], .library-page, .bookshelf')) t.biblio = Math.round(performance.now()); const a = document.querySelector('lel-accueil'); if (!t.pret && a && t.biblio && !/attend/.test(a.className)) t.pret = Math.round(performance.now()); };
     new MutationObserver(voir).observe(document, { childList: true, subtree: true, attributes: true });
   });
   await c.route('**/api/stats/**', (q) => q.abort());
@@ -29,16 +29,18 @@ for (const [tel, reseau, chemin] of [['android', 'lent', '/'], ['iphone', 'moyen
   const nom = `${tel}-${reseau}${chemin.replace(/\//g, '-')}`; const debut = Date.now();
   await p.goto(B + chemin, { waitUntil: 'commit' });
   let octetsFenetre = 0;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 60; i++) {
     await p.screenshot({ path: `${S}/${nom}-${String(i).padStart(2, '0')}.png`, timeout: 20000 }).catch(() => {});
     const t = await p.evaluate(() => window.__t).catch(() => ({}));
     if (t.fenetre && !octetsFenetre) octetsFenetre = octets;
-    if (t.fenetre && Date.now() - debut > t.fenetre + 3500) break;
+    // L'accueil : jusqu'à ce que la bibliothèque soit là elle aussi, derrière la fenêtre (45 s au plus).
+    if (t.fenetre && Date.now() - debut > t.fenetre + 3500 && (t.pret || chemin !== '/')) break;
+    if (Date.now() - debut > 45000) break;
     if (chemin !== '/' && i > 5) break;
     await p.waitForTimeout(700);
   }
   const t = await p.evaluate(() => window.__t);
-  const l = `${nom} : premier dessin ${t.premier ?? '-'} ms, plus grand ${t.principal ?? '-'} ms (${t.quoi ?? ''}), bibliothèque ${t.biblio ?? '-'} ms, fenêtre ${t.fenetre ?? '-'} ms, ${Math.round((octetsFenetre || octets) / 1024)} Ko`;
+  const l = `${nom} : premier dessin ${t.premier ?? '-'} ms, plus grand ${t.principal ?? '-'} ms (${t.quoi ?? ''}), bibliothèque ${t.biblio ?? '-'} ms, fenêtre ${t.fenetre ?? '-'} ms, tout le site ${t.pret ?? '-'} ms, ${Math.round((octetsFenetre || octets) / 1024)} Ko`;
   console.log(l); lignes.push(l); await nav.close();
 }
 writeFileSync(`${S}/mesure.txt`, lignes.join('\n'));
