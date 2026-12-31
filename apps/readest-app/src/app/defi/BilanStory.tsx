@@ -45,6 +45,8 @@ import { duree, FEU, MEDAILLES, milliers, nom, pluriel, teinte } from './lecteur
 const E = '\u00a0';
 const enPoints = (n: number) => `${milliers(n)}${E}point${n > 1 ? 's' : ''}`;
 const MASCOTTE = '/tutoriel/marque-page';
+/** Letters of the longest word: a long name shrinks on a small phone instead of being cut. */
+const plusLongMot = (t: string) => Math.max(...t.split(/\s+/).map((m) => m.length));
 const style = (valeurs: Record<string, string | number>) => valeurs as CSSProperties;
 
 type Ecran = {
@@ -211,7 +213,9 @@ const Podium = ({ bilan }: { bilan: Bilan }) => {
                 cote={l.rang === 1 ? 'min(84px, 11vh)' : 'min(62px, 8.4vh)'}
                 couronne={l.rang === 1}
               />
-              <span className='lb-marche__nom'>{nom(l)}</span>
+              <span className='lb-marche__nom' style={style({ '--lettres': plusLongMot(nom(l)) })}>
+                {nom(l)}
+              </span>
               <span className='lb-marche__points'>{enPoints(l.points)}</span>
               <span className='lb-marche__bloc'>{l.rang}</span>
             </li>

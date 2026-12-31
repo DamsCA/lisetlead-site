@@ -134,7 +134,7 @@ export const STYLES = `
 .lb-podium { justify-content: flex-end; text-align: center; }
 .lb-marches { display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: 8px; width: 100%; margin-top: auto; }
 .lb-marche { display: flex; min-width: 0; flex-direction: column; align-items: center; }
-.lb-marche__nom { margin-top: 10px; width: 100%; font-weight: 700; font-size: 15px; line-height: 1.15; overflow-wrap: anywhere; }
+.lb-marche__nom { margin-top: 10px; width: 100%; font-weight: 700; font-size: clamp(11px, calc((100vw - 64px) / (1.81 * var(--lettres, 8))), 15px); line-height: 1.15; overflow-wrap: anywhere; }
 .lb-marche__points { margin-top: 2px; font-size: 13px; color: rgba(243,236,221,.74); font-variant-numeric: tabular-nums; }
 .lb-marche__bloc {
   width: 100%; margin-top: 10px; border-radius: 16px 16px 0 0; display: flex; justify-content: center; padding-top: 10px;
@@ -224,6 +224,10 @@ export const STYLES = `
   .lb-marche--1 { --h: 13vh; }
   .lb-marche--2 { --h: 9vh; }
   .lb-marche--3 { --h: 6.5vh; }
+  .lb-marche__nom, .lb-marche__bloc { margin-top: 6px; }
+  .lb-podium .lb-portrait__couronne svg { width: 26px; height: 26px; }
+  .lb-remise { padding-block: 12px; }
+  .lb-remise__texte { margin-top: 4px; font-size: 14px; line-height: 1.38; }
   .lb-calendrier { gap: 3px; }
   .lb-livre { gap: 9px; }
   .lb-couverture { --l: 17vh; }
