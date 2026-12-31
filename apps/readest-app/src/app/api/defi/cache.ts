@@ -23,6 +23,16 @@ export type Base = {
   series: Record<string, number>;
 };
 
+/** How many readers the leaderboard shows. */
+export const TOP = 20;
+
+/** Whose pseudo and photo the base keeps: the readers shown (one cache for every route). */
+export const affiches = (horsConcours: Set<string>) => (scores: Score[]) =>
+  scores
+    .filter((s) => !horsConcours.has(s.id))
+    .slice(0, TOP)
+    .map((s) => s.id);
+
 /** Ranks readers: points, then days read. */
 export const ordre = (a: Score, b: Score) => b.points - a.points || b.joursLus - a.joursLus;
 

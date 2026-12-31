@@ -162,6 +162,11 @@ const EVENEMENTS = new Set([
   'livre_achat_reussi',
   // The challenge band at the top of the library (counted from 30 Nov 2026).
   'defi_bandeau',
+  // The results of a round, told like a story (app/defi/BilanStory.tsx, 31 Dec 2026):
+  // opened, seen to the end, the winner's book opened.
+  'bilan_vu',
+  'bilan_fini',
+  'bilan_livre',
   // The daily reminder (libs/ouiread/notifications.ts, 30 Nov 2026): offered by
   // our card or the challenge page, accepted or refused, and opened (sent by
   // the service worker when the notification is tapped).

@@ -61,6 +61,12 @@ export const mancheDu = (jour: string): Manche => {
 
 export const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
+/** How long the results of a round stay at the top of the library, in days. */
+const JOURS_EN_TETE = 7;
+/** The first days of a round: the results of the last one are at the top of the library. */
+export const debutDeManche = (jour: string) =>
+  Date.parse(jour) - Date.parse(mancheDu(jour).debut) < JOURS_EN_TETE * 86_400_000;
+
 export type Jour = { jour: string; minutes: number; livres: number };
 
 /** Points of one reader over a round, from their days. */
