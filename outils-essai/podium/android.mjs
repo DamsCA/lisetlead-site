@@ -45,6 +45,8 @@ async function connecter() {
         }
       } catch {}
     }
+    // Les services de Google qui redemarrent emportent parfois l'appli : on la rouvre.
+    if (!pid && i % 10 === 9) sh(`am start -n ${ACT}`);
     await dors(1000);
   }
   throw new Error('pas de page');
