@@ -5,7 +5,7 @@ import { BILANS_VALIDES, pointsSansSauterUnJour } from '@/libs/ouiread/bilanDefi
 import type { Profil } from '../cache';
 import { TOP } from '../cache';
 import { json, mancheDemandee } from '../serveur';
-import { bilanDe, estOrganisateur, mancheFinie, proprietaire } from './serveur';
+import { bilanDe, mancheFinie, proprietaire } from './serveur';
 
 // GET [?manche=YYYY-MM] -> the story of a round that is over (app/defi/BilanStory.tsx):
 // how many readers took part, the first three, who receives a book, and, with the
@@ -94,7 +94,6 @@ export async function GET(req: Request): Promise<Response> {
       rang: i + 1,
       ...vitrine(l.id),
       ...chiffres(l),
-      horsConcours: estOrganisateur(l.id),
     })),
     gagnants: b.gagnants.map((l) => ({ rang: b.classement.indexOf(l) + 1, ...vitrine(l.id) })),
     lecon: b.lecon,

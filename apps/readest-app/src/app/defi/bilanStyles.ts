@@ -122,10 +122,6 @@ export const STYLES = `
 .lb-place--une .lb-portrait { margin-top: clamp(44px, 7.4vh, 64px); }
 .lb-place .lb-titre { margin-top: clamp(26px, 4vh, 34px); max-width: 100%; overflow-wrap: anywhere; }
 .lb-place__points { margin-top: 4px; font-size: clamp(1.25rem, 3.2vh, 1.6rem); color: var(--ton); }
-.lb-pastille {
-  display: inline-flex; align-items: center; height: 26px; padding: 0 12px; margin-top: 10px; border-radius: 999px;
-  font-size: 13px; font-weight: 600; background: rgba(243,236,221,.12); box-shadow: inset 0 0 0 1px rgba(243,236,221,.2);
-}
 .lb-faits { width: 100%; margin-top: clamp(14px, 3vh, 28px); border-radius: 22px; background: rgba(11,17,32,.5); box-shadow: inset 0 0 0 1px rgba(243,236,221,.08); }
 .lb-faits li { display: grid; grid-template-columns: 26px auto 1fr; align-items: center; column-gap: 12px; padding: clamp(10px, 1.8vh, 15px) 18px; text-align: left; }
 .lb-faits li + li { border-top: 1px solid rgba(243,236,221,.1); }
@@ -155,7 +151,6 @@ export const STYLES = `
 .lb-marche__bloc { height: var(--h); font-size: calc(34px / var(--grossi)); }
 .lb-marche--1 .lb-marche__bloc { font-size: calc(46px / var(--grossi)); }
 .lb-remise__titre { text-wrap: balance; font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 700; font-size: clamp(1.15rem, 2.7vh, 1.35rem); line-height: 1.15; }
-.lb-remise__texte { margin-top: 6px; font-size: 15px; line-height: 1.45; }
 
 /* 6. The reader's own month */
 .lb-vous { gap: clamp(12px, 2.3vh, 22px); }
@@ -222,7 +217,6 @@ export const STYLES = `
   .lb-texte { font-size: .94rem; line-height: 1.42; }
   .lb-place .lb-titre { margin-top: 20px; }
   .lb-place--une .lb-portrait { margin-top: 36px; }
-  .lb-pastille { margin-top: 6px; }
   .lb-faits { margin-top: 12px; }
   .lb-faits li { padding-block: 7px; }
   .lb-portrait__couronne svg { width: 32px; height: 32px; }
@@ -233,7 +227,6 @@ export const STYLES = `
   .lb-podium .lb-portrait__couronne svg { width: 26px; height: 26px; }
   .lb-marches { padding-top: 22px; }
   .lb-remise { padding-block: 12px; }
-  .lb-remise__texte { margin-top: 4px; font-size: 14px; line-height: 1.38; }
   .lb-calendrier { gap: 3px; }
   .lb-livre { gap: 9px; }
   .lb-couverture { --l: 17vh; }

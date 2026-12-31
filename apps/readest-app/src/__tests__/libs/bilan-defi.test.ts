@@ -9,7 +9,7 @@ import {
   performance,
   pointsSansSauterUnJour,
 } from '@/libs/ouiread/bilanDefi';
-import { debutDeManche, mancheDu } from '@/libs/ouiread/defi';
+import { debutDeManche, mancheDu, REGLEMENT } from '@/libs/ouiread/defi';
 
 // The words of the end of a round (owner's ask, 31 Dec 2026: « les messages de
 // félicitations, c'est par rapport à leur performance… il faut être honnête »).
@@ -24,7 +24,7 @@ const lu = (...j: Array<[number, number, number?]>) =>
 const contexte = (plus: Partial<Contexte> = {}): Contexte => ({
   rang: 30,
   gagnant: false,
-  horsConcours: false,
+  sansLot: false,
   participants: 97,
   finisseurs: 34,
   plusReguliers: 40,
@@ -55,7 +55,7 @@ describe('who receives a book', () => {
     ['lui', 'a', 'b', 'c', 'd'].map((id, i) => ({ id, joursLus: joursLus[i] ?? 0 }));
   const lui = (id: string) => id === 'lui';
 
-  it('gives one to the second and the third: the organizer’s place gives none', () => {
+  it('gives one to the second and the third when the first takes none', () => {
     expect(gagnants(manche, l(), lui).map((g) => g.id)).toEqual(['a', 'b']);
     expect(gagnants(manche, l(), () => false).map((g) => g.id)).toEqual(['lui', 'a', 'b']);
     expect(gagnants(manche, l().reverse(), lui).map((g) => g.id)).toEqual(['d', 'c', 'b']);
@@ -72,6 +72,15 @@ describe('who receives a book', () => {
 });
 
 describe('the words', () => {
+  it('keeps the same words for every first place', () => {
+    const p = lu(...jours.slice(0, 21).map((_, i): [number, number, number] => [i, 30, 0]));
+    expect(messageDe(p, contexte({ rang: 1, sansLot: true })).titre).toBe('Première place');
+    for (const c of [contexte({ rang: 1, sansLot: true }), contexte({ rang: 9, sansLot: true })]) {
+      expect(dit(p, c)).not.toMatch(/concours|organisat|livre/i);
+    }
+    expect(JSON.stringify(REGLEMENT)).not.toMatch(/parmi eux|sa place ne donne/);
+  });
+
   it('praises a regular winner, and tells the others what was missing', () => {
     const regulier = lu(...jours.slice(0, 20).map((_, i): [number, number] => [i, 20]));
     expect(dit(regulier, contexte({ rang: 2, gagnant: true }))).toContain(
@@ -133,7 +142,7 @@ describe('the words', () => {
         );
         for (const c of [
           contexte(),
-          contexte({ rang: 1, horsConcours: true }),
+          contexte({ rang: 1, sansLot: true }),
           contexte({ rang: 2, gagnant: true }),
           contexte({ rang: 4, gagnant: true }),
           contexte({ rang: 3 }),

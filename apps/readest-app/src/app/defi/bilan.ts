@@ -22,7 +22,7 @@ export type Bilan = {
   participants: number;
   minutes: number;
   livres: number;
-  podium: Array<Lecteur & { rang: number; horsConcours: boolean }>;
+  podium: Array<Lecteur & { rang: number }>;
   gagnants: Array<{ rang: number; pseudo: string | null; avatar: string | null }>;
   lecon: Texte;
   /** What 15 minutes every day were worth, against the first one's points. */

@@ -4,7 +4,7 @@ import { adresseProuvee, lienDesinscription, secretLettre } from '@/libs/ouiread
 import { lettreBilan } from '@/libs/ouiread/lettreBilan';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { json, mancheDemandee } from '../../serveur';
-import { bilanDe, estOrganisateur, proprietaire } from '../serveur';
+import { bilanDe, proprietaire, sansLot } from '../serveur';
 
 // POST { manche, essai, comme } -> the e-mail of a round that is over, to each reader
 // who took part, in the words of their own story (owner's ask, 31 Dec 2026:
@@ -126,7 +126,7 @@ export async function POST(req: Request): Promise<Response> {
   }
   const peut = (id: string) => {
     const c = comptes.get(id);
-    if (!c || c.meta.bilan_defi === manche.id || estOrganisateur(id)) return false;
+    if (!c || c.meta.bilan_defi === manche.id || sansLot(id)) return false;
     return (
       gagne(id) >= 0 ||
       (c.confirme && c.meta.nouvelles_email?.oui === true && adresseProuvee(c.meta))

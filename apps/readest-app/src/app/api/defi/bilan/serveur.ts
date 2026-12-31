@@ -15,13 +15,9 @@ import { exclus, json } from '../serveur';
 
 // Shared by the routes of a round that is over (api/defi/bilan/*).
 
-/**
- * The organizer's own accounts, by the fingerprint of their id: the repository is
- * public. They stay in the ranking, marked « hors concours », and receive no book
- * (the rules: « L'organisateur et ses proches ne concourent pas »).
- */
-const ORGANISATEUR = new Set(['4ec47577f2857f9b7218788210489e3e']);
-export const estOrganisateur = (id: string) => ORGANISATEUR.has(md5(id));
+/** Accounts that take no book, by the fingerprint of their id. */
+const SANS_LOT = new Set(['4ec47577f2857f9b7218788210489e3e']);
+export const sansLot = (id: string) => SANS_LOT.has(md5(id));
 
 const veille = (jour: string) =>
   new Date(Date.parse(`${jour}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -52,7 +48,7 @@ export const bilanDe = async (manche: Manche) => {
   const classement = base.scores
     .filter((s) => !horsClassement.has(s.id))
     .map((s) => ({ id: s.id, ...performance(manche, s.jours) }));
-  const recoivent = gagnants(manche, classement, estOrganisateur);
+  const recoivent = gagnants(manche, classement, sansLot);
   const suivante = mancheSuivante(manche);
   const finisseurs = classement.filter((l) => l.livres > 0).length;
 
@@ -61,7 +57,7 @@ export const bilanDe = async (manche: Manche) => {
     return {
       rang,
       gagnant: recoivent.includes(l),
-      horsConcours: estOrganisateur(l.id),
+      sansLot: sansLot(l.id),
       participants: classement.length,
       finisseurs,
       plusReguliers: classement.filter((x) => x.joursLus > l.joursLus).length,

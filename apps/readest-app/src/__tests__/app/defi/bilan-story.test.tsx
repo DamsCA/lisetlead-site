@@ -34,9 +34,9 @@ const bilan = (livre?: string | null): Bilan => ({
   minutes: 2493,
   livres: 43,
   podium: [
-    { rang: 1, ...lecteur('Un', 1106), horsConcours: true },
-    { rang: 2, ...lecteur('Deux', 674), horsConcours: false },
-    { rang: 3, ...lecteur('Trois', 234), horsConcours: false },
+    { rang: 1, ...lecteur('Un', 1106) },
+    { rang: 2, ...lecteur('Deux', 674) },
+    { rang: 3, ...lecteur('Trois', 234) },
   ],
   gagnants: [
     { rang: 2, pseudo: 'Deux', avatar: null },
@@ -84,10 +84,9 @@ describe('BilanStory', () => {
     }
     expect(vus[0]).toContain('Troisième place');
     expect(vus[1]).toContain('Deuxième place');
-    expect(vus[2]).toContain('Hors concours');
-    expect(vus[3]).toContain(
-      'Un joue hors concours : les trois livres vont à Deux, Trois et Quatre.',
-    );
+    expect(vus[2]).toContain('Première place');
+    expect(vus[3]).toContain('Un livre chacun pour Deux, Trois et Quatre');
+    expect(vus.join(' ')).not.toMatch(/concours|organisat/i);
     expect(vus[4]).toContain('Franchement, c’est peu.');
     expect(vus[4]).toContain('Le 30 : 50 minutes');
     expect(vus[5]).toContain('La leçon du mois');
@@ -101,7 +100,7 @@ describe('BilanStory', () => {
     for (let i = 0; i < 4; i++) fleche('ArrowRight');
     const podium = document.querySelector('.lb__corps')!.textContent!.replace(/\u00a0/g, ' ');
     expect(podium).toContain('Un livre pour Deux');
-    expect(podium).toContain('Un joue hors concours : le livre va à Deux.');
+    expect(podium).not.toMatch(/chacun|concours/);
     fleche('ArrowRight');
     expect(document.querySelector('.lb-vous__mois img')!.getAttribute('src')).toContain('-montre.');
   });

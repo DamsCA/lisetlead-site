@@ -38,9 +38,9 @@ export type Prix = {
 };
 export const PRIX: Record<string, Prix> = {
   '2026-12': {
-    titre: 'Réfléchissez et devenez riche',
+    titre: 'Think and Grow Rich',
     auteur: 'Napoleon Hill',
-    exemplaires: [],
+    exemplaires: [{ fichier: 'prix-2026-12', hash: '02c45b538fc10078e13dd45cd52cf2d5' }],
   },
 };
 
@@ -92,20 +92,18 @@ export const pointsSansSauterUnJour = (manche: Manche) =>
 
 /**
  * Who receives a book: the first GAGNANTS of the ranking who read enough days
- * (joursPourGagner), without the organizer. He does not compete (libs/ouiread/
- * defi.ts): he keeps his place, marked « hors concours », and it gives no book, to
- * him or to the next one (his word, 31 Dec 2026: « juste 2 livres. Le deuxième et
- * le troisième. C'est tout. Le premier, c'est moi »).
+ * (joursPourGagner). A place held by an account that takes no book gives none to
+ * the next reader (owner's word, 31 Dec 2026: 2 books in December).
  */
 export const gagnants = <T extends { id: string; joursLus: number }>(
   manche: Pick<Manche, 'id'>,
   classement: T[],
-  horsConcours: (id: string) => boolean,
+  sansLot: (id: string) => boolean,
 ) =>
   classement
     .filter((l) => l.joursLus >= joursPourGagner(manche))
     .slice(0, GAGNANTS)
-    .filter((l) => !horsConcours(l.id));
+    .filter((l) => !sansLot(l.id));
 
 // ---------- The words ----------
 
@@ -144,8 +142,8 @@ export type Contexte = {
   rang: number;
   /** Receives a book. */
   gagnant: boolean;
-  /** The organizer: on the podium, without a book. */
-  horsConcours: boolean;
+  /** Takes no book, whatever the place. */
+  sansLot: boolean;
   participants: number;
   /** Readers who finished at least a book. */
   finisseurs: number;
@@ -190,9 +188,9 @@ export const messageDe = (p: Performance, c: Contexte): Message => {
     p.livres ? ` et ${livresTermines(p.livres)}` : ''
   }, ${enJours}.`;
 
-  if (c.horsConcours) {
+  if (c.sansLot) {
     return {
-      titre: c.rang <= 3 ? `${placeEcrite(c.rang)}, hors concours` : 'Hors concours',
+      titre: c.rang <= 3 ? placeEcrite(c.rang) : 'Merci d’avoir participé',
       texte: `${dureeEcrite(p.minutes)} de lecture et ${pluriel(p.serie, 'jour')} d’affilée à ${SEUIL}. C’est la régularité qui a fait la différence.`,
     };
   }
