@@ -20,7 +20,7 @@ import {
   mancheDemandee,
   seriesDesLecteurs,
 } from '../serveur';
-import { baseDuClassement, ordre, type Profil, type Score } from '../cache';
+import { affiches, baseDuClassement, ordre, type Profil, type Score, TOP } from '../cache';
 
 // GET [?manche=YYYY-MM] -> the leaderboard of the reading challenge: the first
 // TOP readers (pseudo, photo, points) and, when the request carries the
@@ -31,8 +31,6 @@ import { baseDuClassement, ordre, type Profil, type Score } from '../cache';
 // the reader's own figures are read fresh.
 export const dynamic = 'force-dynamic';
 
-const TOP = 20;
-
 export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const jour = aujourdhui();
@@ -42,12 +40,7 @@ export async function GET(req: Request): Promise<Response> {
 
   let base;
   try {
-    base = await baseDuClassement(manche, (scores) =>
-      scores
-        .filter((s) => !horsConcours.has(s.id))
-        .slice(0, TOP)
-        .map((s) => s.id),
-    );
+    base = await baseDuClassement(manche, affiches(horsConcours));
   } catch (e) {
     console.error('defi/classement:', (e as Error).message);
     return json({ error: 'Le classement ne répond pas. Réessayez dans un instant.' }, 503);

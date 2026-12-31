@@ -12,6 +12,7 @@ import {
 } from '@/libs/ouiread/defi';
 import ClassementDefi from './ClassementDefi';
 import MancheDuJour from './MancheDuJour';
+import ResultatsDefi from './ResultatsDefi';
 
 // lisetlead.com/defi: the reading challenge (owner's ask, 28 Nov 2026: « mettre
 // vraiment bien en place le côté gamification, développement personnel… ça va
@@ -76,6 +77,7 @@ export default function DefiPage() {
 
       {/* The leaderboard first (28 Dec 2026): on a phone it began under the fold. */}
       <ClassementDefi>
+        <ResultatsDefi />
         <p className='text-[13px] font-semibold text-[#e8c06a]'>
           <MancheDuJour initiale={manche} />
         </p>
