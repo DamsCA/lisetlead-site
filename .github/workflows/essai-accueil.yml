@@ -1,0 +1,26 @@
+name: L'accueil du site, vu par un visiteur
+# ESSAI seulement : des mesures et des photos. Rien n'est mis en ligne ni compte.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/accueil/**', '.github/workflows/essai-accueil.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-accueil
+  cancel-in-progress: true
+jobs:
+  mesure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { sparse-checkout: outils-essai/accueil }
+      - working-directory: outils-essai/accueil
+        run: |
+          mkdir -p sortie; chmod 777 sortie
+          docker run --rm --ipc host -e BASE=https://lisetlead.com -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai mcr.microsoft.com/playwright:v1.60.0-noble \
+            bash -c "mkdir -p /tmp/t && cp *.mjs /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright@1.60.0 >/dev/null 2>&1 && ln -s /essai/sortie sortie && timeout 500 node mesure.mjs"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: mesure, path: outils-essai/accueil/sortie, retention-days: 5 }
