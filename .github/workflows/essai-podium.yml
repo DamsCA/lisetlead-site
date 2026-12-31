@@ -1,0 +1,31 @@
+name: La story du defi, dans les moteurs de Safari et de Chrome
+
+# ESSAI seulement : un apercu fige, photographie et touche. Rien n'est construit, rien n'est mis en ligne.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/podium/**', '.github/workflows/essai-podium.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-podium
+  cancel-in-progress: true
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - working-directory: outils-essai/podium
+        run: |
+          set -uo pipefail; mkdir -p sortie; chmod 777 sortie
+          (cd page && python3 -m http.server 8099 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          passe() { docker run --rm --network host --ipc host -e BASE=http://127.0.0.1:8099 -e NOM="pw-$1" -e MOTEURS="$3" -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -v "$PWD:/essai" -w /essai "mcr.microsoft.com/playwright:v$1-$2" \
+            bash -c "mkdir -p /tmp/t && cp photo-bilan.mjs /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright@$1 >/dev/null 2>&1 && ln -s /essai/sortie sortie && timeout 240 node photo-bilan.mjs" > "sortie/recit-$1.txt" 2>&1; }
+          passe 1.60.0 noble 'webkit chromium' &
+          passe 1.20.2 focal webkit &
+          wait
+          grep -hvE '^(Unable|Digest|Status|v?[0-9.]+-|[0-9a-f]{12}:)' sortie/recit-*.txt
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: podium, path: outils-essai/podium/sortie, retention-days: 5 }
