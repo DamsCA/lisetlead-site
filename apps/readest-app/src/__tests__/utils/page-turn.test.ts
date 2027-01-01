@@ -409,6 +409,11 @@ describe('a tap', () => {
     await turnPageLikeABook(view, 1);
     expect(during).toEqual(['lel-above', 'lel-above', '', '', 'lel-above']);
     expect(new Set(names.old).size).toBe(names.old.length);
+    // Each on a layer of its own: Chrome on Android, its address bar showing, took
+    // the page number to be below the screen and left it out (1 Jan 2027).
+    expect(document.getElementById('lel-turning-styles')?.textContent).toMatch(
+      /view-transition-group\(\.lel-above\) \{ will-change: transform; \}/,
+    );
   });
 
   // A textured paper is drawn by the reading area, under the book: its tint
