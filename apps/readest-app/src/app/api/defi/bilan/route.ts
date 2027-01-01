@@ -1,11 +1,12 @@
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
-import { aujourdhui, debutDeManche } from '@/libs/ouiread/defi';
+import { aujourdhui, debutDeManche, jourDesMois } from '@/libs/ouiread/defi';
 import { BILANS_VALIDES, pointsSansSauterUnJour } from '@/libs/ouiread/bilanDefi';
+import { unMoisApres } from '@/libs/ouiread/moisGagne';
 import type { Profil } from '../cache';
 import { TOP } from '../cache';
 import { json, mancheDemandee } from '../serveur';
-import { bilanDe, mancheFinie, proprietaire } from './serveur';
+import { bilanDe, mancheFinie, moisDonnes, proprietaire } from './serveur';
 
 // GET [?manche=YYYY-MM] -> the story of a round that is over (app/defi/BilanStory.tsx):
 // how many readers took part, the first three, who receives a book, and, with the
@@ -81,6 +82,12 @@ export async function GET(req: Request): Promise<Response> {
 
   const place = moi ? b.gagnants.indexOf(moi) : -1;
   const exemplaire = place >= 0 ? b.prix?.exemplaires[place] : undefined;
+  // The month of Plus: told once it is open (api/defi/bilan/mois), or in his preview.
+  const finDuMois =
+    moi && b.mois.includes(moi)
+      ? ((await moisDonnes(manche.id).catch(() => null))?.get(moi.id) ??
+        (apercu ? unMoisApres(jourDesMois(manche)) : null))
+      : null;
 
   return json({
     ouvert: true,
@@ -106,6 +113,7 @@ export async function GET(req: Request): Promise<Response> {
           rang: rang <= TOP ? rang : null,
           calendrier: moi.calendrier,
           message: b.message(rang),
+          mois: finDuMois ? { fin: finDuMois } : null,
           prix:
             place >= 0
               ? {

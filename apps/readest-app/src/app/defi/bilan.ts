@@ -32,6 +32,8 @@ export type Bilan = {
         rang: number | null;
         calendrier: number[];
         message: Texte;
+        /** The month of Plus they won, open until that day. */
+        mois?: { fin: string } | null;
         prix: { titre: string | null; auteur: string | null; livre: string | null } | null;
       })
     | null;

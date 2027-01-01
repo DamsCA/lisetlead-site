@@ -30,8 +30,10 @@ import { useThemeStore } from '@/store/themeStore';
 import { setSystemUIVisibility } from '@/utils/bridge';
 import { eventDispatcher } from '@/utils/event';
 import { mesurer } from '@/utils/mesure';
+import { enDate } from '@/libs/ouiread/defi';
 import { type Bilan, duMois, type Lecteur, marquerBilan } from './bilan';
 import { STYLES } from './bilanStyles';
+import { CartePlus } from './CartePlus';
 import { duree, FEU, MEDAILLES, milliers, nom, pluriel, teinte } from './lecteurs';
 
 // The results of a round of the reading challenge, told like a story (owner's ask,
@@ -39,7 +41,7 @@ import { duree, FEU, MEDAILLES, milliers, nom, pluriel, teinte } from './lecteur
 // qu'il y a le premier, le deuxième et le troisième… l'écran de félicitations, c'est
 // par rapport à leur performance »). One idea per screen: the month, the third, the
 // second, the first, the podium and the books, the reader's own month day by day, the
-// winner's book, the next month. A tap on the right goes on, on the left goes back, a
+// month of Plus and the book they won, the next month. A tap on the right goes on, on the left goes back, a
 // finger held down stops it, a slide down or the cross closes it. The words come from
 // the server (libs/ouiread/bilanDefi.ts).
 
@@ -372,6 +374,33 @@ const construire = (
         </>
       ),
     });
+    if (moi.mois) {
+      ecrans.push({
+        id: 'mois',
+        titre: 'Votre mois de Lis et Lead Plus',
+        duree: 0,
+        classe: 'lb-livre',
+        contenu: (
+          <>
+            {/* The card they saw when they signed up. */}
+            <div className='lb-carte' style={style({ '--i': 0 })} aria-hidden='true'>
+              <CartePlus />
+            </div>
+            <h2 className='lb-titre' style={style({ '--i': 1 })}>
+              Votre mois de Lis et Lead Plus
+            </h2>
+            <p className='lb-texte' style={style({ '--i': 2 })}>
+              Il est ouvert jusqu’au {enDate(moi.mois.fin)}
+              {E}: toute la bibliothèque, la traduction IA et les voix premium.
+            </p>
+            <p className='lb-note' style={style({ '--i': 3 })}>
+              Vous n’avez rien à faire. Il s’arrête tout seul.
+            </p>
+          </>
+        ),
+        bouton: { texte: 'Continuer', action: suite.suivant },
+      });
+    }
     if (moi.prix) {
       const { titre, auteur, livre } = moi.prix;
       ecrans.push({

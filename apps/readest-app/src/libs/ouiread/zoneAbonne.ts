@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/utils/supabase';
+import { PRODUIT_GAGNE } from '@/libs/ouiread/moisGagne';
 import { getStripe } from '@/libs/payment/stripe/server';
 import {
   type Abonnement,
@@ -20,7 +21,8 @@ import {
 //   African storefront has the Africa price (29 Nov 2026, 41 territories). On
 //   Google Play only the countries of GOOGLE_AFRIQUE do; the others are in Google's shared
 //   « other countries » groups, at the full price.
-// - Plus given by hand (no subscription behind it): the full allowance.
+// - Plus given by hand, or won at the reading challenge (no subscription behind it):
+//   the full allowance.
 // Any failure to read falls back to the reader's country, like the price shown.
 
 const ACTIFS_STRIPE = ['active', 'trialing', 'past_due'];
@@ -55,6 +57,7 @@ const lireAbonnement = async (userId: string): Promise<Abonnement> => {
       .select('platform')
       .eq('user_id', userId)
       .eq('status', 'active')
+      .neq('product_id', PRODUIT_GAGNE)
       .gt('expires_at', new Date().toISOString())
       .order('expires_at', { ascending: false })
       .limit(1)

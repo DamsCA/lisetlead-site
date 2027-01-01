@@ -1,4 +1,5 @@
 import type { Message } from './bilanDefi';
+import { enDate } from './defi';
 
 // The e-mail at the end of a round of the reading challenge (api/defi/bilan/messages):
 // the same words as the story, the reader's figures, and for a winner the book that is
@@ -13,12 +14,16 @@ const p = (html: string, style = '') => `<p style="margin:0 0 16px;${style}">${h
 const EN_ANGLAIS =
   'Il est en anglais. Pour le lire en français, ouvrez-le, touchez le milieu de la page, puis le bouton 文A en haut&nbsp;: le français s’affiche sous le texte.';
 
+const lot = (sur: string, nom: string, detail: string) =>
+  `<div style="margin:0 0 18px;padding:16px 18px;border-radius:14px;background:#101728;color:#f3ecdd"><p style="margin:0 0 4px;font-size:13px;color:#e8c06a;font-weight:bold">${sur}</p><p style="margin:0;font-size:18px;font-weight:bold;line-height:1.3">${echapper(nom)}</p><p style="margin:2px 0 0;font-size:14px;opacity:.8">${echapper(detail)}</p></div>`;
+
 export const lettreBilan = ({
   manche,
   pseudo,
   message,
   lecon,
   prix,
+  mois = null,
   lien,
   desinscription,
 }: {
@@ -27,20 +32,32 @@ export const lettreBilan = ({
   message: Message;
   lecon: Message;
   prix: { titre: string; auteur: string; enAnglais?: boolean } | null;
+  /** The month of Plus they won, already open. */
+  mois?: { fin: string } | null;
   lien: string;
   /** Null for a winner: the rules say winners are told by e-mail. */
   desinscription: string | null;
 }) => {
   const objet = prix
     ? `${message.titre} au défi lecture : votre livre est arrivé`
-    : `Le défi ${manche.titre.replace(/^Le défi lecture /, '')} est terminé : merci d’avoir participé`;
+    : mois
+      ? 'Votre mois de Lis et Lead Plus est ouvert'
+      : `Le défi ${manche.titre.replace(/^Le défi lecture /, '')} est terminé : merci d’avoir participé`;
   const corps = [
     p(`Bonjour${pseudo ? ` ${echapper(pseudo)}` : ''},`),
     `<h1 style="margin:0 0 12px;font-size:24px;line-height:1.2">${echapper(message.titre)}</h1>`,
     p(echapper(message.texte)),
+    ...(mois
+      ? [
+          lot('Votre mois offert', 'Lis et Lead Plus', `jusqu’au ${enDate(mois.fin)}`),
+          p(
+            'Il est déjà ouvert sur votre compte&nbsp;: toute la bibliothèque, la traduction IA et les voix premium. Vous n’avez rien à faire, et il s’arrête tout seul.',
+          ),
+        ]
+      : []),
     ...(prix
       ? [
-          `<div style="margin:0 0 18px;padding:16px 18px;border-radius:14px;background:#101728;color:#f3ecdd"><p style="margin:0 0 4px;font-size:13px;color:#e8c06a;font-weight:bold">Votre livre</p><p style="margin:0;font-size:18px;font-weight:bold;line-height:1.3">${echapper(prix.titre)}</p><p style="margin:2px 0 0;font-size:14px;opacity:.8">${echapper(prix.auteur)}</p></div>`,
+          lot('Votre livre', prix.titre, prix.auteur),
           p(
             `Il est déjà dans votre bibliothèque Lis et Lead.${prix.enAnglais ? ` ${EN_ANGLAIS}` : ''}`,
           ),
@@ -54,7 +71,7 @@ export const lettreBilan = ({
   ].join('');
   const pied = desinscription
     ? `Vous recevez cette lettre parce que vous avez accepté les nouvelles de Lis et Lead. <a href="${desinscription}" style="color:#6b7280">Ne plus recevoir les nouvelles</a>.`
-    : 'Vous recevez ce message parce que vous avez gagné un livre au défi lecture de Lis et Lead.';
+    : `Vous recevez ce message parce que vous avez gagné un ${prix ? 'livre' : 'mois de Lis et Lead Plus'} au défi lecture de Lis et Lead.`;
   return {
     objet,
     html: `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
