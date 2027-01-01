@@ -337,7 +337,7 @@ const ProfilePage = () => {
                     planDetails={userPlanDetails}
                     planNote={
                       finDuMois
-                        ? `Mois gagné au défi lecture, ouvert jusqu’au ${enDate(finDuMois)}. Il s’arrête tout seul.`
+                        ? `Mois gagné au défi lecture, ouvert jusqu’au ${enDate(finDuMois).replace(' ', '\u00a0')}. Il s’arrête tout seul.`
                         : undefined
                     }
                   />
