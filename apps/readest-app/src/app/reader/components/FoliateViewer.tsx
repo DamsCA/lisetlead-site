@@ -56,6 +56,7 @@ import {
   handleTouchStart,
   handleTouchMove,
   handleTouchEnd,
+  dropLateTouchMoves,
   addLongPressListeners,
 } from '../utils/iframeEventHandlers';
 import { getMaxInlineSize } from '@/utils/config';
@@ -82,7 +83,7 @@ import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
 import { isFontType } from '@/utils/font';
 import { getScrollGapAttr } from '@/utils/webtoon';
-import { applyPaginatorSwipe, bookTurnActive, preparePageTurn } from '@/utils/pageTurn';
+import { applyPaginatorSwipe } from '@/utils/pageTurn';
 import { ParagraphControl } from './paragraph';
 import AIProofreadBar from './AIProofreadBar';
 import { barSpace } from './barPlace';
@@ -214,12 +215,7 @@ const FoliateViewer: React.FC<{
       detail.range,
       detail.fraction,
     );
-    // The book turn photographs the page now shown, for the next turn.
-    const view = viewRef.current;
-    if (view && bookTurnActive(getViewSettings(bookKey), view.isFixedLayout)) {
-      preparePageTurn(view);
-    }
-  }, [bookKey, bookDoc, setProgress, getViewSettings]);
+  }, [bookKey, bookDoc, setProgress]);
 
   const progressRelocateHandler = (event: Event) => {
     // Always stash the latest detail; if another rAF is already pending
@@ -422,6 +418,7 @@ const FoliateViewer: React.FC<{
           handleClick.bind(null, bookKey, doubleClickDisabled, !!bookData?.isFixedLayout),
         );
         detail.doc.addEventListener('wheel', handleWheel.bind(null, bookKey));
+        dropLateTouchMoves(detail.doc);
         detail.doc.addEventListener('touchstart', handleTouchStart.bind(null, bookKey));
         detail.doc.addEventListener('touchmove', handleTouchMove.bind(null, bookKey));
         detail.doc.addEventListener('touchend', handleTouchEnd.bind(null, bookKey));
