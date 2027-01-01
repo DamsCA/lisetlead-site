@@ -1,0 +1,32 @@
+name: Les pages de la vraie version, pour les regarder sur un ordinateur
+# ESSAI seulement : la version fabriquee par essai-fabrique.yml (numero RUN) est servie ici, ses pages sont gardees. Rien n'est mis en ligne.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-pages.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: essai-pages
+  cancel-in-progress: true
+env:
+  RUN: '53170122250'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { sparse-checkout: outils-essai/vraie-moteurs }
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with: { node-version: 24 }
+      - run: |
+          mkdir -p site && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n vraie-version -D site/.open-next && bash outils-essai/vraie-moteurs/servir.sh site
+          mkdir -p leger/pages
+          for p in index library defi reader auth user bibliotheque; do u=$p; [ $p = index ] && u=; curl -s "http://localhost:3000/$u" -o leger/pages/$p.html; curl -s -H 'rsc: 1' "http://localhost:3000/$u" -o leger/pages/$p.rsc; done
+          ls -la leger/pages; cp -r site/.open-next/assets leger/assets; find leger/assets -name '*.map' -delete; du -sh leger/assets
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: site-leger, path: leger, include-hidden-files: true, retention-days: 5 }
+# 1798823625
