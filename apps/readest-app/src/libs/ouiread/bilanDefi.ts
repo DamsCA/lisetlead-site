@@ -152,6 +152,8 @@ export type Contexte = {
   rang: number;
   /** Receives a book. */
   gagnant: boolean;
+  /** Receives a month of Plus. */
+  mois?: boolean;
   /** Takes no book, whatever the place. */
   sansLot: boolean;
   participants: number;
@@ -207,7 +209,7 @@ export const messageDe = (p: Performance, c: Contexte): Message => {
   if (c.gagnant) return { titre: placeEcrite(c.rang), texte: `${faits} ${verdict(p)}` };
   if (c.rang <= 3) return { titre: placeEcrite(c.rang), texte: `${faits} ${sansLivre(p, c)}` };
 
-  const titre = 'Merci d’avoir participé';
+  const titre = c.mois ? 'Vous avez gagné' : 'Merci d’avoir participé';
   const vousAttend = 'Votre livre vous attend à la page où vous l’avez laissé.';
   if (p.joursLus >= 3) {
     const devant =

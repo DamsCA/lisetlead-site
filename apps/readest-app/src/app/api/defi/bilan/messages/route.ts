@@ -1,17 +1,18 @@
-import { aujourdhui } from '@/libs/ouiread/defi';
+import { aujourdhui, jourDesMois } from '@/libs/ouiread/defi';
 import { BILANS_VALIDES } from '@/libs/ouiread/bilanDefi';
 import { adresseProuvee, lienDesinscription, secretLettre } from '@/libs/ouiread/lettre';
 import { lettreBilan } from '@/libs/ouiread/lettreBilan';
+import { unMoisApres } from '@/libs/ouiread/moisGagne';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { json, mancheDemandee } from '../../serveur';
-import { bilanDe, proprietaire, sansLot } from '../serveur';
+import { bilanDe, moisDonnes, proprietaire, sansLot } from '../serveur';
 
 // POST { manche, essai, comme } -> the e-mail of a round that is over, to each reader
 // who took part, in the words of their own story (owner's ask, 31 Dec 2026:
 // « envoie-leur un message pour les féliciter de leur participation… cohérent à leur
 // performance »). Owner's accounts only, and each sending is his yes on the texts.
 // Who gets it: the winners (the rules say they are told by e-mail), once their book is
-// in their library; the others only if they said yes to our news, with a proven address.
+// in their library and their month of Plus open; the others only if they said yes to our news, with a proven address.
 // « essai » (the default) sends the caller the e-mail of the reader ranked « comme ».
 // By batches, like the Sunday letter (api/nouvelles/envoyer): « restants » says how many
 // are left; call again until 0. Each reader keeps the round's id in
@@ -51,6 +52,9 @@ export async function POST(req: Request): Promise<Response> {
   const b = await bilanDe(manche);
   const exemplaires = b.prix?.exemplaires ?? [];
   const gagne = (id: string) => b.gagnants.findIndex((g) => g.id === id);
+  const aUnMois = new Set(b.mois.map((l) => l.id));
+  const gagnant = (id: string) => gagne(id) >= 0 || aUnMois.has(id);
+  const mois = aUnMois.size ? await moisDonnes(manche.id) : new Map<string, string>();
 
   const { data: profils } = await admin
     .from('profiles')
@@ -67,14 +71,18 @@ export async function POST(req: Request): Promise<Response> {
   );
 
   const envoyer = async (a: string, lecteur: string, rang: number) => {
-    const gagnant = gagne(lecteur) >= 0;
-    const lienStop = gagnant ? null : await lienDesinscription(SITE, lecteur, secret);
+    const lienStop = gagnant(lecteur) ? null : await lienDesinscription(SITE, lecteur, secret);
+    // His trial before the end shows the month as it will be.
+    const fin =
+      mois.get(lecteur) ??
+      (essai && aUnMois.has(lecteur) ? unMoisApres(jourDesMois(manche)) : undefined);
     const { objet, html } = lettreBilan({
       manche,
       pseudo: pseudos.get(lecteur) ?? null,
       message: b.message(rang),
       lecon: b.lecon,
-      prix: gagnant ? b.prix : null,
+      prix: gagne(lecteur) >= 0 ? b.prix : null,
+      mois: fin ? { fin } : null,
       lien: `${SITE}/defi?bilan=${manche.id}`,
       desinscription: lienStop,
     });
@@ -128,8 +136,7 @@ export async function POST(req: Request): Promise<Response> {
     const c = comptes.get(id);
     if (!c || c.meta.bilan_defi === manche.id || sansLot(id)) return false;
     return (
-      gagne(id) >= 0 ||
-      (c.confirme && c.meta.nouvelles_email?.oui === true && adresseProuvee(c.meta))
+      gagnant(id) || (c.confirme && c.meta.nouvelles_email?.oui === true && adresseProuvee(c.meta))
     );
   };
   const tous = b.classement.map((l, i) => ({ id: l.id, rang: i + 1 })).filter((l) => peut(l.id));
@@ -155,6 +162,10 @@ export async function POST(req: Request): Promise<Response> {
         continue;
       }
     }
+    if (aUnMois.has(id) && !mois.has(id)) {
+      erreurs.push(`${rang}e : mois pas encore ouvert`);
+      continue;
+    }
     // The account read again just before: a reader who said no a moment ago gets
     // nothing, and the note never writes back an older consent.
     const { data: frais } = await admin.auth.admin.getUserById(id);
@@ -162,7 +173,7 @@ export async function POST(req: Request): Promise<Response> {
     if (
       !meta ||
       meta.bilan_defi === manche.id ||
-      (place < 0 && (meta.nouvelles_email?.oui !== true || !adresseProuvee(meta)))
+      (!gagnant(id) && (meta.nouvelles_email?.oui !== true || !adresseProuvee(meta)))
     ) {
       ecartes++;
       continue;

@@ -1,5 +1,11 @@
 import { md5 } from 'js-md5';
-import { joursPourGagner, type Manche, mancheApres, mancheDu } from '@/libs/ouiread/defi';
+import {
+  joursPourGagner,
+  type Manche,
+  mancheApres,
+  mancheDu,
+  moisOffert,
+} from '@/libs/ouiread/defi';
 import {
   type Contexte,
   gagnants,
@@ -8,6 +14,7 @@ import {
   performance,
   PRIX,
 } from '@/libs/ouiread/bilanDefi';
+import { dernierJourDuMois, numerosDe, PRODUIT_GAGNE } from '@/libs/ouiread/moisGagne';
 import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { affiches, baseDuClassement } from '../cache';
@@ -15,7 +22,7 @@ import { exclus, json } from '../serveur';
 
 // Shared by the routes of a round that is over (api/defi/bilan/*).
 
-/** Accounts that take no book, by the fingerprint of their id. */
+/** Accounts that take no prize, by the fingerprint of their id. */
 const SANS_LOT = new Set(['4ec47577f2857f9b7218788210489e3e']);
 export const sansLot = (id: string) => SANS_LOT.has(md5(id));
 
@@ -38,6 +45,22 @@ export const proprietaire = async (req: Request) => {
   return { refus: null, user };
 };
 
+/** The months of Plus given for a round: each reader's, with its last day. */
+export const moisDonnes = async (manche: string) => {
+  const { data, error } = await createSupabaseAdminClient()
+    .from('store_subscriptions')
+    .select('user_id, expires_at')
+    .eq('product_id', PRODUIT_GAGNE)
+    .like('original_id', numerosDe(manche));
+  if (error) throw new Error(error.message);
+  return new Map(
+    ((data ?? []) as Array<{ user_id: string; expires_at: string }>).map((l) => [
+      l.user_id,
+      dernierJourDuMois(l.expires_at),
+    ]),
+  );
+};
+
 /** Everything a round says once it is over: its ranking, its winners, and each reader's words. */
 export const bilanDe = async (manche: Manche) => {
   const horsClassement = exclus();
@@ -46,6 +69,8 @@ export const bilanDe = async (manche: Manche) => {
     .filter((s) => !horsClassement.has(s.id))
     .map((s) => ({ id: s.id, ...performance(manche, s.jours) }));
   const recoivent = gagnants(manche, classement, sansLot);
+  const assez = (l: { joursLus: number }) => l.joursLus >= joursPourGagner(manche);
+  const mois = moisOffert(manche) ? classement.filter((l) => assez(l) && !sansLot(l.id)) : [];
   const suivante = mancheApres(manche);
   const finisseurs = classement.filter((l) => l.livres > 0).length;
 
@@ -54,6 +79,7 @@ export const bilanDe = async (manche: Manche) => {
     return {
       rang,
       gagnant: recoivent.includes(l),
+      mois: mois.includes(l),
       sansLot: sansLot(l.id),
       participants: classement.length,
       finisseurs,
@@ -66,6 +92,8 @@ export const bilanDe = async (manche: Manche) => {
     profils: base.profils,
     classement,
     gagnants: recoivent,
+    /** Who wins a month of Plus: everybody who read enough days. */
+    mois,
     suivante,
     prix: PRIX[manche.id] ?? null,
     minutes: classement.reduce((n, l) => n + l.minutes, 0),

@@ -5,6 +5,7 @@
 // « plus » plan (ouiread-boutiques.sql).
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { PRODUIT_GAGNE } from '@/libs/ouiread/moisGagne';
 import {
   essaiEnBoutique,
   statutDeLErreur,
@@ -36,6 +37,8 @@ export async function GET(req: Request): Promise<Response> {
     .select('platform, original_id, expires_at')
     .eq('user_id', user.id)
     .eq('status', 'active')
+    // Won at the reading challenge: no store knows it.
+    .neq('product_id', PRODUIT_GAGNE)
     .gt('expires_at', new Date().toISOString());
   if (error) {
     console.error('store_subscriptions read', error);

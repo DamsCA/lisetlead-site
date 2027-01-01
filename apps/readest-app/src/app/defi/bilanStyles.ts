@@ -187,6 +187,7 @@ export const STYLES = `
 .lb-couverture::after { content: ''; position: absolute; inset: 0 auto 0 7%; width: 1px; background: rgba(16,23,40,.22); }
 .lb-couverture b { font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 800; font-size: calc(var(--l) * .122 / var(--grossi)); line-height: 1.06; letter-spacing: -.015em; }
 .lb-couverture span { font-size: calc(var(--l) * .07 / var(--grossi)); font-weight: 600; }
+.lb-carte { display: grid; place-items: center; width: 100%; padding: 1.1rem 0 1.3rem; }
 .lb-livre .lb-texte, .lb-livre .lb-note { text-wrap: balance; }
 .lb-note { font-size: 14px; line-height: 1.45; color: rgba(243,236,221,.74); }
 

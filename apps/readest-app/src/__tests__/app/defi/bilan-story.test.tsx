@@ -138,6 +138,19 @@ describe('BilanStory', () => {
     expect(la.onLivre).toHaveBeenCalledWith('hash-prix');
   });
 
+  it('gives the month of Plus with its end, before the book, and waits for the reader', () => {
+    const b = bilan('hash');
+    b.moi!.mois = { fin: '2027-03-01' };
+    ouvrir(b);
+    for (let i = 0; i < 6; i++) fleche('ArrowRight');
+    expect(titre()).toEqual(['Votre mois de Lis et Lead Plus']);
+    expect(document.querySelector('.lb__corps')!.textContent).toContain(
+      'Il est ouvert jusqu’au 1er mars\u00a0: toute la bibliothèque, la traduction IA et les voix premium.',
+    );
+    fireEvent.click(screen.getByText('Continuer'));
+    expect(titre()).toEqual(['Votre livre']);
+  });
+
   it('draws a screen too tall for the phone smaller, and lets it slide when that is not enough', () => {
     const corps = () => document.querySelector<HTMLElement>('.lb__corps')!;
     const zoom = () => Number(corps().style.getPropertyValue('zoom')) || 1;
