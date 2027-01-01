@@ -314,6 +314,25 @@ export const handleClick = (
   }
 };
 
+// Chrome may deliver a gesture's last finger position once the next gesture has
+// begun: the page being turned leapt to where the finger had been, and back
+// (1 Jan 2027). A position older than the latest touch is dropped, for the
+// paginator as well. Two gestures in a row may be in two chapters' documents.
+let latestTouch = 0;
+
+export const dropLateTouchMoves = (doc: Document) => {
+  const origin = doc.defaultView?.performance.timeOrigin ?? 0;
+  const opts = { capture: true, passive: true };
+  doc.addEventListener('touchstart', (e) => (latestTouch = origin + e.timeStamp), opts);
+  doc.addEventListener(
+    'touchmove',
+    (e) => {
+      if (origin + e.timeStamp < latestTouch) e.stopImmediatePropagation();
+    },
+    opts,
+  );
+};
+
 const handleTouchEv = (bookKey: string, event: TouchEvent, type: string) => {
   // Use event.touches (all active touches) instead of event.targetTouches
   // so that multi-finger gestures work even when fingers land on different

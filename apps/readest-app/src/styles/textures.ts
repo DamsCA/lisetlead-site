@@ -118,6 +118,10 @@ const createTextureCSS = (texture: BackgroundTexture) => {
 };
 
 const textureStyleId = 'background-texture';
+/** Whether the paper's texture is drawn, over the book, by what holds it. */
+export const hasBackgroundTexture = (document: Document) =>
+  !!document.getElementById(textureStyleId);
+
 export const mountBackgroundTexture = (document: Document, texture: BackgroundTexture) => {
   const styleElement = document.getElementById(textureStyleId) || document.createElement('style');
   styleElement.id = textureStyleId;

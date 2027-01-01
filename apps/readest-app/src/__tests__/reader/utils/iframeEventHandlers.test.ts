@@ -210,3 +210,49 @@ describe('single-tap opens image gallery / table zoom in reflowable books (#4584
     expect(types).not.toContain('iframe-open-media');
   });
 });
+
+describe('late finger positions', () => {
+  const touch = (type: string, timeStamp: number) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    return event;
+  };
+
+  // Chrome delivers the last position of a swipe after the next one began: the
+  // page leapt to where the finger had been (1 Jan 2027).
+  test('a position older than the latest touch reaches nobody', async () => {
+    vi.resetModules();
+    const { dropLateTouchMoves } = await importHandlers();
+    const doc = document.implementation.createHTMLDocument('chapter');
+    const word = doc.body.appendChild(doc.createElement('p'));
+    // The paginator listens first, as the chapter loads.
+    const seen: number[] = [];
+    doc.addEventListener('touchmove', (e) => seen.push(e.timeStamp));
+    dropLateTouchMoves(doc);
+    word.dispatchEvent(touch('touchstart', 100));
+    word.dispatchEvent(touch('touchmove', 110));
+    word.dispatchEvent(touch('touchstart', 200));
+    word.dispatchEvent(touch('touchmove', 130));
+    word.dispatchEvent(touch('touchmove', 200));
+    word.dispatchEvent(touch('touchmove', 216));
+    expect(seen).toEqual([110, 200, 216]);
+  });
+
+  test('also when the next gesture begins in another chapter', async () => {
+    vi.resetModules();
+    const { dropLateTouchMoves } = await importHandlers();
+    const [before, after] = ['before', 'after'].map((title) => {
+      const doc = document.implementation.createHTMLDocument(title);
+      dropLateTouchMoves(doc);
+      return doc;
+    }) as [Document, Document];
+    const seen: number[] = [];
+    before.addEventListener('touchmove', (e) => seen.push(e.timeStamp));
+    after.addEventListener('touchmove', (e) => seen.push(e.timeStamp));
+    before.body.dispatchEvent(touch('touchstart', 100));
+    after.body.dispatchEvent(touch('touchstart', 300));
+    before.body.dispatchEvent(touch('touchmove', 180));
+    after.body.dispatchEvent(touch('touchmove', 320));
+    expect(seen).toEqual([320]);
+  });
+});
