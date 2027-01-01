@@ -5,7 +5,7 @@ const dit = (...a) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s`, .
 const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 }); return ((r.stdout || '') + (r.stderr || '')).trim(); }; const sh = (c) => adb('shell', c);
 const photo = (n) => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28, timeout: 60000 }); fs.writeFileSync(`${S}/${n}.png`, r.stdout); };
 const ecran = () => { sh('uiautomator dump /sdcard/v.xml >/dev/null 2>&1'); return sh('cat /sdcard/v.xml'); };
-const refuser = async () => { for (let i = 0; i < 4; i++) { const m = ecran().match(/<node [^>]*text="(Accept &amp; continue|Use without an account|No thanks|Got it|Skip|No, thanks|Accepter et continuer|Utiliser sans compte|OK|Non merci|Non, merci|Ignorer|Ne pas autoriser|Don.t allow)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (!m) return; dit('fenêtre écartée :', m[1]); sh(`input tap ${(+m[2] + +m[4]) >> 1} ${(+m[3] + +m[5]) >> 1}`); await dors(1200); } };
+const refuser = async () => { for (let i = 0; i < 4; i++) { const m = ecran().match(/<node [^>]*text="(No thanks|Got it|Skip|No, thanks|OK|Non merci|Non, merci|Ignorer|Ne pas autoriser|Don.t allow)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (!m) return; dit('fenêtre écartée :', m[1]); sh(`input tap ${(+m[2] + +m[4]) >> 1} ${(+m[3] + +m[5]) >> 1}`); await dors(1200); } };
 const [W, H] = (sh('wm size').match(/(\d+)x(\d+)/) || [0, 1080, 2400]).slice(1).map(Number);
 dit('Android', sh('getprop ro.build.version.release'), '|', sh('dumpsys package com.android.chrome | grep -m1 versionName'), '|', sh("dumpsys webviewupdate | grep -m1 'Current WebView package'"), '| écran', W, H);
 const AVANT = `try { localStorage.setItem('lel-moi', '1'); localStorage.setItem('lel-tutoriel-vu:visiteur', '1'); sessionStorage.setItem('lel-invitation-fermee', '1'); } catch {}
@@ -39,7 +39,7 @@ const essai = async (nom, prise) => {
 };
 let rates = 0;
 // 1. Chrome
-sh(`'echo "_ --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'`); sh('am set-debug-app --persistent com.android.chrome'); sh('cmd locale set-app-locales com.android.chrome --locales fr-FR');
+sh('echo "_ --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'); dit('réglage de Chrome', sh('cat /data/local/tmp/chrome-command-line')); sh('am set-debug-app --persistent com.android.chrome'); sh('cmd locale set-app-locales com.android.chrome --locales fr-FR');
 sh(`am start -a android.intent.action.VIEW -d '${B}/robots.txt' com.android.chrome`); await dors(9000); await refuser();
 await essai('chrome', 'chrome_devtools_remote').catch((e) => { rates++; dit('CHROME, ARRÊT', e.message); photo('chrome-arret'); });
 // 2. Le WebView, celui qui porte les applis Android
