@@ -221,4 +221,17 @@ describe('GET /api/defi/classement, before the first day that counts', () => {
     expect(d.classement).toHaveLength(1);
     expect(d.classement[0]).toMatchObject({ pseudo: 'P-b', points: 40, joursLus: 1 });
   });
+
+  // « Que tout le monde voit le nombre de participants qui augmente » (1 Jan 2027).
+  it('counts once those who signed up and those who read', async () => {
+    le('2027-01-10T10:00:00Z');
+    lignes = [
+      minutes('a', 30, '2027-01-09'),
+      minutes('c', 20, '2027-01-09'),
+      inscription('a', '2027-01-02T10:00:00Z'),
+      inscription('b', '2027-01-03T10:00:00Z'),
+    ];
+    const d = await (await demande()).json();
+    expect(d).toMatchObject({ participants: 2, inscrits: 2, joueurs: 3 });
+  });
 });

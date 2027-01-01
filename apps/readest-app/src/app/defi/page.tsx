@@ -9,6 +9,7 @@ import {
   moisOffert,
   SEUIL_JOUR,
 } from '@/libs/ouiread/defi';
+import BarreDuDefi from './BarreDuDefi';
 import ClassementDefi from './ClassementDefi';
 import CommentGagner from './CommentGagner';
 import FinDuDefi from './FinDuDefi';
@@ -95,6 +96,7 @@ export default function DefiPage() {
           </a>
         </nav>
       </footer>
+      <BarreDuDefi />
     </main>
   );
 }

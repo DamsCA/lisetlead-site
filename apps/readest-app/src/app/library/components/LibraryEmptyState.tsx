@@ -5,11 +5,9 @@ import { PiBooks } from 'react-icons/pi';
 
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
-import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { navigateToLogin } from '@/utils/nav';
-import { LIBRARY_TAB_BAR_HEIGHT } from './LibraryTabBar';
 import { CarteMois } from './moisEnTete';
 
 interface LibraryEmptyStateProps {
@@ -21,11 +19,10 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
   const { appService } = useEnv();
   const { user } = useAuth();
   const router = useAppRouter();
-  const { safeAreaInsets } = useThemeStore();
   const isMobile = appService?.isMobile ?? false;
 
-  // The phone's bottom bar floats over the page: without its room, « Import Books »
-  // is under it. Tighter on a phone too, so that a small screen shows the button.
+  // The bar at the bottom floats over the page: without its room, « Import Books » is
+  // under it. Tighter on a phone too, so that a small screen shows the button.
   // The guided month is right under the header, where the library with books has it.
   return (
     <div
@@ -33,11 +30,7 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
         'hero-content text-neutral-content text-center',
         CarteMois && 'w-full max-w-none flex-col justify-start gap-0 self-stretch px-0 pt-0',
       )}
-      style={
-        isMobile
-          ? { paddingBottom: LIBRARY_TAB_BAR_HEIGHT + (safeAreaInsets?.bottom ?? 0) }
-          : undefined
-      }
+      style={{ paddingBottom: 'var(--lel-barre, 96px)' }}
     >
       {CarteMois && <CarteMois />}
       <div

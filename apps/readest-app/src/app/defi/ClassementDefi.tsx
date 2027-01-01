@@ -23,7 +23,8 @@ import { getAccessToken } from '@/utils/access';
 import { COMPTE_POUR_LE_DEFI, noterDemande, reprendreInscription } from '@/utils/inscriptionDefi';
 import { mesurer } from '@/utils/mesure';
 import { noterLecture } from '@/utils/rappelAppli';
-import { ASSEZ_D_INSCRITS, Depart } from './Depart';
+import Compteur from './Compteur';
+import { Depart } from './Depart';
 import { duree, enPoints, FEU, MEDAILLES, nom, pluriel } from './lecteurs';
 import { MaCarte } from './MaCarte';
 import {
@@ -91,12 +92,20 @@ const ClassementDefi = ({
   useEffect(() => {
     mesurer('defi_vu');
     void charger();
-    const t = window.setInterval(charger, 60_000);
-    return () => window.clearInterval(t);
+    // The number of players and the places move while the page is looked at.
+    const relire = () => {
+      if (!document.hidden) void charger();
+    };
+    const t = window.setInterval(relire, 30_000);
+    document.addEventListener('visibilitychange', relire);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', relire);
+    };
   }, [charger]);
 
   const { manche, classement = [], moi, participants = 0, bareme } = donnees ?? {};
-  const inscrits = donnees?.inscrits ?? 0;
+  const joueurs = donnees?.joueurs ?? Math.max(participants, donnees?.inscrits ?? 0);
   const duJour = mancheDu(jour);
   const avant = manche ? !!manche.avant : avantLeDepart(duJour, jour);
   const suite = classement.slice(3);
@@ -110,27 +119,17 @@ const ClassementDefi = ({
         <div className='mx-auto max-w-5xl px-4 pb-8 pt-4 sm:px-8 md:pb-12 md:pt-8'>
           {!avant && resultats}
           {children}
-          <div className='mt-4 flex min-h-8 flex-wrap gap-2 text-[13px] font-semibold'>
+          <div className='mt-4 flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold'>
+            <Compteur nombre={joueurs} />
             {avant ? (
-              <>
-                <Pastille>{departDans(joursAvantLeDepart(duJour, jour))}</Pastille>
-                {inscrits >= ASSEZ_D_INSCRITS && <Pastille>{inscrits} inscrits</Pastille>}
-              </>
+              <Pastille>{departDans(joursAvantLeDepart(duJour, jour))}</Pastille>
             ) : (
               manche && (
-                <>
-                  <Pastille>
-                    {manche.enCours
-                      ? `Encore ${pluriel(joursRestants(manche.fin), 'jour')}`
-                      : 'Défi terminé'}
-                  </Pastille>
-                  {/* The first morning, nobody has read yet: those who signed up. */}
-                  {participants > 0 ? (
-                    <Pastille>{pluriel(participants, 'lecteur')}</Pastille>
-                  ) : (
-                    inscrits >= ASSEZ_D_INSCRITS && <Pastille>{inscrits} inscrits</Pastille>
-                  )}
-                </>
+                <Pastille>
+                  {manche.enCours
+                    ? `Encore ${pluriel(joursRestants(manche.fin), 'jour')}`
+                    : 'Défi terminé'}
+                </Pastille>
               )
             )}
           </div>

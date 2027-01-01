@@ -33,7 +33,10 @@ export type Moi = Omit<Ligne, 'rang' | 'moi'> & {
 export type Reponse = {
   manche: Manche & { avant?: boolean; enCours: boolean; termine: boolean };
   bareme: { seuilJour: number; bonusJour?: number; gagnants: number; joursPourGagner?: number };
+  /** Those with points: the leaderboard. */
   participants: number;
+  /** Those with points and those who signed up. Missing while an older server answers. */
+  joueurs?: number;
   /** How many signed up, and the latest of them while the round has yet to begin. */
   inscrits?: number | null;
   depart?: Array<Pick<Ligne, 'pseudo' | 'avatar' | 'moi'>>;

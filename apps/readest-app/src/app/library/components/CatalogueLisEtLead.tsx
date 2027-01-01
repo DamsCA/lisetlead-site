@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PiLockSimpleDuotone } from 'react-icons/pi';
+import { IconPlus } from '@/components/icons/lisetlead';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useLibraryStore } from '@/store/libraryStore';
 import { CATALOGUE } from '@/libs/ouiread/catalogue';
@@ -95,50 +96,43 @@ const CatalogueLisEtLead = () => {
   };
 
   return (
-    <section aria-label='La bibliothèque Lis et Lead' className='mx-4 mb-2 mt-8 sm:mx-5'>
-      <div className='flex items-baseline justify-between gap-3'>
-        <h2 className='text-base-content text-base font-semibold'>La bibliothèque Lis et Lead</h2>
-        <a href='/bibliotheque' className='lel-accent-text shrink-0 text-sm font-medium'>
+    <section aria-label='La bibliothèque Lis et Lead' className='mb-2 mt-9'>
+      <div className='flex items-baseline justify-between gap-3 px-5 min-[700px]:px-10'>
+        <h2 className='font-display text-base-content text-[19px] font-bold leading-tight tracking-[-0.01em]'>
+          La bibliothèque Lis et Lead
+        </h2>
+        <a href='/bibliotheque' className='lel-accent-text shrink-0 py-2 text-[15px] font-semibold'>
           Tout voir
         </a>
       </div>
-      <p className='text-base-content/65 mt-1 text-sm'>
-        {CATALOGUE.length} grands classiques du développement personnel, traduits en français, à
-        lire et à écouter.{plus ? '' : ' Inclus dans Lis et Lead Plus.'}
-      </p>
-      <div className='mt-3 flex gap-3 overflow-x-auto pb-2'>
+      <div className='no-scrollbar mt-1 flex gap-3.5 overflow-x-auto px-5 pb-3 pt-1 min-[700px]:px-10'>
         {restants.map((livre) => (
           <button
             key={livre.id}
             type='button'
             onClick={() => ouvrir(livre.id, livre.hash)}
             disabled={!!enCours}
-            className='w-[104px] shrink-0 text-left disabled:opacity-60 sm:w-[124px]'
+            aria-label={`${livre.title}, ${livre.author}`}
+            className='w-24 shrink-0 disabled:opacity-60 min-[700px]:w-[140px]'
           >
             <span className='relative block'>
               <img
                 src={livre.cover}
-                alt={`${livre.title}, ${livre.author}`}
+                alt=''
                 width={300}
                 height={480}
                 loading='lazy'
-                className='aspect-[5/8] w-full rounded-xl object-cover shadow-md'
+                className='not-eink:shadow-[0_10px_18px_-10px_rgba(3,6,13,0.55)] aspect-[5/8] w-full rounded-[4px_9px_9px_4px] object-cover'
               />
-              {!plus && !achetes.has(livre.id) && (
-                <span className='absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-[#e8c06a]'>
-                  <PiLockSimpleDuotone size={16} aria-hidden='true' />
-                </span>
-              )}
-            </span>
-            <span className='text-base-content mt-2 line-clamp-2 block text-[13px] font-medium leading-tight'>
-              {livre.title}
-            </span>
-            <span className='lel-accent-text mt-0.5 block text-xs font-medium'>
-              {enCours === livre.id
-                ? 'Ajout…'
-                : plus || achetes.has(livre.id)
-                  ? 'Ajouter'
-                  : 'Avec Plus'}
+              <span className='absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-[#e8c06a]'>
+                {enCours === livre.id ? (
+                  <span className='loading loading-spinner h-4 w-4' role='status' />
+                ) : plus || achetes.has(livre.id) ? (
+                  <IconPlus size={14} aria-hidden='true' />
+                ) : (
+                  <PiLockSimpleDuotone size={15} aria-hidden='true' />
+                )}
+              </span>
             </span>
           </button>
         ))}

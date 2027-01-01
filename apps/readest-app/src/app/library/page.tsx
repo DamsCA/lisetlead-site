@@ -115,9 +115,15 @@ import DropIndicator from '@/components/DropIndicator';
 import SettingsDialog from '@/components/settings/SettingsDialog';
 import ModalPortal from '@/components/ModalPortal';
 import TransferQueuePanel from './components/TransferQueuePanel';
-import LibraryTabBar from './components/LibraryTabBar';
+import BarreAccueil from './components/BarreAccueil';
+import EcranLire from './components/EcranLire';
+import LigneDuMoment from './components/LigneDuMoment';
+import { useDefi } from './hooks/useDefi';
 import { useOpenBook } from './hooks/useOpenBook';
 import { getContinueReadingBook } from './utils/continueReading';
+import { garderVue, veutLesLivres, type Vue, vueDeDepart } from './utils/vues';
+import { ouvrirAvis } from '@/components/Annonces';
+import { requestListenOnOpen } from '@/utils/listenOnOpen';
 
 /**
  * Key used to persist the last directory the user imported books from.
@@ -239,7 +245,19 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const handleScrollerRef = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el;
+    // Back from « Lire »: the shelf where it was. Its rows come a moment after it does.
+    const haut = placeDesLivres.current;
+    if (!el || !haut) return;
+    placeDesLivres.current = 0;
+    window.setTimeout(() => el.scrollTo({ top: haut }), 60);
   }, []);
+  const placeDesLivres = useRef(0);
+
+  // « Lire » or « Livres » (utils/vues.ts). A search, a filter or a group is among the books.
+  const [vueChoisie, setVueChoisie] = useState<Vue>(() => vueDeDepart(searchParams));
+  const vue: Vue = veutLesLivres(searchParams) ? 'livres' : vueChoisie;
+  useEffect(() => garderVue(vueChoisie), [vueChoisie]);
+  const defi = useDefi();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -390,8 +408,29 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [searchParams, router],
   );
 
+  const changerDeVue = (suivante: Vue) => {
+    if (suivante === vue) {
+      // The tab one is on: back to the top of the shelf, out of its groups and filters.
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      if (currentGroupPath || currentSeriesAuthorGroup) handleLibraryNavigation('');
+      return;
+    }
+    if (vue === 'livres') placeDesLivres.current = scrollRef.current?.scrollTop ?? 0;
+    setVueChoisie(suivante);
+    handleSetSelectMode(false);
+    if (suivante === 'lire' && veutLesLivres(searchParams)) {
+      // No page to load: Next follows the address (see the NOTE above).
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  };
+
   const handleBackUpOneGroupLevel = () => {
-    if (!currentGroupPath) return;
+    if (!currentGroupPath) {
+      if (isSelectMode) handleSetSelectMode(false);
+      else if (currentSeriesAuthorGroup) handleLibraryNavigation('');
+      else changerDeVue('lire');
+      return;
+    }
     const segments = currentGroupPath.split('/');
     const parentPath = segments.length > 1 ? segments.slice(0, -1).join('/') : undefined;
     const parentGroupId = parentPath ? getGroupId(parentPath) || '' : '';
@@ -406,7 +445,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   useKeyDownActions({
     onCancel: triggerBackUpOneGroupLevel,
-    enabled: !!appService?.isAndroidApp && !!currentGroupPath,
+    enabled: !!appService?.isAndroidApp && (!!currentGroupPath || vue === 'livres'),
   });
 
   useEffect(() => {
@@ -1419,6 +1458,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     if (selectMode && appService?.hasHaptics) {
       impactFeedback('medium');
     }
+    if (selectMode) setVueChoisie('livres');
     setIsSelectMode(selectMode);
     setIsSelectAll(false);
     setIsSelectNone(false);
@@ -1469,6 +1509,25 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [openBook],
   );
 
+  const listenToBook = useCallback(
+    (book: Book) => {
+      requestListenOnOpen(book.hash);
+      void openBook(book);
+    },
+    [openBook],
+  );
+
+  // « Questions », in the bar at the bottom of /defi: the window is in the library.
+  useEffect(() => {
+    if (!searchParams?.has('questions') && !searchParams?.has('vue')) return;
+    if (searchParams.has('questions')) ouvrirAvis();
+    const url = new URL(window.location.href);
+    url.searchParams.delete('questions');
+    url.searchParams.delete('vue');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // « Lire mes 15 minutes », at the end of the story of the challenge (BilanDefi):
   // the book in progress; without one, the shelf.
   const lireLaSuite = useCallback(() => {
@@ -1487,13 +1546,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   }
 
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
+  const aDesLivres = libraryBooks.some((book) => !book.deletedAt);
+  // Chosen or not, selecting is done among the books.
+  const surLire = vue === 'lire' && !isSelectMode;
 
   return (
     <div
       ref={pageRef}
       aria-label={_('Your Library')}
       className={clsx(
-        'library-page text-base-content full-height flex select-none flex-col overflow-hidden',
+        'library-page text-base-content full-height relative flex select-none flex-col overflow-hidden',
         viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
@@ -1505,6 +1567,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         aria-label={_('Library Header')}
       >
         <LibraryHeader
+          vue={surLire ? 'lire' : 'livres'}
           isSelectMode={isSelectMode}
           isSelectAll={isSelectAll}
           onPullLibrary={pullLibrary}
@@ -1575,7 +1638,20 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         />
       )}
       {showBookshelf &&
-        (libraryBooks.some((book) => !book.deletedAt) ? (
+        (aDesLivres && surLire ? (
+          <div
+            className='drop-zone flex min-h-0 flex-grow flex-col'
+            style={{ paddingRight: `${insets.right}px`, paddingLeft: `${insets.left}px` }}
+          >
+            <DropIndicator />
+            <EcranLire
+              books={libraryBooks}
+              onOpen={(book) => void openBook(book)}
+              onListen={listenToBook}
+              onImport={handleImportBooksFromFiles}
+            />
+          </div>
+        ) : aDesLivres ? (
           <div aria-label={_('Your Bookshelf')} className='flex min-h-0 flex-grow flex-col'>
             <div
               ref={containerRef}
@@ -1614,11 +1690,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             <LibraryEmptyState onImport={handleImportBooksFromFiles} />
           </div>
         ))}
-      {showBookshelf && !isSelectMode && appService.isMobile && (
-        <LibraryTabBar
-          onOpenReading={continueBook ? () => openBook(continueBook) : null}
-          onOpenSettings={() => setSettingsDialogOpen(true)}
-        />
+      {showBookshelf && !isSelectMode && (
+        <BarreAccueil ici={vue} onVue={changerDeVue} minutes={defi.etat?.moi?.minutesAujourdhui}>
+          <LigneDuMoment defi={defi} />
+        </BarreAccueil>
       )}
       {showDetailsBook && (
         <BookDetailModal

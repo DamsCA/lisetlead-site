@@ -138,6 +138,8 @@ export async function GET(req: Request): Promise<Response> {
       gagnants: GAGNANTS,
     },
     participants: enCompetition.length,
+    // Everybody in it, signed up or already reading: this number only goes up.
+    joueurs: new Set([...inscrits, ...enCompetition.map((s) => s.id)]).size,
     inscrits: surInscription(manche) ? inscrits.length : null,
     depart: avant
       ? inscrits.slice(0, TOP).map((id) => ({ ...vitrine(id), moi: id === user?.id || undefined }))

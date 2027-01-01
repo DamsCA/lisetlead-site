@@ -386,7 +386,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
         className={clsx(
           'visible-focus-inset-2 group',
           mode === 'grid' &&
-            'sm:hover:bg-base-300/50 flex h-full flex-col px-0 py-1.5 sm:rounded-[1.75rem] sm:px-3 sm:py-3',
+            'flex h-full flex-col rounded-[4px_9px_9px_4px] py-1.5 transition-opacity sm:hover:opacity-85',
           mode === 'list' && 'border-base-300 flex flex-col border-b py-2',
           appService?.isMobileApp && 'no-context-menu',
           pressing && mode === 'grid' ? 'not-eink:scale-95' : 'scale-100',
@@ -401,7 +401,12 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
         {...itemDataAttrs}
         {...handlers}
       >
-        <div className='flex h-full flex-col justify-end'>
+        <div
+          className={clsx(
+            'flex h-full flex-col',
+            (mode === 'list' || coverFit === 'fit') && 'justify-end',
+          )}
+        >
           {'format' in item ? (
             <BookItem
               mode={mode}

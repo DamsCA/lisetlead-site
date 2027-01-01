@@ -10,7 +10,7 @@ import { CestVous, type Reponse, Visage } from './pieces';
 // one button, and those who are already on the starting line. No points yet.
 
 /** « 1 inscrit » would say the opposite of what it is there for. */
-export const ASSEZ_D_INSCRITS = 3;
+const ASSEZ_D_INSCRITS = 3;
 
 /**
  * The card and the mascot, as in the stories and on the page of the bio link. The room left
