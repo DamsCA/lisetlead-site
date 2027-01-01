@@ -1,0 +1,55 @@
+name: Essai du mois gagne sur une vraie base
+# ESSAI seulement : une base Supabase neuve et vide, chez GitHub. Aucun vrai lecteur.
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['.github/workflows/essai-mois-gagne.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-mois-gagne-${{ github.sha }}
+env:
+  CODE: 5c9274ad2a91e4ff3b10e64d8b06d00027328d3a
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.CODE }}
+          submodules: 'true'
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          path: outils
+          sparse-checkout: .github/essai
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: la base neuve (en parallele des dependances)
+        run: |
+          mkdir -p "$RUNNER_TEMP/base" && cd "$RUNNER_TEMP/base"
+          npx --yes supabase@2 init --yes > init.log 2>&1 || npx --yes supabase@2 init > init.log 2>&1 < /dev/null
+          printf '\n[auth.hook.custom_access_token]\nenabled = true\nuri = "pg-functions://postgres/public/custom_access_token_hook"\n' >> supabase/config.toml
+          nohup npx --yes supabase@2 start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,postgres-meta,supavisor,mailpit > demarrage.log 2>&1 &
+          cd "$GITHUB_WORKSPACE/apps/readest-app"
+          pnpm install --frozen-lockfile --prefer-offline > "$RUNNER_TEMP/deps.log" 2>&1 && pnpm setup-vendors >> "$RUNNER_TEMP/deps.log" 2>&1 || { tail -30 "$RUNNER_TEMP/deps.log"; exit 1; }
+          cd "$RUNNER_TEMP/base"
+          for i in $(seq 1 60); do npx --yes supabase@2 status > /dev/null 2>&1 && break; sleep 4; done
+          tail -5 demarrage.log
+          npx --yes supabase@2 status -o env --override-name api.url=SUPABASE_URL --override-name auth.anon_key=SUPABASE_ANON_KEY --override-name auth.service_role_key=SUPABASE_ADMIN_KEY 2>/dev/null | grep -E '^SUPABASE_(URL|ANON_KEY|ADMIN_KEY)=' | tr -d '"' >> "$GITHUB_ENV"
+      - name: les vraies tables
+        run: |
+          B=postgresql://postgres:postgres@127.0.0.1:54322/postgres; D=docker/volumes/db/ouiread
+          for f in ouiread-hosted ouiread-payments ouiread-boutiques; do echo "== $f"; psql "$B" -q -v ON_ERROR_STOP=1 -f "$D/$f.sql" 2>&1 | grep -v NOTICE | tail -5; done
+          psql "$B" -q -v ON_ERROR_STOP=1 -c "create table public.admins_stats (user_id uuid primary key); create table public.profiles (user_id uuid primary key references auth.users(id) on delete cascade, pseudo text, avatar_version int); grant all on public.admins_stats, public.profiles, public.store_subscriptions, public.usage_stats, public.plans to service_role;"
+          psql "$B" -c "select pg_get_functiondef('public.custom_access_token_hook(jsonb)'::regprocedure) ~ 'store_subscriptions' as le_jeton_lit_les_mois"
+      - name: le mois gagne, du don a sa fin
+        working-directory: apps/readest-app
+        env:
+          NODE_OPTIONS: --no-experimental-webstorage
+        run: |
+          cp "$GITHUB_WORKSPACE/outils/.github/essai/vraie-base.test.ts" src/__tests__/app/api/vraie-base.test.ts
+          npx vitest run src/__tests__/app/api/vraie-base.test.ts
