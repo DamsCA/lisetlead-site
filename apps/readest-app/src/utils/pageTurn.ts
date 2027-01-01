@@ -90,6 +90,9 @@ const bookTurnOn = (viewSettings: ViewSettings, isFixedLayout: boolean) =>
   !isFixedLayout &&
   supportsBookTurn();
 
+/** A page is on its way: the finger that carries it does nothing else. */
+export const pageIsTurning = () => document.documentElement.classList.contains(TURNING);
+
 /** Whether this book's pages now turn like a book's. */
 export const bookTurnActive = (
   viewSettings: ViewSettings | null | undefined,
