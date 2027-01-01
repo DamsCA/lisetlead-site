@@ -1,0 +1,47 @@
+name: Le doigt sur Android, avec un Chrome récent
+# ESSAI seulement : un vrai toucher Android (input swipe) dans la liseuse, filmé. Rien n'est compté (lel-verif, compteurs bloqués).
+on:
+  push:
+    branches: [appli-mois-essai]
+    paths: ['outils-essai/android-doigt/**', '.github/workflows/essai-android-doigt.yml']
+permissions:
+  contents: read
+concurrency:
+  group: essai-android-doigt
+  cancel-in-progress: true
+env:
+  SITE: 'https://lisetlead.com'
+jobs:
+  doigt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          sparse-checkout: |
+            /outils-essai/android-doigt/
+            /apps/readest-app/src/__tests__/fixtures/data/sample-alice.epub
+          sparse-checkout-cone-mode: false
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with: { node-version: 24 }
+      - name: le téléphone simulé le plus récent
+        run: |
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+[^ ]*;google_apis_playstore;x86_64' | sort -u | sort -t- -k3 -V | tee images.txt
+          I=$(grep -vE 'ext|Beta|Canary' images.txt | tail -1); echo "choisi : $I"
+          (yes || true) | sdkmanager --install "$I" emulator platform-tools > install.txt 2>&1 || { tail -20 install.txt; exit 1; }
+          echo no | avdmanager create avd -n t -k "$I" -d pixel_8 2>/dev/null || echo no | avdmanager create avd -n t -k "$I" -d pixel_6
+          (nohup emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -memory 4096 -cores 4 > emulateur.txt 2>&1 &)
+          timeout 400 adb wait-for-device; for i in $(seq 1 200); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; adb shell getprop ro.build.version.release; adb shell input keyevent 82
+      - name: le doigt
+        run: timeout 900 node outils-essai/android-doigt/doigt-android.mjs "$SITE" apps/readest-app/src/__tests__/fixtures/data/sample-alice.epub
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: android-doigt, path: sortie, retention-days: 5 }
+# 1798783299
