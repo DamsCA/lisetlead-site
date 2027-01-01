@@ -69,6 +69,12 @@ describe('who receives a book', () => {
     expect(gagnants(janvier, l(21, 6, 2, 1, 2), lui)).toEqual([]);
     expect(gagnants(manche, l(21, 6, 2, 1, 2), lui)).toHaveLength(2);
   });
+
+  it('says so in the rules: a book refused goes to nobody else', () => {
+    expect(JSON.stringify(REGLEMENT)).toContain(
+      'Un livre refusé n’est pas reporté sur un autre lecteur.',
+    );
+  });
 });
 
 describe('the words', () => {

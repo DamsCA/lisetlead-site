@@ -167,7 +167,7 @@ export const REGLEMENT: Array<[string, string[]]> = [
     'Participation',
     [
       'La participation est gratuite et sans obligation d’achat. Il suffit d’un compte Lis et Lead, gratuit. La lecture et l’écoute comptent de la même façon pour tous les lecteurs, abonnés ou non, avec la voix gratuite comme avec les voix Plus.',
-      'Un seul compte par personne. Les mineurs participent avec l’accord de leurs parents. L’organisateur et ses proches ne concourent pas.',
+      'Un seul compte par personne. Les mineurs participent avec l’accord de leurs parents. Les proches de l’organisateur ne concourent pas. Un livre refusé n’est pas reporté sur un autre lecteur.',
     ],
   ],
   [
