@@ -11,7 +11,7 @@ concurrency:
   group: essai-fabrique
   cancel-in-progress: true
 env:
-  CODE: '8df32432f9c9ded2a4f999a069a4c47fd0057233'
+  CODE: '379d89ff9043c2613ec2e240332bf6080285eeac'
 jobs:
   fabriquer:
     runs-on: ubuntu-latest
@@ -50,4 +50,4 @@ jobs:
           path: apps/readest-app/.open-next
           include-hidden-files: true
           retention-days: 5
-# 1798697355
+# 1798822926
