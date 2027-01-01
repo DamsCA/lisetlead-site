@@ -56,7 +56,7 @@ export const ligneDuMoment = ({
 
   if (offre && possible && !participe) {
     return {
-      titre: 'Gagnez 1 mois de Lis et Lead Plus',
+      titre: 'Gagnez 1 mois de Lis\u00a0et\u00a0Lead\u00a0Plus',
       detail: avant
         ? `Départ le ${enDate(manche.debut)}`
         : `${SEUIL_JOUR} minutes par jour, ${JOURS_POUR_GAGNER} jours`,
