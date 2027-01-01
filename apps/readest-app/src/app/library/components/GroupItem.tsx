@@ -3,7 +3,6 @@ import { IconChecked, IconNext, IconPrevious, IconUnchecked } from '@/components
 import { useEffect, useRef, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { BooksGroup } from '@/types/book';
 import { LibraryViewModeType } from '@/types/settings';
 import BookCover from '@/components/BookCover';
@@ -18,7 +17,6 @@ interface GroupItemProps {
 const GroupItem: React.FC<GroupItemProps> = ({ mode, group, isSelectMode, groupSelected }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const iconSize15 = useResponsiveSize(15);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
@@ -102,7 +100,8 @@ const GroupItem: React.FC<GroupItemProps> = ({ mode, group, isSelectMode, groupS
       <div
         className={clsx(
           'groupitem-main relative flex overflow-hidden rounded',
-          mode === 'grid' && 'bg-base-100 aspect-[28/41] items-center justify-center shadow-md',
+          mode === 'grid' &&
+            'bg-base-100 not-eink:shadow-[0_10px_18px_-10px_rgba(3,6,13,0.55)] aspect-[5/8] items-center justify-center rounded-[4px_9px_9px_4px]',
           mode === 'list' && 'items-center justify-start gap-4 py-2',
         )}
       >
@@ -208,11 +207,11 @@ const GroupItem: React.FC<GroupItemProps> = ({ mode, group, isSelectMode, groupS
       {mode === 'grid' && (
         <div className={clsx('flex w-full flex-col pt-2')}>
           <div className='min-w-0 flex-1'>
-            <h4 className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold'>
+            {/* The name whole: it is all a group has to be told by. */}
+            <h4 className='text-[13px] font-semibold leading-tight [overflow-wrap:anywhere]'>
               {group.displayName}
             </h4>
           </div>
-          <div className='placeholder' style={{ height: `${iconSize15}px` }}></div>
         </div>
       )}
     </div>

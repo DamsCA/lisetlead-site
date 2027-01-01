@@ -23,13 +23,30 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'a' } })
 vi.mock('@/utils/access', () => ({ getAccessToken: async () => `jeton-${token}` }));
 vi.mock('@/utils/mesure', () => ({ mesurer: vi.fn() }));
 
-import BilanDefi, { BulleDuBilan } from '@/app/library/components/BilanDefi';
+import BilanDefi from '@/app/library/components/BilanDefi';
+import LigneDuMoment from '@/app/library/components/LigneDuMoment';
 import { noterPseudoEnAttente } from '@/app/library/utils/tutoriel';
+
+// Signed up for January: the results of December are the news.
+const defi = {
+  etat: {
+    connecte: true,
+    moi: {
+      pseudo: 'Zoé',
+      points: 0,
+      rang: null,
+      joursLus: 0,
+      minutesAujourdhui: 0,
+      inscrit: true,
+    },
+  },
+  charger: async () => {},
+};
 
 const arriver = async () => {
   render(
     <>
-      <BulleDuBilan />
+      <LigneDuMoment defi={defi} />
       <BilanDefi onLire={vi.fn()} onLivre={vi.fn()} />
     </>,
   );
@@ -62,10 +79,10 @@ afterEach(() => {
 });
 
 describe('BilanDefi', () => {
-  it('opens by itself once, then only from its bubble', async () => {
+  it('opens by itself once, then only from the line above the tabs', async () => {
     await arriver();
     expect(story()).not.toBeNull();
-    // The story and its bubble: one request.
+    // The story and its line: one request.
     expect(appels).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
     expect(story()).toBeNull();
@@ -73,15 +90,16 @@ describe('BilanDefi', () => {
 
     await arriver();
     expect(story()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Le podium de décembre/ }));
+    expect(screen.getByText('Le podium de décembre')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Voir' }));
     expect(story()).not.toBeNull();
   });
 
-  it('leaves somebody who did not take part alone: only the bubble', async () => {
+  it('leaves somebody who did not take part alone: only the line', async () => {
     moi = null;
     await arriver();
     expect(story()).toBeNull();
-    expect(screen.getByRole('button', { name: /Voyez qui a le plus lu/ })).toBeTruthy();
+    expect(screen.getByText('Voyez qui a le plus lu')).toBeTruthy();
   });
 
   it('waits for the window already there', async () => {
@@ -97,6 +115,6 @@ describe('BilanDefi', () => {
     vi.setSystemTime(new Date('2027-01-08T08:00:00Z'));
     await arriver();
     expect(appels).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: /Le podium/ })).toBeNull();
+    expect(screen.queryByText(/Le podium/)).toBeNull();
   });
 });

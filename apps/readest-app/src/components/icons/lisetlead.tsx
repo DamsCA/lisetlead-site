@@ -93,6 +93,7 @@ import {
   PiTextAlignLeftDuotone,
   PiTranslateDuotone,
   PiTrashDuotone,
+  PiTrophyDuotone,
   PiUserCircleCheckDuotone,
   PiUserCircleDuotone,
   PiWarningCircleDuotone,
@@ -231,6 +232,7 @@ export const IconWarning = brand(PiWarningCircleDuotone, 'IconWarning');
 
 // News from Lis et Lead, and the readers' opinions and ideas (30 Nov 2026).
 export const IconNouvelles = brand(PiBellDuotone, 'IconNouvelles');
+export const IconDefi = brand(PiTrophyDuotone, 'IconDefi');
 export const IconAvis = brand(PiChatCircleTextDuotone, 'IconAvis');
 
 // The reading challenge.

@@ -32,6 +32,35 @@ export const getContinueReadingBook = (books: Book[]): Book | null => {
   return latest;
 };
 
+const LECTURES_MAX = 8;
+
+/**
+ * The books of the « Lire » screen, the one to open first at the head: a book added
+ * since the last reading, then those in progress, the last read first. Before any book
+ * was started, the latest ones on the shelf.
+ */
+export const getCurrentReads = (books: Book[]): Book[] => {
+  const ici = books.filter((b) => !b.deletedAt);
+  const enCours = ici.filter(isInProgress).sort((a, b) => b.updatedAt - a.updatedAt);
+  const derniere = enCours[0]?.updatedAt ?? 0;
+  const neufs = ici
+    .filter(
+      (b) =>
+        !getReadFraction(b) &&
+        b.readingStatus !== 'finished' &&
+        b.readingStatus !== 'abandoned' &&
+        b.createdAt > derniere,
+    )
+    .sort((a, b) => b.createdAt - a.createdAt)
+    // Thirty books added at once do not push away the one being read.
+    .slice(0, enCours.length ? 2 : LECTURES_MAX);
+  const choix =
+    neufs.length + enCours.length
+      ? [...neufs, ...enCours]
+      : ici.sort((a, b) => b.updatedAt - a.updatedAt);
+  return choix.slice(0, LECTURES_MAX);
+};
+
 export const matchesLibraryFilter = (book: Book, filter: LibraryFilter): boolean => {
   switch (filter) {
     case 'reading':
