@@ -1,4 +1,11 @@
-import { aujourdhui, compter, type Jour, type Manche } from '@/libs/ouiread/defi';
+import {
+  aujourdhui,
+  compter,
+  type Jour,
+  type Manche,
+  surInscription,
+  TYPE_INSCRIPTION,
+} from '@/libs/ouiread/defi';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { joursParLecteur, lignesDeLaManche, seriesDesLecteurs } from './serveur';
 
@@ -21,17 +28,18 @@ export type Base = {
   profils: Record<string, Profil>;
   /** Their days in a row, up to today. */
   series: Record<string, number>;
+  /** Those who signed up (api/defi/inscription), the latest first. */
+  inscrits: string[];
 };
 
 /** How many readers the leaderboard shows. */
 export const TOP = 20;
 
 /** Whose pseudo and photo the base keeps: the readers shown (one cache for every route). */
-export const affiches = (horsConcours: Set<string>) => (scores: Score[]) =>
-  scores
-    .filter((s) => !horsConcours.has(s.id))
-    .slice(0, TOP)
-    .map((s) => s.id);
+export const affiches =
+  (horsConcours: Set<string>) =>
+  (ids: string[]): string[] =>
+    ids.filter((id) => !horsConcours.has(id)).slice(0, TOP);
 
 /** Ranks readers: points, then days read. */
 export const ordre = (a: Score, b: Score) => b.points - a.points || b.joursLus - a.joursLus;
@@ -42,21 +50,32 @@ const cacheCloudflare = (): Cache | null =>
   (globalThis as { caches?: { default?: Cache } }).caches?.default ?? null;
 
 const cleDe = (manche: Manche) =>
-  `https://lisetlead.com/api/defi/classement/__base2?manche=${encodeURIComponent(manche.id)}`;
+  `https://lisetlead.com/api/defi/classement/__base3?manche=${encodeURIComponent(manche.id)}`;
 
-const calculer = async (manche: Manche, premiers: (scores: Score[]) => string[]) => {
-  const lignes = await lignesDeLaManche(manche);
+/** The latest first. An error costs their number only, not the leaderboard. */
+const inscritsDe = async (manche: Manche) => {
+  if (!surInscription(manche)) return [];
+  const lignes = await lignesDeLaManche(manche, undefined, [TYPE_INSCRIPTION]).catch(() => []);
+  return lignes
+    .map((l) => ({ id: l.user_id, le: String(l.metadata?.['le'] ?? '') }))
+    .sort((a, b) => b.le.localeCompare(a.le))
+    .map((l) => l.id);
+};
+
+const calculer = async (manche: Manche, premiers: (ids: string[]) => string[]) => {
+  const [lignes, inscrits] = await Promise.all([lignesDeLaManche(manche), inscritsDe(manche)]);
   const scores = [...joursParLecteur(lignes)]
     .map(([id, jours]) => ({ id, jours, ...compter(jours) }))
     .filter((s) => s.points > 0)
     .sort(ordre);
-  const ids = premiers(scores);
+  const ids = premiers(scores.map((s) => s.id));
   const profils: Record<string, Profil> = {};
-  if (ids.length) {
+  const montres = [...new Set([...ids, ...premiers(inscrits)])];
+  if (montres.length) {
     const { data } = await createSupabaseAdminClient()
       .from('profiles')
       .select('user_id, pseudo, avatar_version')
-      .in('user_id', ids);
+      .in('user_id', montres);
     for (const p of (data ?? []) as Array<Profil & { user_id: string }>) {
       profils[p.user_id] = { pseudo: p.pseudo, avatar_version: p.avatar_version };
     }
@@ -77,6 +96,7 @@ const calculer = async (manche: Manche, premiers: (scores: Score[]) => string[])
     scores,
     profils,
     series: Object.fromEntries(series),
+    inscrits,
   } satisfies Base;
 };
 
@@ -86,7 +106,7 @@ const calculer = async (manche: Manche, premiers: (scores: Score[]) => string[])
  */
 export const baseDuClassement = async (
   manche: Manche,
-  premiers: (scores: Score[]) => string[],
+  premiers: (ids: string[]) => string[],
 ): Promise<Base> => {
   const frais = (b: Base | undefined | null): b is Base =>
     !!b && Date.now() - b.calculeLe < DUREE_S * 1000;
@@ -119,6 +139,14 @@ export const baseDuClassement = async (
       .catch(() => undefined);
   }
   return base;
+};
+
+/** Somebody has just signed up: the next answer counts them. */
+export const oublierLaBase = async (manche: Manche) => {
+  memoire.delete(manche.id);
+  await cacheCloudflare()
+    ?.delete(cleDe(manche))
+    .catch(() => false);
 };
 
 /** Forgets the memory copy (tests). */

@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   IconBooksRead,
   IconCrown,
@@ -9,86 +9,69 @@ import {
   IconFlame,
   IconReadingTime,
 } from '@/components/icons/lisetlead';
+import {
+  avantLeDepart,
+  dernierDepart,
+  enDate,
+  joursAvantLeDepart,
+  joursPourGagner,
+  mancheApres,
+  mancheDu,
+} from '@/libs/ouiread/defi';
+import { ourApiUrl } from '@/services/environment';
 import { getAccessToken } from '@/utils/access';
+import { COMPTE_POUR_LE_DEFI, noterDemande, reprendreInscription } from '@/utils/inscriptionDefi';
 import { mesurer } from '@/utils/mesure';
 import { noterLecture } from '@/utils/rappelAppli';
-import { duree, enPoints, FEU, MEDAILLES, nom, pluriel, teinte } from './lecteurs';
-import RappelDefi from './RappelDefi';
-import { ourApiUrl } from '@/services/environment';
+import { ASSEZ_D_INSCRITS, Depart } from './Depart';
+import { duree, enPoints, FEU, MEDAILLES, nom, pluriel } from './lecteurs';
+import { MaCarte } from './MaCarte';
+import {
+  CestVous,
+  type Ligne,
+  NOM,
+  NomEntier,
+  Pastille,
+  plusLong,
+  type Reponse,
+  Visage,
+} from './pieces';
+import { useJour } from './useJour';
 
-// The live part of lisetlead.com/defi (api/defi/classement): the first three with
+// The live part of lisetlead.com/defi (api/defi/classement). Before a round begins,
+// signing up (Depart.tsx). Then the leaderboard: the first three with
 // their names in full and all their figures, the reader's own card, then the
 // rest. Third drawing, on the owner's ask of 28 Dec 2026: « pour les 3 premiers,
 // on doit avoir leur streak et tout, et même on doit avoir leur nom en premier,
 // parce que moi on voit même pas mon nom en premier alors que je suis premier »
 // (his name was cut, and the second one's came before it on the podium).
 
-type Ligne = {
-  rang: number;
-  pseudo: string | null;
-  avatar: string | null;
-  points: number;
-  joursLus: number;
-  livres: number;
-  // Missing while an older server answers.
-  minutes?: number;
-  serie?: number;
-  moi?: boolean;
-};
-type Moi = Omit<Ligne, 'rang' | 'moi'> & {
-  rang: number | null;
-  horsConcours: boolean;
-  minutesAujourdhui: number;
-  serie: number;
-  pourPasser?: number | null;
-  avance?: number | null;
-  semaine?: Array<{ jour: string; lu: boolean }>;
-};
-type Reponse = {
-  manche: { titre: string; debut: string; fin: string; enCours: boolean; termine: boolean };
-  bareme: { seuilJour: number; bonusJour?: number; gagnants: number };
-  participants: number;
-  classement: Ligne[];
-  moi: Moi | null;
-};
-
-const rangEcrit = (n: number) => (
-  <>
-    {n}
-    <sup className='text-[0.55em] font-semibold'>{n === 1 ? 'er' : 'e'}</sup>
-  </>
-);
 const joursRestants = (fin: string) => {
   const ms = Date.parse(`${fin}T23:59:59Z`) - Date.now();
   return Math.max(0, Math.ceil(ms / 86_400_000));
 };
 
-/** A name is written whole: on a second line rather than cut. */
-const NOM = 'font-display font-bold [overflow-wrap:anywhere] text-balance';
-
-/** The parts of a name that must not be cut: « Jean_Marc » can only break after its « _ ». */
-const morceaux = (texte: string) => texte.match(/[^\s_.-]*[\s_.-]?/g)?.filter(Boolean) ?? [texte];
-const plusLong = (texte: string) => Math.max(...morceaux(texte).map((m) => m.trim().length));
-
-const NomEntier = ({ ligne }: { ligne: { pseudo: string | null } }) => (
-  <>
-    {morceaux(nom(ligne)).map((m, i) => (
-      <Fragment key={i}>
-        {i > 0 && <wbr />}
-        {m}
-      </Fragment>
-    ))}
-  </>
-);
-
-const ClassementDefi = ({ children }: { children?: ReactNode }) => {
+const ClassementDefi = ({
+  initial,
+  resultats,
+  children,
+}: {
+  /** The day the page was built. */
+  initial: string;
+  /** The way into the results of the last round. */
+  resultats?: ReactNode;
+  children?: ReactNode;
+}) => {
   const [donnees, setDonnees] = useState<Reponse | null>(null);
-  const [connecte, setConnecte] = useState(false);
+  const [connecte, setConnecte] = useState<boolean | null>(null);
   const [erreur, setErreur] = useState(false);
+  const jour = useJour(initial);
 
   const charger = useCallback(async () => {
     const token = await getAccessToken().catch(() => null);
     setConnecte(!!token);
+    // Back from making their account: they had tapped « Je m’inscris ».
+    if (token) await reprendreInscription();
     try {
       const r = await fetch(ourApiUrl('/api/defi/classement'), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -113,6 +96,9 @@ const ClassementDefi = ({ children }: { children?: ReactNode }) => {
   }, [charger]);
 
   const { manche, classement = [], moi, participants = 0, bareme } = donnees ?? {};
+  const inscrits = donnees?.inscrits ?? 0;
+  const duJour = mancheDu(jour);
+  const avant = manche ? !!manche.avant : avantLeDepart(duJour, jour);
   const suite = classement.slice(3);
   // The reader's own line, under the first twenty when it is further down.
   const maLigne: Ligne | null =
@@ -122,73 +108,90 @@ const ClassementDefi = ({ children }: { children?: ReactNode }) => {
     <>
       <section className='bg-[radial-gradient(90%_34rem_at_50%_16rem,#24407f_0%,rgba(36,64,127,0)_100%),linear-gradient(180deg,#101728_0%,#0d1426_100%)] text-[#f3ecdd]'>
         <div className='mx-auto max-w-5xl px-4 pb-8 pt-4 sm:px-8 md:pb-12 md:pt-8'>
+          {!avant && resultats}
           {children}
           <div className='mt-4 flex min-h-8 flex-wrap gap-2 text-[13px] font-semibold'>
-            {manche && (
+            {avant ? (
               <>
-                <Pastille>
-                  {manche.enCours
-                    ? `Encore ${pluriel(joursRestants(manche.fin), 'jour')}`
-                    : manche.termine
-                      ? 'Défi terminé'
-                      : 'Bientôt'}
-                </Pastille>
-                <Pastille>{pluriel(participants, 'lecteur')}</Pastille>
+                <Pastille>{departDans(joursAvantLeDepart(duJour, jour))}</Pastille>
+                {inscrits >= ASSEZ_D_INSCRITS && <Pastille>{inscrits} inscrits</Pastille>}
               </>
-            )}
-          </div>
-
-          <div className='mt-5 grid gap-3 sm:gap-4 md:grid-cols-[1fr_21rem] md:items-start md:gap-6'>
-            {donnees ? (
-              classement.length ? (
-                <ol className='grid min-w-0 grid-cols-2 gap-3 sm:gap-4'>
-                  {classement
-                    .slice(0, 3)
-                    .map((l) =>
-                      l.rang === 1 ? (
-                        <Premier key={l.rang} ligne={l} />
-                      ) : (
-                        <Suivant key={l.rang} ligne={l} />
-                      ),
-                    )}
-                </ol>
-              ) : (
-                <p className='rounded-[2rem] bg-white/[0.07] p-6 text-center leading-relaxed ring-1 ring-white/10'>
-                  Personne n’a encore marqué de point. Ouvrez un livre : la première place est à
-                  prendre.
-                </p>
-              )
-            ) : erreur ? (
-              <div className='rounded-[2rem] bg-white/[0.07] p-6 text-center ring-1 ring-white/10'>
-                <p>Le classement n’a pas pu être chargé.</p>
-                <button
-                  type='button'
-                  onClick={() => void charger()}
-                  className='mt-4 rounded-full bg-[#e8c06a] px-5 py-2.5 text-sm font-bold text-[#101728]'
-                >
-                  Réessayer
-                </button>
-              </div>
             ) : (
-              <Attente />
-            )}
-
-            {donnees && bareme && manche && (
-              <aside className='rounded-[2rem] bg-[#0b1120]/70 p-5 ring-1 ring-[#e8c06a]/35 sm:p-6'>
-                {moi ? (
-                  <MaCarte
-                    moi={moi}
-                    participants={participants}
-                    seuil={bareme.seuilJour}
-                    bonus={bareme.bonusJour ?? 20}
-                    enCours={manche.enCours}
-                  />
-                ) : (
-                  <Invitation connecte={connecte} />
-                )}
-              </aside>
+              manche && (
+                <>
+                  <Pastille>
+                    {manche.enCours
+                      ? `Encore ${pluriel(joursRestants(manche.fin), 'jour')}`
+                      : 'Défi terminé'}
+                  </Pastille>
+                  {/* The first morning, nobody has read yet: those who signed up. */}
+                  {participants > 0 ? (
+                    <Pastille>{pluriel(participants, 'lecteur')}</Pastille>
+                  ) : (
+                    inscrits >= ASSEZ_D_INSCRITS && <Pastille>{inscrits} inscrits</Pastille>
+                  )}
+                </>
+              )
             )}
           </div>
+
+          {avant ? (
+            <>
+              <Depart
+                donnees={donnees}
+                connecte={connecte}
+                panne={erreur}
+                recharger={() => void charger()}
+              />
+              <div className='mt-9'>{resultats}</div>
+            </>
+          ) : (
+            <div className='mt-5 grid gap-3 sm:gap-4 md:grid-cols-[1fr_21rem] md:items-start md:gap-6'>
+              {donnees ? (
+                classement.length ? (
+                  <ol className='grid min-w-0 grid-cols-2 gap-3 sm:gap-4'>
+                    {classement
+                      .slice(0, 3)
+                      .map((l) =>
+                        l.rang === 1 ? (
+                          <Premier key={l.rang} ligne={l} />
+                        ) : (
+                          <Suivant key={l.rang} ligne={l} />
+                        ),
+                      )}
+                  </ol>
+                ) : (
+                  <p className='rounded-[2rem] bg-white/[0.07] p-6 text-center leading-relaxed ring-1 ring-white/10'>
+                    Personne n’a encore marqué de point. Ouvrez un livre : la première place est à
+                    prendre.
+                  </p>
+                )
+              ) : erreur ? (
+                <div className='rounded-[2rem] bg-white/[0.07] p-6 text-center ring-1 ring-white/10'>
+                  <p>Le classement n’a pas pu être chargé.</p>
+                  <button
+                    type='button'
+                    onClick={() => void charger()}
+                    className='mt-4 rounded-full bg-[#e8c06a] px-5 py-2.5 text-sm font-bold text-[#101728]'
+                  >
+                    Réessayer
+                  </button>
+                </div>
+              ) : (
+                <Attente />
+              )}
+
+              {donnees && bareme && manche && (
+                <aside className='rounded-[2rem] bg-[#0b1120]/70 p-5 ring-1 ring-[#e8c06a]/35 sm:p-6'>
+                  {moi ? (
+                    <MaCarte moi={moi} donnees={donnees} recharger={() => void charger()} />
+                  ) : (
+                    <Invitation connecte={!!connecte} jour={jour} />
+                  )}
+                </aside>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -210,58 +213,6 @@ const ClassementDefi = ({ children }: { children?: ReactNode }) => {
         </section>
       )}
     </>
-  );
-};
-
-const Pastille = ({ children }: { children: ReactNode }) => (
-  <span className='flex h-8 items-center rounded-full bg-white/10 px-3.5 ring-1 ring-white/15'>
-    {children}
-  </span>
-);
-
-const CestVous = ({ clair = false }: { clair?: boolean }) => (
-  <span
-    className={clsx(
-      'inline-flex h-5 items-center whitespace-nowrap rounded-full px-2 align-middle font-sans text-[11px] font-bold leading-none',
-      clair ? 'bg-[#101728] text-[#f3ecdd]' : 'bg-[#e8c06a] text-[#101728]',
-    )}
-  >
-    C’est vous
-  </span>
-);
-
-const Visage = ({
-  ligne,
-  taille,
-  anneau,
-}: {
-  ligne: Pick<Ligne, 'pseudo' | 'avatar'>;
-  taille: string;
-  anneau?: string;
-}) => {
-  const [perdue, setPerdue] = useState(false);
-  const cercle = anneau ? { boxShadow: `0 0 0 3px ${anneau}` } : undefined;
-  return ligne.avatar && !perdue ? (
-    <img
-      src={ourApiUrl(ligne.avatar)}
-      alt=''
-      width={96}
-      height={96}
-      onError={() => setPerdue(true)}
-      className={clsx(taille, 'shrink-0 rounded-full object-cover')}
-      style={cercle}
-    />
-  ) : (
-    <span
-      aria-hidden='true'
-      className={clsx(
-        taille,
-        'font-display flex shrink-0 items-center justify-center rounded-full font-bold text-white',
-      )}
-      style={{ ...cercle, background: teinte(nom(ligne)) }}
-    >
-      {nom(ligne).slice(0, 1).toUpperCase()}
-    </span>
   );
 };
 
@@ -464,156 +415,32 @@ const Rangee = ({ ligne }: { ligne: Ligne }) => (
   </li>
 );
 
-const LETTRES = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-const DIAMETRE = 2 * Math.PI * 15;
-
-/** The reader's own card: who and which place, the week, the day's minutes. */
-const MaCarte = ({
-  moi,
-  participants,
-  seuil,
-  bonus,
-  enCours,
-}: {
-  moi: Moi;
-  participants: number;
-  seuil: number;
-  bonus: number;
-  enCours: boolean;
-}) => {
-  const minutes = moi.minutesAujourdhui;
-  const manque = Math.max(0, seuil - minutes);
-  const part = seuil > 0 ? Math.min(1, minutes / seuil) : 0;
-  const place = moi.avance
-    ? `${enPoints(moi.avance)} d’avance sur le deuxième.`
-    : moi.pourPasser && moi.rang
-      ? `Encore ${enPoints(moi.pourPasser)} pour gagner une place.`
-      : null;
+const Invitation = ({ connecte, jour }: { connecte: boolean; jour: string }) => {
+  const manche = mancheDu(jour);
+  const tard = jour > dernierDepart(manche);
   return (
     <>
-      <div className='flex items-center gap-3'>
-        <Visage ligne={moi} taille='h-12 w-12 text-xl' anneau='#e8c06a' />
-        <div className='min-w-0 flex-1'>
-          <p className={clsx(NOM, 'text-xl leading-tight')}>{moi.pseudo ?? 'Vous'}</p>
-          <p className='text-sm tabular-nums text-[#f3ecdd]/75'>{enPoints(moi.points)}</p>
-        </div>
-        <p className='shrink-0 text-end leading-tight'>
-          {moi.horsConcours ? (
-            <span className='text-sm font-semibold'>Hors concours</span>
-          ) : moi.rang ? (
-            <>
-              <span className='font-display text-3xl font-bold leading-none text-[#e8c06a]'>
-                {rangEcrit(moi.rang)}
-              </span>
-              <span className='block text-xs text-[#f3ecdd]/70'>sur {participants}</span>
-            </>
-          ) : (
-            <span className='text-sm font-semibold'>Pas encore classé</span>
-          )}
-        </p>
-      </div>
-      {place && <p className='mt-3 text-sm font-medium text-[#f3ecdd]/85'>{place}</p>}
-
-      {enCours && (
-        <div className='mt-4 rounded-2xl bg-white/[0.06] p-4'>
-          <p className='flex items-center gap-2 font-semibold'>
-            <IconFlame
-              size={20}
-              aria-hidden='true'
-              style={{ color: moi.serie > 0 ? FEU : 'rgba(243,236,221,0.4)' }}
-            />
-            {moi.serie > 0
-              ? `${pluriel(moi.serie, 'jour')} d’affilée`
-              : 'Votre série commence aujourd’hui'}
-          </p>
-          {!!moi.semaine?.length && (
-            <ol className='mt-3 grid grid-cols-7 justify-items-center'>
-              {moi.semaine.map(({ jour, lu }, i) => {
-                const aujourdhui = i === moi.semaine!.length - 1;
-                return (
-                  <li key={jour} className='flex flex-col items-center gap-1.5'>
-                    <span
-                      className={clsx(
-                        'text-[11px] leading-none',
-                        aujourdhui ? 'font-bold text-[#e8c06a]' : 'text-[#f3ecdd]/65',
-                      )}
-                    >
-                      {LETTRES[new Date(`${jour}T12:00:00Z`).getUTCDay()]}
-                    </span>
-                    <span
-                      className={clsx(
-                        'relative flex h-8 w-8 items-center justify-center rounded-full',
-                        lu ? 'bg-[#e8c06a] text-[#101728]' : 'bg-white/10 text-[#f3ecdd]/30',
-                      )}
-                    >
-                      <IconFlame size={18} aria-hidden='true' />
-                      {aujourdhui && !lu && (
-                        <svg
-                          viewBox='0 0 32 32'
-                          aria-hidden='true'
-                          className='absolute inset-0 -rotate-90'
-                        >
-                          <circle
-                            cx='16'
-                            cy='16'
-                            r='15'
-                            fill='none'
-                            stroke='#e8c06a'
-                            strokeWidth='2'
-                            strokeLinecap='round'
-                            strokeDasharray={`${part * DIAMETRE} ${DIAMETRE}`}
-                          />
-                        </svg>
-                      )}
-                      <span className='sr-only'>{lu ? 'lu' : 'pas encore lu'}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          <p className='mt-3 text-sm leading-snug text-[#f3ecdd]/80'>
-            {manque > 0
-              ? `Aujourd’hui : ${pluriel(minutes, 'minute')} sur ${seuil}. Encore ${pluriel(manque, 'minute')} pour vos ${bonus} points du jour.`
-              : `Vos ${bonus} points du jour sont à vous. Chaque minute de plus compte.`}
-          </p>
-        </div>
-      )}
-
-      {!moi.pseudo && (
-        <a
-          href='/user'
-          className='mt-4 flex h-11 items-center justify-center rounded-full text-sm font-bold text-[#e8c06a] ring-1 ring-[#e8c06a]/60'
-        >
-          Choisir mon pseudo
-        </a>
-      )}
+      <p className='font-display text-xl font-bold'>Prenez votre place</p>
+      <p className='mt-2 text-sm leading-relaxed text-[#f3ecdd]/80'>
+        {tard
+          ? `Il faut ${joursPourGagner(manche)} jours de lecture pour gagner : le prochain défi commence le ${enDate(mancheApres(manche).debut)}. Créez votre compte gratuit dès maintenant.`
+          : 'Créez votre compte gratuit, ouvrez un livre : vos minutes de lecture et d’écoute comptent dès aujourd’hui.'}
+      </p>
       <a
-        href='/library'
+        href={connecte ? '/library' : COMPTE_POUR_LE_DEFI}
+        onClick={connecte ? undefined : noterDemande}
+        data-lel={connecte ? undefined : 'defi_inscription'}
         className='mt-4 flex h-12 items-center justify-center rounded-full bg-[#e8c06a] text-[15px] font-bold text-[#101728] hover:bg-[#f0cd80]'
       >
-        Lire maintenant
+        {connecte ? 'Lire maintenant' : 'Je m’inscris'}
       </a>
-      <RappelDefi />
     </>
   );
 };
 
-const Invitation = ({ connecte }: { connecte: boolean }) => (
-  <>
-    <p className='font-display text-xl font-bold'>Prenez votre place</p>
-    <p className='mt-2 text-sm leading-relaxed text-[#f3ecdd]/80'>
-      Créez votre compte gratuit, ouvrez un livre : vos minutes de lecture et d’écoute comptent dès
-      aujourd’hui.
-    </p>
-    <a
-      href={connecte ? '/library' : '/auth?inscription=1&redirect=/defi'}
-      className='mt-4 flex h-12 items-center justify-center rounded-full bg-[#e8c06a] text-[15px] font-bold text-[#101728] hover:bg-[#f0cd80]'
-    >
-      {connecte ? 'Lire maintenant' : 'Je participe'}
-    </a>
-  </>
-);
+/** « Départ demain », « Départ dans 7 jours ». */
+const departDans = (jours: number) =>
+  jours === 1 ? 'Départ demain' : `Départ dans ${pluriel(jours, 'jour')}`;
 
 /** The place of the first three while they arrive: nothing jumps after. */
 const Attente = () => (

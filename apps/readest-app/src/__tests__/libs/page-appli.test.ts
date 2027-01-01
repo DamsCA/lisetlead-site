@@ -128,6 +128,69 @@ describe('what the page says', () => {
   });
 });
 
+// Owner's words, 1 Jan 2027: « le lien qui est en bio, il faut qu'il soit cohérent avec la
+// campagne. Kevin reste les boutons au-dessus. Mais en dessous, on doit voir la cohérence
+// avec la campagne. Pour les applications. »
+describe('the campaign of the reading challenge', () => {
+  const LE = (jour: string) => Date.parse(`2027-01-${jour}T12:00:00Z`);
+  const defi = (navigateur: string, maintenant: number) =>
+    new DOMParser().parseFromString(
+      pageAppli({ page: 'appli', navigateur, maintenant, sonde: SONDE_PAGE, defi: true }),
+      'text/html',
+    );
+
+  it('/liens: Kevin first as ever, then the month to win, and the apps to sign up in', () => {
+    const doc = lire('liens', ANDROID_TIKTOK, LE('01'));
+    const avant = lire('liens', ANDROID_TIKTOK, FORMATION_FIN);
+    expect(doc.querySelector('.kevin')!.outerHTML).toBe(avant.querySelector('.kevin')!.outerHTML);
+    const ordre = [...doc.querySelectorAll('.kevin, h1')].map((e) => e.tagName);
+    expect(ordre.at(-1)).toBe('H1');
+    expect(texte(doc.querySelector('h1'))).toBe('Gagne 1 mois de Lis et Lead Plus offert');
+    expect(texte(doc.body)).toContain(
+      'Défi lecture : 15 minutes par jour, 10 jours. Inscris-toi maintenant, départ le 8 janvier.',
+    );
+    expect(texte(doc.querySelector('.bouton'))).toBe('Je m’inscrisDans l’appli, sur Google Play');
+    expect(adresses(doc, '.bouton')).toEqual(['/appli?defi']);
+    expect(adresses(doc, 'a[href="/defi/reglement"]')).toHaveLength(1);
+    const ordinateur = lire('liens', ORDINATEUR, LE('01'));
+    expect(adresses(ordinateur, '.bouton')).toEqual([APP_STORE, GOOGLE_PLAY]);
+    expect(texte(ordinateur.body)).toContain('Je m’inscris sur iPhone');
+  });
+
+  it('says « tu » all along, with no price', () => {
+    for (const navigateur of TOUS) {
+      for (const doc of [lire('liens', navigateur, LE('01')), defi(navigateur, LE('01'))]) {
+        const dit = texte(doc.querySelector('main'));
+        expect(dit).not.toMatch(/\b(vous|votre|vos)\b|[€$]/i);
+        expect(doc.querySelector('main')!.textContent).not.toMatch(
+          / [:;!?»]|« |App Store|Google Play/,
+        );
+      }
+    }
+  });
+
+  it('/appli goes on with it when one comes from there, and stays as it is otherwise', () => {
+    expect(texte(defi(ANDROID_CHROME, LE('01')).querySelector('h1'))).toBe(
+      'Ton mois de Plus se gagne dans l’appli',
+    );
+    expect(texte(defi(ANDROID_CHROME, LE('01')).body)).toContain('à partir du 8 janvier');
+    expect(texte(defi(ANDROID_CHROME, LE('10')).body)).toContain('d’ici le 31 janvier');
+    expect(html('appli', ANDROID_CHROME, LE('01'))).toBe(
+      html('appli', ANDROID_CHROME, FORMATION_FIN),
+    );
+  });
+
+  it('ends by itself when ten days are no longer possible', () => {
+    expect(texte(lire('liens', IPHONE_SAFARI, LE('22')).body)).toContain('C’est parti');
+    for (const navigateur of TOUS) {
+      expect(html('liens', navigateur, LE('23'))).toBe(html('liens', navigateur, FORMATION_FIN));
+      expect(defi(navigateur, LE('23')).documentElement.outerHTML).toBe(
+        lire('appli', navigateur, FORMATION_FIN).documentElement.outerHTML,
+      );
+    }
+  });
+});
+
 describe('a page that stands on its own', () => {
   it('needs no other site, and every file it names is there', () => {
     for (const navigateur of TOUS) {

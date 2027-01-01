@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The reading challenge's finished-book bonus (audit of 30 Nov 2026): an
 // invented fingerprint earned +50 after five pinged minutes. Only a book the
@@ -98,7 +98,13 @@ const fini = async (livre: string) => {
   return { status: res.status, corps: (await res.json()) as Record<string, unknown> };
 };
 
+const le = (date: string) => vi.useFakeTimers({ now: new Date(date), toFake: ['Date'] });
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  le('2027-01-10T10:00:00Z');
   plan = 'free';
   lignes = [];
   livresDuCompte = [];
@@ -109,6 +115,14 @@ beforeEach(() => {
 });
 
 describe('POST /api/defi/livre', () => {
+  it('gives nothing in the week before a round begins: everyone starts from zero', async () => {
+    le('2027-01-07T23:00:00Z');
+    minutesSur(LIVRE, 6);
+    livresDuCompte = [LIVRE];
+    expect((await fini(LIVRE)).corps).toEqual({ compte: false, raison: 'avant' });
+    expect(ajouts).toHaveLength(0);
+  });
+
   it('gives nothing for an invented fingerprint, even after five minutes on it', async () => {
     minutesSur(LIVRE, 6);
     expect(await fini(LIVRE)).toEqual({

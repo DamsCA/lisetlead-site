@@ -1,12 +1,15 @@
 import {
   BONUS_JOUR,
   compter,
+  enDate,
   GAGNANTS,
   type Jour,
   joursPourGagner,
   type Manche,
   MINUTES_MAX_PAR_JOUR,
+  moisOffert,
   SEUIL_JOUR,
+  surInscription,
 } from './defi';
 
 /**
@@ -266,11 +269,17 @@ export const leconDe = ({
   const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   // The next round asks for more than this one: every reader hears it before it counts.
   const demandes = joursPourGagner(suivante);
+  const regle = moisOffert(suivante)
+    ? `Avec au moins ${pluriel(demandes, 'jour')} à ${SEUIL}, vous gagnez un mois de Lis et Lead Plus. Et les premiers gagnent aussi un livre.`
+    : `Pour gagner un livre, il faudra au moins ${pluriel(demandes, 'jour')} à ${SEUIL}.`;
   const nouveau =
     demandes > joursPourGagner(manche)
-      ? ` La règle change${E}: pas d’effort, pas de récompense. Pour gagner un livre, il faudra au moins ${pluriel(demandes, 'jour')} à ${SEUIL}.`
+      ? ` La règle change${E}: pas d’effort, pas de récompense. ${regle}`
       : '';
-  const suite = `${majuscule(mois(suivante))} commence, et tout le monde repart de zéro.${nouveau}`;
+  const depart = surInscription(suivante)
+    ? `${suivante.titre.replace(' lecture', '')} commence le ${enDate(suivante.debut).replace(/ .*/, '')}`
+    : `${majuscule(mois(suivante))} commence`;
+  const suite = `${depart}, et tout le monde repart de zéro.${nouveau}`;
   if (points > meilleur && !tousLesJours) {
     return {
       titre: `${SEUIL_JOUR}${E}minutes par jour suffisaient pour gagner`,

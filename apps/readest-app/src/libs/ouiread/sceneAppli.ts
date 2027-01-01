@@ -58,7 +58,14 @@ const sceau = (tel: Telephone) =>
         : 'iPhone<br>et Android'
   }</span></span>`;
 
-export const LIVRES = [
+export const LIVRES: Array<{
+  image: string;
+  titre: string;
+  court: string;
+  texte: string;
+  /** Said to those who are called « tu » (pageAppli.ts). */
+  tu?: string;
+}> = [
   {
     image: 'ca-marche',
     titre: 'Ça marche',
@@ -70,6 +77,7 @@ export const LIVRES = [
     titre: 'It Works',
     court: 'It Works',
     texte: 'Le texte d’origine : l’appli vous le traduit et vous le lit en français.',
+    tu: 'Le texte d’origine : l’appli te le traduit et te le lit en français.',
   },
   {
     image: 'guide-formule',

@@ -1,4 +1,4 @@
-import { BONUS_JOUR, SEUIL_JOUR } from './defi';
+import { avantLeDepart, BONUS_JOUR, mancheDu, SEUIL_JOUR } from './defi';
 
 // The daily reading reminder of the phone apps (owner's yes, 23 Dec 2026). The
 // phone keeps it by itself (native-bridge, setReadingReminders): no server, no
@@ -21,6 +21,11 @@ export const TEXTES = {
   reprise: {
     title: 'Votre livre vous attend 📖',
     body: `${SEUIL_JOUR} minutes de lecture aujourd’hui, et vous gagnez ${BONUS_JOUR} points de plus au défi.`,
+  },
+  // The same words without their second half: no day counts before a round begins.
+  sansPoints: {
+    title: 'Votre livre vous attend 📖',
+    body: `${SEUIL_JOUR} minutes de lecture aujourd’hui.`,
   },
 } as const;
 
@@ -67,7 +72,12 @@ export const planifier = (maintenant: Date, fait: JourFait | null): Rappel[] => 
     if (fait && (fait.defi === defi || (fait.ici === ici && fait.defi >= ici))) continue;
     // The series is still alive only if the challenge's day before was done.
     const veille = jourDefi(new Date(Date.parse(`${defi}T00:00:00Z`) - 86_400_000));
-    const textes = fait?.defi === veille ? TEXTES.serie : TEXTES.reprise;
+    const textes =
+      fait?.defi === veille
+        ? TEXTES.serie
+        : avantLeDepart(mancheDu(defi), defi)
+          ? TEXTES.sansPoints
+          : TEXTES.reprise;
     rappels.push({ at: `${ici}T${deux(HEURE_RAPPEL)}:00`, ...textes });
   }
   return rappels;

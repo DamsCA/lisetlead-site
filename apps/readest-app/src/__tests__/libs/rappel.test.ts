@@ -19,6 +19,14 @@ describe('the reading reminder: which days', () => {
     expect(r[6]!.at).toBe('2026-12-29T19:00');
   });
 
+  it('promises no points in the week before the challenge of January begins', () => {
+    zone('Indian/Reunion');
+    const r = planifier(new Date('2027-01-03T10:00:00+04:00'), null);
+    expect(r[0]).toEqual({ at: '2027-01-03T19:00', ...TEXTES.sansPoints });
+    expect(r.find((x) => x.at === '2027-01-07T19:00')).toMatchObject(TEXTES.sansPoints);
+    expect(r.find((x) => x.at === '2027-01-08T19:00')).toMatchObject(TEXTES.reprise);
+  });
+
   it('starts tomorrow once 19:00 has passed', () => {
     zone('Europe/Paris');
     expect(planifier(new Date('2026-12-23T19:00:00+01:00'), null)[0]!.at).toBe('2026-12-24T19:00');
@@ -91,6 +99,10 @@ describe('the reading reminder: the owner’s words', () => {
       reprise: {
         title: 'Votre livre vous attend 📖',
         body: '15 minutes de lecture aujourd’hui, et vous gagnez 20 points de plus au défi.',
+      },
+      sansPoints: {
+        title: 'Votre livre vous attend 📖',
+        body: '15 minutes de lecture aujourd’hui.',
       },
     });
   });

@@ -2,6 +2,7 @@ import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import {
   aujourdhui,
+  avantLeDepart,
   LIVRES_MAX_PAR_JOUR,
   mancheDu,
   TYPE_LIVRES,
@@ -31,6 +32,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const jour = aujourdhui();
   const manche = mancheDu(jour);
+  // Everyone starts from zero on the first day: until then a finished book earns nothing.
+  if (avantLeDepart(manche, jour)) return json({ compte: false, raison: 'avant' });
   let lignes;
   try {
     lignes = await lignesDeLaManche(manche, user.id);

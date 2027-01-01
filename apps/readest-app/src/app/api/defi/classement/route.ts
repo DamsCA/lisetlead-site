@@ -2,14 +2,18 @@ import { validateUserAndToken } from '@/utils/access';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import {
   aujourdhui,
+  avantLeDepart,
   BONUS_JOUR,
   BONUS_LIVRE,
   compter,
   GAGNANTS,
+  joursPourGagner,
   LIVRES_MAX_PAR_JOUR,
   MINUTES_MAX_PAR_JOUR,
   SEUIL_JOUR,
   semaine,
+  surInscription,
+  TYPE_INSCRIPTION,
 } from '@/libs/ouiread/defi';
 import {
   exclus,
@@ -29,6 +33,8 @@ import { affiches, baseDuClassement, ordre, type Profil, type Score, TOP } from 
 // books (the rules say so), never names or e-mails.
 // The leaderboard itself is computed at most every 45 seconds (../cache.ts);
 // the reader's own figures are read fresh.
+// A round one signs up for (defi.ts) also gives how many did and, before its first
+// day, their pseudo and photo: the starting line.
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request): Promise<Response> {
@@ -65,7 +71,9 @@ export async function GET(req: Request): Promise<Response> {
     };
   };
 
-  const enCours = jour >= manche.debut && jour <= manche.fin;
+  const avant = avantLeDepart(manche, jour);
+  const enCours = !avant && jour <= manche.fin;
+  const inscrits = base.inscrits.filter((id) => !horsConcours.has(id));
   let moi = null;
   if (user) {
     // The reader's own rows, read now: their points and minutes are never stale.
@@ -80,19 +88,25 @@ export async function GET(req: Request): Promise<Response> {
     const autres = enCompetition.filter((x) => x.id !== user.id);
     const devant = s ? autres.filter((x) => ordre(x, s) < 0) : [];
     const classe = !hors && !!s && s.points > 0;
-    // The days before the round: this month's first week, and the streak.
+    // The days before the round: this month's first week, and the streak, which goes
+    // on while a round has yet to begin.
     const jours = s?.jours ?? [];
     let toutes = jours;
     let maSerie = 0;
-    if (enCours) {
-      const [serie, avant] = await Promise.all([
+    let inscrit = inscrits.includes(user.id);
+    if (enCours || avant) {
+      const [serie, anciens, inscription] = await Promise.all([
         seriesDesLecteurs(manche, [{ id: user.id, jours }], jour).catch(() => null),
         semaine(jours, jour)[0]!.jour < manche.debut
           ? joursAvantLaManche(manche, [user.id]).catch(() => null)
           : null,
+        surInscription(manche)
+          ? lignesDeLaManche(manche, user.id, [TYPE_INSCRIPTION]).catch(() => null)
+          : null,
       ]);
       maSerie = serie?.get(user.id) ?? 0;
-      toutes = [...(avant?.get(user.id) ?? []), ...jours];
+      toutes = [...(anciens?.get(user.id) ?? []), ...jours];
+      if (inscription) inscrit = inscription.length > 0;
     }
     moi = {
       ...vitrine(user.id),
@@ -101,19 +115,21 @@ export async function GET(req: Request): Promise<Response> {
       pourPasser: classe && devant.length ? devant.at(-1)!.points - s!.points + 1 : null,
       avance: classe && !devant.length && autres.length ? s!.points - autres[0]!.points : null,
       horsConcours: hors,
+      inscrit,
       points: s?.points ?? 0,
       minutes: s?.minutes ?? 0,
       joursLus: s?.joursLus ?? 0,
       livres: s?.livres ?? 0,
-      minutesAujourdhui: s?.jours.find((j) => j.jour === jour)?.minutes ?? 0,
+      minutesAujourdhui: toutes.find((j) => j.jour === jour)?.minutes ?? 0,
       serie: maSerie,
-      semaine: enCours ? semaine(toutes, jour) : [],
+      semaine: enCours || avant ? semaine(toutes, jour) : [],
     };
   }
 
   return json({
-    manche: { ...manche, enCours, termine: jour > manche.fin },
+    manche: { ...manche, avant, enCours, termine: jour > manche.fin },
     bareme: {
+      joursPourGagner: joursPourGagner(manche),
       minutesMaxParJour: MINUTES_MAX_PAR_JOUR,
       seuilJour: SEUIL_JOUR,
       bonusJour: BONUS_JOUR,
@@ -122,6 +138,10 @@ export async function GET(req: Request): Promise<Response> {
       gagnants: GAGNANTS,
     },
     participants: enCompetition.length,
+    inscrits: surInscription(manche) ? inscrits.length : null,
+    depart: avant
+      ? inscrits.slice(0, TOP).map((id) => ({ ...vitrine(id), moi: id === user?.id || undefined }))
+      : [],
     classement: top.map((x, i) => ({
       rang: i + 1,
       ...vitrine(x.id),

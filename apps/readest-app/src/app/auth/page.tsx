@@ -417,7 +417,8 @@ export default function AuthPage() {
   // The page a new reader sees first: the app's own face, not the sign-in module's
   // default look (23 Nov 2026). The store apps have the same one since 23 Dec 2026.
   const surTelephone = isTauriAppPlatform();
-  const pourLeMois = new URLSearchParams(window.location.search).get('redirect') === '/mois';
+  const suite = new URLSearchParams(window.location.search).get('redirect');
+  const pourLeMois = suite === '/mois';
   // The month's screens are night blue in every theme: this one, in their middle, too.
   const nuit = surTelephone && pourLeMois;
   const enTete = (
@@ -431,7 +432,9 @@ export default function AuthPage() {
           ? _('Connectez-vous pour retrouver vos livres sur tous vos appareils.')
           : pourLeMois
             ? 'Créez votre compte gratuit : vos séances y sont gardées, et vous les retrouvez sur tous vos appareils.'
-            : _('Créez votre compte gratuit : vos trois livres offerts vous attendent.')}
+            : suite === '/defi'
+              ? 'Créez votre compte gratuit pour participer au défi. Vos trois livres offerts vous attendent aussi.'
+              : _('Créez votre compte gratuit : vos trois livres offerts vous attendent.')}
       </p>
     </div>
   );
