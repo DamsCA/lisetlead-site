@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 env:
   RUN: '51773087863'
-  VERSION: '2701010557'
+  VERSION: '2701010749'
 jobs:
   iphone:
     runs-on: ${{ matrix.mac }}
@@ -80,7 +80,7 @@ jobs:
           # Une machine lente n'est pas une panne (31/12 : 5 min pour installer, page pas encore nee apres 30 s) : la premiere
           # ouverture attend que la page ait cree sa memoire, 4 min au plus.
           coupe; attend_page=1; ouvre 1-sans-reseau "" 240 5; attend_page=
-          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100'); INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-mois', X'7B002200760022003A0031002C0022006900640022003A0022006500730073006100690022007D00');"; dit "ne pas compter : $? $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"; done
+          find "$D/Library/WebKit" -name 'localstorage.sqlite3' | while IFS= read -r f; do sqlite3 "$f" "INSERT OR REPLACE INTO ItemTable(key,value) VALUES('lel-moi', X'3100');"; dit "ne pas compter : $? $(sqlite3 "$f" "select count(*) from ItemTable where key='lel-moi'")"; done
           [ -n "$(find "$D/Library/WebKit" -name 'localstorage.sqlite3')" ] || { dit "NON : je ne peux pas dire a l'appli de ne pas compter, j'arrete la"; exit 1; }
           remet; ouvre 2-le-paquet-arrive "$VERSION is here" 240 3; dit "rangé : $(range 6 | tr '\n' ' ')"
           ouvre 3-ecrans-corriges "screens: $VERSION" 120 45
