@@ -118,7 +118,7 @@ const STYLES = `
 .ba nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px; }
 .ba nav > * { display: flex; height: 56px; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   border-radius: 24px; font-size: 13px; font-weight: 600; line-height: 1.2; color: oklch(var(--bc) / .68); }
-.ba nav > *:active { transform: scale(.97); }
+.ba nav > :active { transform: scale(.97); }
 .ba nav > [aria-current] { color: oklch(var(--bc)); background: rgba(232,192,106,.26); }
 .ba a:focus-visible, .ba button:focus-visible { outline: 3px solid #e8c06a; outline-offset: -3px; }
 .ba-anneau { position: relative; display: grid; width: 24px; height: 24px; place-items: center; }
