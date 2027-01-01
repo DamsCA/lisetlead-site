@@ -6,6 +6,7 @@ import { IconFlame } from '@/components/icons/lisetlead';
 import {
   aujourdhui,
   enDate,
+  jourDesMois,
   type Manche,
   moisOffert,
   peutGagner,
@@ -46,7 +47,7 @@ const MesJours = ({ moi, manche, total }: { moi: Moi; manche: Manche; total: num
               mois ? 'votre mois de Lis et Lead Plus est gagné' : 'vous pouvez gagner un livre'
             }.`
           : mois
-            ? 'Votre mois de Lis et Lead Plus est gagné. Les premiers gagnent aussi un livre.'
+            ? `Votre mois de Lis et Lead Plus est gagné : vous le recevez le ${enDate(jourDesMois(manche))}. Les premiers gagnent aussi un livre.`
             : 'Vos jours sont faits. Les premiers du classement gagnent un livre.'}
       </p>
     </div>

@@ -111,7 +111,7 @@ describe('the round of January 2027', () => {
     const texte = JSON.stringify(REGLEMENT);
     expect(texte).toContain('Le défi de janvier 2027 se déroule du 8 au 31 janvier 2027.');
     expect(texte).toContain(
-      'Lisez ou écoutez au moins 15 minutes par jour pendant au moins 10 jours du mois : vous gagnez un mois d’abonnement Lis et Lead Plus, sans carte bancaire et sans reconduction. Parmi vous, les 3 premiers du classement gagnent aussi un livre.',
+      'Lisez ou écoutez au moins 15 minutes par jour pendant au moins 10 jours du mois : vous gagnez un mois d’abonnement Lis et Lead Plus, sans carte bancaire et sans reconduction. Vous recevez votre mois le 1er février. Parmi vous, les 3 premiers du classement gagnent aussi un livre.',
     );
   });
 
