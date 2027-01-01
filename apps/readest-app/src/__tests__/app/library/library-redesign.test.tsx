@@ -45,14 +45,14 @@ afterEach(() => {
 describe('getCurrentReads', () => {
   const noms = (books: Book[]) => getCurrentReads(books).map((b) => b.hash);
 
-  it('opens on the last book read, and leaves the others to the shelf', () => {
+  it('opens on the last book read, then the others, and never one already finished', () => {
     const fini = livre('fini', { progress: [100, 100], readingStatus: 'finished', updatedAt: 99 });
-    expect(noms([alice, livre('neuf'), fini, bob])).toEqual(['bob', 'alice']);
+    expect(noms([alice, livre('neuf'), fini, bob])).toEqual(['bob', 'alice', 'neuf']);
   });
 
   it('puts a book just added first, without pushing away the one being read', () => {
     const ajoutes = [1, 2, 3, 4].map((n) => livre(`ajout${n}`, { createdAt: 100 + n }));
-    expect(noms([alice, ...ajoutes, bob])).toEqual(['ajout4', 'ajout3', 'bob', 'alice']);
+    expect(noms([alice, ...ajoutes, bob])).toEqual(['ajout4', 'ajout3', 'bob', 'alice', 'ajout2']);
   });
 
   it('has the latest books when none was started, and never a deleted one', () => {
