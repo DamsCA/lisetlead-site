@@ -1,6 +1,7 @@
 import { DOUBLE_CLICK_INTERVAL_THRESHOLD_MS, LONG_HOLD_THRESHOLD } from '@/services/constants';
 import { eventDispatcher } from '@/utils/event';
 import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
+import { pageIsTurning } from '@/utils/pageTurn';
 
 let lastClickTime = 0;
 let longHoldTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -377,10 +378,13 @@ export const handleTouchEnd = (bookKey: string, event: TouchEvent) => {
 export const addLongPressListeners = (bookKey: string, doc: Document) => {
   const longPressDuration = 500;
   const moveThreshold = 10; // pixels - movement threshold to detect dragging/selection
+  const lateBy = 100; // what two frames take, and more: past it, the phone stood still
   const pressTimers = new Map<Element, ReturnType<typeof setTimeout>>();
   const pressStartPositions = new Map<Element, { x: number; y: number }>();
 
   const handleLongPress = (event: Event, target: HTMLElement) => {
+    // The finger took the page away.
+    if (pageIsTurning()) return;
     event.preventDefault?.();
 
     // Check if there's an active text selection - if so, don't trigger long-press
@@ -422,8 +426,23 @@ export const addLongPressListeners = (bookKey: string, doc: Document) => {
     }
 
     clearTimeout(pressTimers.get(elementToTrack));
-    const timer = setTimeout(() => handleLongPress(event, elementToTrack), longPressDuration);
-    pressTimers.set(elementToTrack, timer);
+    // A phone that stood still, a book being opened, tells the finger's moves after
+    // the press was held to be long: the cover opened in the viewer as it was being
+    // turned (1 Jan 2027). Two frames let those moves call the press off, and a
+    // press counted late is counted again.
+    const count = () => {
+      const due = performance.now() + longPressDuration;
+      const timer = setTimeout(() => {
+        const confirm = () => {
+          if (pressTimers.get(elementToTrack) !== timer) return;
+          if (performance.now() - due > lateBy) count();
+          else handleLongPress(event, elementToTrack);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(confirm));
+      }, longPressDuration);
+      pressTimers.set(elementToTrack, timer);
+    };
+    count();
   };
 
   const handleMove = (event: Event) => {
