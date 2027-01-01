@@ -15,6 +15,14 @@ jobs:
   doigt:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['37.2', '37.0', '36.1']
+    env:
+      # Sans ces deux lignes, l'outil range le téléphone dans ~/.config et l'émulateur le cherche dans ~/.android (01/01/2027).
+      ANDROID_USER_HOME: /home/runner/.android
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -33,15 +41,15 @@ jobs:
         run: |
           export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+[^ ]*;google_apis_playstore;x86_64' | sort -u | sort -t- -k3 -V | tee images.txt
-          I=$(grep -vE 'ext|Beta|Canary' images.txt | tail -1); echo "choisi : $I"
+          mkdir -p "$ANDROID_AVD_HOME"; I="system-images;android-${{ matrix.image }};google_apis_playstore;x86_64"; echo "choisi : $I"
           (yes || true) | sdkmanager --install "$I" emulator platform-tools > install.txt 2>&1 || { tail -20 install.txt; exit 1; }
-          echo no | avdmanager create avd -n t -k "$I" -d pixel_8 2>/dev/null || echo no | avdmanager create avd -n t -k "$I" -d pixel_6
+          echo no | avdmanager create avd -n t -k "$I" -d pixel_6 2>&1 | tail -3; emulator -list-avds; emulator -version | head -1; emulator -accel-check | tail -2
           (nohup emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -memory 4096 -cores 4 > emulateur.txt 2>&1 &)
-          timeout 400 adb wait-for-device; for i in $(seq 1 200); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; adb shell getprop ro.build.version.release; adb shell input keyevent 82
+          for i in $(seq 1 180); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu-system > /dev/null || [ $i -lt 10 ] || { echo "l'émulateur s'est arrêté"; break; }; sleep 2; done
+          tail -25 emulateur.txt | cut -c1-220; [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; adb shell getprop ro.build.version.release; adb shell input keyevent 82
       - name: le doigt
         run: timeout 900 node outils-essai/android-doigt/doigt-android.mjs "$SITE" apps/readest-app/src/__tests__/fixtures/data/sample-alice.epub
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: { name: android-doigt, path: sortie, retention-days: 5 }
-# 1798783299
+        with: { name: 'android-doigt-${{ matrix.image }}', path: sortie, retention-days: 5 }
+# 1798783853
