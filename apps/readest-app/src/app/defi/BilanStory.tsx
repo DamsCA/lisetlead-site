@@ -390,7 +390,7 @@ const construire = (
               Votre mois de Lis et Lead Plus
             </h2>
             <p className='lb-texte' style={style({ '--i': 2 })}>
-              Il est ouvert jusqu’au {enDate(moi.mois.fin)}
+              Il est ouvert jusqu’au {enDate(moi.mois.fin).replace(' ', E)}
               {E}: toute la bibliothèque, la traduction IA et les voix premium.
             </p>
             <p className='lb-note' style={style({ '--i': 3 })}>
