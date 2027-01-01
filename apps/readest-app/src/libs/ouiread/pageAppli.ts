@@ -25,7 +25,24 @@
 //
 // The gift itself: libs/ouiread/welcomeGift.ts, for every new account, in the apps as on
 // the site.
+//
+// While the reading challenge offers a month of Plus (libs/ouiread/defi.ts), /liens says
+// what the stories say, under Kevin's button (owner's ask, 1 Jan 2027: « le lien qui est en
+// bio, il faut qu'il soit cohérent avec la campagne. Kevin reste les boutons au-dessus. Mais
+// en dessous, on doit voir la cohérence avec la campagne. Pour les applications »), with
+// « tu », as on TikTok. From there the gold button leads to /appli?defi, which goes on with
+// the same promise. Both are as usual again, by themselves, from the day when somebody new
+// has too few days left to win.
 
+import {
+  avantLeDepart,
+  enDate,
+  JOURS_POUR_GAGNER,
+  mancheDu,
+  moisOffert,
+  peutGagner,
+  SEUIL_JOUR,
+} from './defi';
 import {
   APP_STORE,
   bouton,
@@ -68,7 +85,21 @@ export interface Demande {
   maintenant: number;
   /** utils/sondePage.ts, the counting script of every page of the site. */
   sonde: string;
+  /** /appli opened from the challenge's page. */
+  defi?: boolean;
 }
+
+/** The challenge these pages invite to: null when nobody new could win any more. */
+const defiDu = (maintenant: number) => {
+  const jour = new Date(maintenant).toISOString().slice(0, 10);
+  const manche = mancheDu(jour);
+  if (!moisOffert(manche) || !peutGagner(manche, jour)) return null;
+  return {
+    avant: avantLeDepart(manche, jour),
+    debut: enDate(manche.debut),
+    fin: enDate(manche.fin),
+  };
+};
 
 // ---------- Drawings ----------
 
@@ -109,6 +140,24 @@ h1 mark{display:inline-block;padding:0 .22em .06em;border-radius:.16em;color:#10
 .tableau{position:relative;align-self:center;flex:none;width:min(100vw,48em);margin-top:-8.6em;padding-top:9em;overflow:hidden;font-size:clamp(7px,min(2.56vw,1.38vh),11.6px)}
 .tableau::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6.6em;background:linear-gradient(rgba(11,17,32,0),#0b1120 88%);pointer-events:none}
 ${STYLE_SCENE}
+.defi h1{font-size:clamp(27px,8.3vw,35px);line-height:1.1}
+.defi h1 span{display:block;white-space:nowrap}
+.defi .gratuit{text-wrap:balance}
+.defi .tableau::after{height:3.6em}
+.or{color:#f3d48d;font-weight:700}
+.lot{position:relative;display:block;width:37em;height:26em;margin:0 auto;text-align:left}
+.lot>*{position:absolute}
+.carte{left:1.6em;top:4.6em;width:24em;height:15.4em;overflow:hidden;border:.25em solid #e8c06a;border-radius:1.9em;background:linear-gradient(135deg,#1c2b5c,#0f1836 58%,#26438a);box-shadow:0 2.4em 4.4em -1.4em rgba(0,0,0,.85),0 0 6em -1em rgba(232,192,106,.45);transform:rotate(-4deg);animation:flotte 5s ease-in-out infinite alternate}
+.carte>*{position:absolute}
+.carte img{left:1.5em;top:1.35em;width:3.4em;height:3.4em;border-radius:.9em}
+.carte b{left:2.95em;top:1.02em;font:800 1.95em/1 var(--titre);white-space:nowrap;letter-spacing:-.02em}
+.carte b i{font-style:normal;color:#f3d48d}
+.carte strong{left:.34em;top:1.32em;font:800 4.7em/1 var(--titre);letter-spacing:-.03em;color:#f3d48d}
+.carte small{left:1.06em;top:7.3em;font-size:1.62em;line-height:1;font-weight:800}
+.carte u{inset:0;background:linear-gradient(105deg,rgba(255,255,255,0) 42%,rgba(255,255,255,.26) 50%,rgba(255,255,255,0) 58%);transform:translateX(-100%);animation:reflet 4.8s ease-in-out infinite}
+.lot .porteur{right:.9em;top:.6em;width:10.6em;height:21.6em;filter:drop-shadow(0 0 .5em rgba(174,191,230,.7));transform-origin:50% 100%;animation:salue 5s ease-in-out infinite alternate}
+@keyframes flotte{from{transform:rotate(-4.6deg) translateY(.25em)}to{transform:rotate(-3.2deg) translateY(-.35em)}}
+@keyframes salue{from{transform:rotate(-1.6deg)}to{transform:rotate(2.2deg)}}
 .livres,.etapes{width:100%;margin-top:14px;padding:16px;border-radius:22px;text-align:left;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(232,192,106,.25)}
 .titre{font-size:20px;line-height:1.2}
 .livres ul,.etapes ol{list-style:none;padding:0;display:grid;gap:13px}
@@ -269,39 +318,67 @@ const boutonsKevin = (maintenant: number) =>
       : ''
   }<a href="${MENTORAT_KEVIN}" rel="noopener" data-lel="liens_mentorat_kevin">${EN_DIRECT}<span><b>Kevin Trudeau en direct, chaque mois</b><small>Il enseigne sur Zoom, puis il répond aux questions</small></span></a></nav>`;
 
-const mesLivres = `<section class="livres"><h2 class="titre">Vos 3 livres dans l’appli</h2><ul>${LIVRES.map(
-  (l) =>
-    `<li><img src="${couverture(l.image)}" alt="" width="50" height="80"><span><b>${l.titre}</b>${l.texte}</span></li>`,
-).join('')}</ul></section>`;
+/** What the two pages say of the same thing: as usual, and to those who come for the challenge. */
+const VOUS = {
+  livres: 'Vos 3 livres dans l’appli',
+  livre: (l: (typeof LIVRES)[number]) => l.texte,
+  toucher: 'touchez',
+  installer: 'Installez <b>Lis et Lead</b> sur votre téléphone',
+  ouvrir: 'Ouvrez l’appli, inscrivez-vous',
+  chercher: (magasin: string) => `Ouvrez ${magasin} et cherchez « Lis et Lead »`,
+  avec: 'Avec vos 3 livres',
+  coller: 'collez-le',
+  site: 'Ou lisez-les sur le site',
+};
+const TU: typeof VOUS = {
+  livres: 'Tes 3 livres dans l’appli',
+  livre: (l) => l.tu ?? l.texte,
+  toucher: 'touche',
+  installer: 'Installe <b>Lis et Lead</b> sur ton téléphone',
+  ouvrir: 'Ouvre l’appli, inscris-toi',
+  chercher: (magasin) => `Ouvre ${magasin} et cherche « Lis et Lead »`,
+  avec: 'Avec tes 3 livres',
+  coller: 'colle-le',
+  site: 'Ou lis-les sur le site',
+};
 
-const etapes = (tel: Telephone) =>
+const mesLivres = (mots: typeof VOUS) =>
+  `<section class="livres"><h2 class="titre">${mots.livres}</h2><ul>${LIVRES.map(
+    (l) =>
+      `<li><img src="${couverture(l.image)}" alt="" width="50" height="80"><span><b>${l.titre}</b>${mots.livre(l)}</span></li>`,
+  ).join('')}</ul></section>`;
+
+const etapes = (tel: Telephone, mots: typeof VOUS, fin: string) =>
   `<section class="etapes"><ol>${[
     tel === 'iphone'
-      ? 'Dans l’App Store, touchez <b>« Obtenir »</b>'
+      ? `Dans l’App Store, ${mots.toucher} <b>« Obtenir »</b>`
       : tel === 'android'
-        ? 'Dans Google Play, touchez <b>« Installer »</b>'
-        : 'Installez <b>Lis et Lead</b> sur votre téléphone',
-    'Ouvrez l’appli, inscrivez-vous',
-    'Vos <b>3 livres</b> arrivent dans l’appli',
+        ? `Dans Google Play, ${mots.toucher} <b>« Installer »</b>`
+        : mots.installer,
+    mots.ouvrir,
+    fin,
   ]
     .map((texte, i) => `<li><i>${i + 1}</i><span>${texte}</span></li>`)
     .join('')}</ol></section>`;
 
+/** What there is to win, as the stories show it. */
+const LOT = `<span class="lot"><span class="carte"><img src="/images/appli/icone.webp" alt="" width="96" height="96"><b>Lis et Lead <i>Plus</i></b><strong>1 mois</strong><small>d’abonnement offert</small><u></u></span><img class="porteur" src="/images/appli/cadeau.webp" alt="" width="292" height="594"></span>`;
+
 // The sheet shown when the store did not open: the search as it looks in the store.
-const fiche = (tel: 'iphone' | 'android') => {
+const fiche = (tel: 'iphone' | 'android', mots: typeof VOUS) => {
   const [magasin, installer] =
     tel === 'iphone' ? ['l’App Store', 'Obtenir'] : ['Google Play', 'Installer'];
   return `<div class="fiche" id="fiche" role="dialog" aria-modal="true" aria-labelledby="fiche-titre" hidden>
 <button type="button" data-fermer aria-label="Fermer"></button>
 <div><button type="button" class="croix" data-fermer aria-label="Fermer">×</button>
-<h2 class="titre" id="fiche-titre">Ouvrez ${magasin} et cherchez « Lis et Lead »</h2>
+<h2 class="titre" id="fiche-titre">${mots.chercher(magasin)}</h2>
 <div class="recherche" data-copier><div class="barre">${LOUPE}<b>Lis et Lead</b></div>
-<div class="trouve">${ICONE}<span><b>${NOM_BOUTIQUE}</b>Avec vos 3 livres</span><i>${installer}</i></div></div>
-<button type="button" class="copier" id="copier" data-copier data-fait="Nom copié : collez-le dans ${magasin}">Copier le nom</button>
-<a class="site" href="${SUR_LE_SITE}" data-lel="liens_web">Ou lisez-les sur le site</a></div></div>`;
+<div class="trouve">${ICONE}<span><b>${NOM_BOUTIQUE}</b>${mots.avec}</span><i>${installer}</i></div></div>
+<button type="button" class="copier" id="copier" data-copier data-fait="Nom copié : ${mots.coller} dans ${magasin}">Copier le nom</button>
+<a class="site" href="${SUR_LE_SITE}" data-lel="liens_web">${mots.site}</a></div></div>`;
 };
 
-const TEXTES: Record<NomPage, { titre: string; description: string }> = {
+const TEXTES: Record<NomPage | 'defi', { titre: string; description: string }> = {
   liens: {
     titre: 'Lis et Lead — trois livres offerts dans l’appli',
     description:
@@ -312,53 +389,85 @@ const TEXTES: Record<NomPage, { titre: string; description: string }> = {
     description:
       'Installez Lis et Lead : vos trois livres offerts arrivent dès votre inscription, à lire ou à écouter en français.',
   },
+  defi: {
+    titre: 'Défi lecture : gagne 1 mois de Lis et Lead Plus',
+    description: `Lis ou écoute ${SEUIL_JOUR} minutes par jour, ${JOURS_POUR_GAGNER} jours dans le mois. Inscription gratuite, sans carte bancaire.`,
+  },
 };
 
-export const pageAppli = ({ page, navigateur, maintenant, sonde }: Demande): string => {
+export const pageAppli = ({
+  page,
+  navigateur,
+  maintenant,
+  sonde,
+  defi: demande,
+}: Demande): string => {
   const tel = lireTelephone(navigateur);
   const tiktok = DANS_TIKTOK.test(navigateur);
-  const { titre, description } = TEXTES[page];
-  const ici = `https://lisetlead.com/${page}`;
   const liens = page === 'liens';
+  const defi = liens || demande ? defiDu(maintenant) : null;
+  const mots = defi ? TU : VOUS;
+  const { titre, description } = TEXTES[defi ? 'defi' : page];
+  const ici = `https://lisetlead.com/${page}`;
   const magasin = tel === 'iphone' ? 'l’App Store' : 'Google Play';
 
   // Where the gold button and the scene lead: see the top of this file.
   const but =
     liens && tiktok && tel !== 'autre'
-      ? 'href="/appli" data-lel="liens_appli"'
+      ? `href="/appli${defi ? '?defi' : ''}" data-lel="liens_appli"`
       : tel === 'autre'
         ? 'href="#telecharger"'
         : attributsBoutique(tel);
 
-  const h1 = liens
-    ? '3 livres offerts <mark>dans l’appli</mark>'
-    : 'Vos 3 livres sont <mark>dans l’appli</mark>';
+  const h1 = defi
+    ? liens
+      ? 'Gagne 1 mois de <span>Lis et Lead Plus</span> <mark>offert</mark>'
+      : 'Ton mois de Plus se gagne <mark>dans l’appli</mark>'
+    : liens
+      ? '3 livres offerts <mark>dans l’appli</mark>'
+      : 'Vos 3 livres sont <mark>dans l’appli</mark>';
   const sous =
-    tel === 'autre'
-      ? 'Installez Lis et Lead sur votre téléphone : <span>ils arrivent dès votre inscription.</span>'
-      : liens
-        ? `Installez Lis et Lead ${tel === 'iphone' ? 'depuis l’App Store' : 'depuis Google Play'} : <span>ils arrivent dès votre inscription.</span>`
-        : `Touchez le bouton doré : ${magasin} s’ouvre.`;
+    defi && liens
+      ? `Défi lecture : ${SEUIL_JOUR} minutes par jour, ${JOURS_POUR_GAGNER} jours. <span class="or">${
+          defi.avant
+            ? `Inscris-toi maintenant, départ le ${defi.debut}.`
+            : 'C’est parti, inscris-toi maintenant.'
+        }</span>`
+      : defi
+        ? tel === 'autre'
+          ? 'Installe Lis et Lead sur ton téléphone, <span>et inscris-toi.</span>'
+          : `Touche le bouton doré : ${magasin} s’ouvre.`
+        : tel === 'autre'
+          ? 'Installez Lis et Lead sur votre téléphone : <span>ils arrivent dès votre inscription.</span>'
+          : liens
+            ? `Installez Lis et Lead ${tel === 'iphone' ? 'depuis l’App Store' : 'depuis Google Play'} : <span>ils arrivent dès votre inscription.</span>`
+            : `Touchez le bouton doré : ${magasin} s’ouvre.`;
 
+  const pour = defi ? 'Je m’inscris sur' : 'Pour';
   const action =
     tel === 'autre'
       ? `<div class="deux">${
-          bouton(attributsBoutique('iphone'), POMME, 'App Store', 'Pour iPhone', ' noir') +
-          bouton(attributsBoutique('android'), PLAY, 'Google Play', 'Pour Android', ' noir')
+          bouton(attributsBoutique('iphone'), POMME, 'App Store', `${pour} iPhone`, ' noir') +
+          bouton(attributsBoutique('android'), PLAY, 'Google Play', `${pour} Android`, ' noir')
         }</div>`
       : liens
         ? bouton(
             but,
             tel === 'iphone' ? POMME : PLAY,
-            'Recevoir mes 3 livres offerts',
+            defi ? 'Je m’inscris' : 'Recevoir mes 3 livres offerts',
             `Dans l’appli, sur ${magasin}`,
           )
         : bouton(
             but,
             tel === 'iphone' ? POMME : PLAY,
             `Ouvrir ${magasin}`,
-            tel === 'iphone' ? 'Puis touchez « Obtenir »' : 'Puis touchez « Installer »',
+            `Puis ${mots.toucher} « ${tel === 'iphone' ? 'Obtenir' : 'Installer'} »`,
           );
+  const derniere = defi
+    ? `Lis ou écoute <b>${SEUIL_JOUR} minutes par jour</b>, ${JOURS_POUR_GAGNER} jours ${
+        defi.avant ? `à partir du ${defi.debut}` : `d’ici le ${defi.fin}`
+      }`
+    : 'Vos <b>3 livres</b> arrivent dans l’appli';
 
   // The other store, for a reader who has both phones. Not in TikTok, where it cannot open.
   const autre =
@@ -396,18 +505,26 @@ export const pageAppli = ({ page, navigateur, maintenant, sonde }: Demande): str
 <link rel="preload" as="font" type="font/woff2" href="/fonts/dm-sans-400-800.woff2" crossorigin>
 <style>${STYLE}</style>
 </head>
-<body>
+<body${defi ? ' class="defi"' : ''}>
 ${espaces(`<main>
 <p class="marque"><img src="/images/appli/icone.webp" alt="" width="26" height="26">Lis et Lead</p>
 ${liens ? boutonsKevin(maintenant) : ''}
 <h1>${h1}</h1>
 <p class="sous">${sous}</p>
-<div class="tableau"><span class="rayons"></span><a class="scene" ${but} aria-label="Recevoir mes 3 livres offerts dans l’appli">${scene(tel)}</a></div>
-${liens ? mesLivres : etapes(tel)}
-<p class="pied">${autre}<a href="${SUR_LE_SITE}" data-lel="liens_web">Sans installer : lire sur le site</a></p>
-<div class="action" id="telecharger">${action}<p class="gratuit">Inscription gratuite, sans carte bancaire</p></div>
+<div class="tableau"><span class="rayons"></span>${
+  defi
+    ? `<a ${but} aria-label="Je m’inscris au défi lecture">${LOT}</a>`
+    : `<a class="scene" ${but} aria-label="Recevoir mes 3 livres offerts dans l’appli">${scene(tel)}</a>`
+}</div>
+${liens ? mesLivres(mots) : etapes(tel, mots, derniere)}
+<p class="pied">${autre}<a href="${SUR_LE_SITE}" data-lel="liens_web">Sans installer : lire sur le site</a>${
+  defi ? '<a href="/defi/reglement">Règlement du défi</a>' : ''
+}</p>
+<div class="action" id="telecharger">${action}<p class="gratuit">Inscription gratuite, sans carte bancaire${
+  defi ? '. Et tes 3 livres offerts arrivent avec.' : ''
+}</p></div>
 </main>
-${tel === 'autre' ? '' : fiche(tel)}`)}
+${tel === 'autre' ? '' : fiche(tel, mots)}`)}
 <script>${COMPORTEMENT}</script>
 </body>
 </html>`;
@@ -421,6 +538,7 @@ export const repondre = (page: NomPage, req: Request, sonde: string) =>
       navigateur: req.headers.get('user-agent') ?? '',
       maintenant: Date.now(),
       sonde,
+      defi: new URL(req.url).searchParams.has('defi'),
     }),
     {
       headers: {

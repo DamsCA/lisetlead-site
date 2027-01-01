@@ -2,16 +2,19 @@
  * The Lis et Lead reading challenge (owner's ask, 28 Nov 2026: « mettre vraiment
  * bien en place le côté gamification, développement personnel… commencer la
  * compétition au plus vite »). Readers earn points by reading and listening; each
- * round, the first three win a book from Kevin Trudeau's recommended list.
+ * round, the first three win a book from Kevin Trudeau's recommended list. In January
+ * 2027, everyone who reads enough days also wins a month of Lis et Lead Plus.
  *
  * Points are counted by the server in public.usage_stats (one row per reader,
  * type and UTC day), so nothing new is needed in the database:
  *   defi_minutes  minutes of active reading or listening (api/defi/minute)
  *   defi_livres   books finished, their fingerprints in metadata (api/defi/livre)
+ *   defi_inscription  signed up, dated from the round's first day (api/defi/inscription)
  */
 
 export const TYPE_MINUTES = 'defi_minutes';
 export const TYPE_LIVRES = 'defi_livres';
+export const TYPE_INSCRIPTION = 'defi_inscription';
 
 export const MINUTES_MAX_PAR_JOUR = 120;
 export const SEUIL_JOUR = 15;
@@ -20,7 +23,15 @@ export const BONUS_LIVRE = 50;
 export const LIVRES_MAX_PAR_JOUR = 3;
 export const GAGNANTS = 3;
 
-export type Manche = { id: string; titre: string; debut: string; fin: string };
+export type Manche = {
+  id: string;
+  titre: string;
+  /** The day after the last round: signing up begins. Most rounds begin at once. */
+  ouverture: string;
+  /** The first and the last day that count. */
+  debut: string;
+  fin: string;
+};
 
 const MOIS = [
   'janvier',
@@ -37,12 +48,20 @@ const MOIS = [
   'décembre',
 ];
 
+/**
+ * Rounds that do not begin on the first of their month: a week to sign up, then
+ * everyone starts from zero (owner's word, 1 Jan 2027: « On commence quand il y a
+ * des joueurs », then his yes to the 8th).
+ */
+const DEPARTS: Record<string, string> = { '2027-01': '2027-01-08' };
+
 /** The round a UTC day belongs to: the first one runs from launch to 31 Dec 2026, then one per month. */
 export const mancheDu = (jour: string): Manche => {
   if (jour <= '2026-12-31') {
     return {
       id: '2026-12',
       titre: 'Le défi lecture de décembre',
+      ouverture: '2026-11-28',
       debut: '2026-11-28',
       fin: '2026-12-31',
     };
@@ -51,21 +70,45 @@ export const mancheDu = (jour: string): Manche => {
   const dernier = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const mm = String(m).padStart(2, '0');
   const article = /^[ao]/.test(MOIS[m - 1]!) ? 'd’' : 'de ';
+  const id = `${a}-${mm}`;
   return {
-    id: `${a}-${mm}`,
+    id,
     titre: `Le défi lecture ${article}${MOIS[m - 1]}`,
-    debut: `${a}-${mm}-01`,
+    ouverture: `${id}-01`,
+    debut: DEPARTS[id] ?? `${id}-01`,
     fin: `${a}-${mm}-${String(dernier).padStart(2, '0')}`,
   };
 };
 
 export const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
+const plusJours = (jour: string, n: number) =>
+  new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** « 8 janvier », « 1er février ». */
+export const enDate = (jour: string) => {
+  const [, m, j] = jour.split('-').map(Number) as [number, number, number];
+  return `${j === 1 ? '1er' : j} ${MOIS[m - 1]}`;
+};
+
+export const mancheApres = (manche: Pick<Manche, 'fin'>) => mancheDu(plusJours(manche.fin, 1));
+
+/** One can sign up, and no day counts yet. */
+export const avantLeDepart = (manche: Pick<Manche, 'debut'>, jour: string) => jour < manche.debut;
+
+/** Days left before the first day that counts: 1 the day before. */
+export const joursAvantLeDepart = (manche: Pick<Manche, 'debut'>, jour: string) =>
+  Math.max(0, Math.round((Date.parse(manche.debut) - Date.parse(jour)) / 86_400_000));
+
+/** A round one signs up for: it has days for that before it begins. */
+export const surInscription = (manche: Pick<Manche, 'ouverture' | 'debut'>) =>
+  manche.ouverture < manche.debut;
+
 /** How long the results of a round stay at the top of the library, in days. */
 const JOURS_EN_TETE = 7;
-/** The first days of a round: the results of the last one are at the top of the library. */
+/** The first days after a round: its results are at the top of the library. */
 export const debutDeManche = (jour: string) =>
-  Date.parse(jour) - Date.parse(mancheDu(jour).debut) < JOURS_EN_TETE * 86_400_000;
+  Date.parse(jour) - Date.parse(mancheDu(jour).ouverture) < JOURS_EN_TETE * 86_400_000;
 
 export type Jour = { jour: string; minutes: number; livres: number };
 
@@ -102,8 +145,7 @@ export const serie = (jours: Jour[], aujourdhuiUtc: string) => {
   return n;
 };
 
-const veille = (jour: string) =>
-  new Date(Date.parse(`${jour}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+const veille = (jour: string) => plusJours(jour, -1);
 
 /** Whether a streak, from the days of a round alone, may have begun before its
  * first day: every day read since then, or a round that begins today. */
@@ -149,6 +191,31 @@ export const JOURS_POUR_GAGNER = 10;
 export const joursPourGagner = (manche: Pick<Manche, 'id'>) =>
   manche.id > '2026-12' ? JOURS_POUR_GAGNER : 0;
 
+/**
+ * The rounds where everyone who reads JOURS_POUR_GAGNER days wins a month of Lis et
+ * Lead Plus (owner's yes, 1 Jan 2027). Named one by one: given every month, it would
+ * be Plus for nothing, for ever, to the readers who read the most.
+ */
+const MOIS_OFFERTS = new Set(['2027-01']);
+export const moisOffert = (manche: Pick<Manche, 'id'>) => MOIS_OFFERTS.has(manche.id);
+
+/** The last day on which somebody who has not read yet can still begin, and win. */
+export const dernierDepart = (manche: Pick<Manche, 'id' | 'fin'>) =>
+  plusJours(manche.fin, 1 - Math.max(1, joursPourGagner(manche)));
+
+/** Whether enough days are left for this reader to have the days asked for. */
+export const peutGagner = (
+  manche: Pick<Manche, 'id' | 'debut' | 'fin'>,
+  jour: string,
+  { joursLus = 0, luAujourdhui = false }: { joursLus?: number; luAujourdhui?: boolean } = {},
+) => {
+  const manque = joursPourGagner(manche) - joursLus;
+  if (manque <= 0) return true;
+  // Today still counts, unless it is already among the days read.
+  const premier = jour < manche.debut ? manche.debut : luAujourdhui ? plusJours(jour, 1) : jour;
+  return plusJours(premier, manque - 1) <= manche.fin;
+};
+
 /** The rules, shown on lisetlead.com/defi/reglement and in the app. */
 export const REGLEMENT: Array<[string, string[]]> = [
   [
@@ -160,7 +227,7 @@ export const REGLEMENT: Array<[string, string[]]> = [
   [
     'Durée',
     [
-      'Le premier défi se déroule du 28 novembre 2026 au 31 décembre 2026. Ensuite, un nouveau défi commence le premier jour de chaque mois et se termine le dernier jour du mois. Les jours sont comptés en temps universel (UTC).',
+      'Le premier défi se déroule du 28 novembre 2026 au 31 décembre 2026. Le défi de janvier 2027 se déroule du 8 au 31 janvier 2027. Ensuite, un nouveau défi commence le premier jour de chaque mois et se termine le dernier jour du mois. Les jours sont comptés en temps universel (UTC).',
     ],
   ],
   [
@@ -182,6 +249,8 @@ export const REGLEMENT: Array<[string, string[]]> = [
   [
     'Lots',
     [
+      // The owner's yes, word for word (1 Jan 2027). For this round only.
+      `Défi de janvier 2027. Lisez ou écoutez au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois : vous gagnez un mois d’abonnement Lis et Lead Plus, sans carte bancaire et sans reconduction. Parmi vous, les ${GAGNANTS} premiers du classement gagnent aussi un livre.`,
       `Les ${GAGNANTS} premiers du classement reçoivent chacun un livre de la liste de lecture conseillée par Kevin Trudeau dans Your Wish Is Your Command, au choix du gagnant, dans son édition française quand elle existe, en e-book (version numérique), d’une valeur de 30 € au plus. L’organisateur achète le livre au format EPUB sans verrou et le dépose dans la bibliothèque Lis et Lead du gagnant, qui le lit et l’écoute dans Lis et Lead. Seuls les titres vendus en EPUB sans verrou peuvent être choisis. Les lots ne sont pas échangeables contre de l’argent ni contre une carte cadeau.`,
       `À partir du défi de janvier 2027, il faut aussi avoir lu ou écouté au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois. Les livres vont aux ${GAGNANTS} premiers du classement qui remplissent cette condition. S’ils sont moins de ${GAGNANTS}, les livres restants ne sont pas attribués.`,
       `Exemples de livres de cette liste : ${LIVRES_DE_KEVIN.join(' ; ')}.`,

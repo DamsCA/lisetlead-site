@@ -3,7 +3,8 @@ import { MOIS, NB_SEANCES, SEANCE_OFFERTE, seance } from '@/libs/ouiread/mois/mo
 import type { Motif } from '@/libs/ouiread/mois/progression';
 import { BoutonDiscret, BoutonOr, Cadre, Retour } from './pieces';
 
-// The first opening: one question, then the month that answers it.
+// The first opening: one question, then the month that answers it. While a month of
+// Plus can be won, the reading challenge above it: those who come for it find it there.
 
 const REPONSES: ReadonlyArray<{ motif: Motif; texte: string }> = [
   { motif: 'temps', texte: 'Je n’ai pas le temps' },
@@ -16,7 +17,9 @@ export const Question: React.FC<{
   onReponse: (motif: Motif) => void;
   onMesLivres: () => void;
   onCompte: () => void;
-}> = ({ connecte, onReponse, onMesLivres, onCompte }) => (
+  /** Signing up for the challenge, while there is one to sign up for. */
+  onDefi?: () => void;
+}> = ({ connecte, onReponse, onMesLivres, onCompte, onDefi }) => (
   <Cadre
     pied={
       connecte ? undefined : (
@@ -33,17 +36,41 @@ export const Question: React.FC<{
       <img src='/icon.png?v=3' alt='' width={34} height={34} className='rounded-[10px]' />
       <span className='font-display text-lg font-extrabold tracking-tight'>Lis et Lead</span>
     </div>
+    {onDefi && (
+      <button
+        type='button'
+        onClick={onDefi}
+        className='mt-5 flex items-center gap-4 rounded-[1.35rem] bg-[#e8c06a]/[0.13] py-2.5 pe-4 ps-4 text-left ring-1 ring-[#e8c06a]/70 transition active:scale-[0.985] [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:py-2'
+      >
+        <img
+          src='/images/appli/cadeau.webp'
+          alt=''
+          width={292}
+          height={594}
+          className='h-[5.25rem] w-auto shrink-0 drop-shadow-[0_0_6px_rgba(174,191,230,0.6)] [@media(max-height:700px)]:h-[4.25rem]'
+        />
+        <span className='min-w-0 flex-1'>
+          <span className='font-display block text-balance text-[17px] font-bold leading-[1.15]'>
+            Gagnez 1 mois de Lis et Lead Plus
+          </span>
+          <span className='mt-1.5 flex items-center gap-1.5 text-[15px] font-bold text-[#f3d48d]'>
+            Je m’inscris au défi lecture
+            <LuArrowRight aria-hidden className='h-4 w-4 shrink-0' />
+          </span>
+        </span>
+      </button>
+    )}
     <div className='flex flex-1 flex-col justify-center py-8 [@media(max-height:700px)]:py-4'>
       <h1 className='font-display text-balance text-[2.35rem] font-extrabold leading-[1.06] tracking-[-0.025em] [@media(max-height:700px)]:text-[2.1rem]'>
         Qu’est-ce qui vous empêche de lire ?
       </h1>
-      <div className='mt-9 flex flex-col gap-3 [@media(max-height:700px)]:mt-7'>
+      <div className='mt-9 flex flex-col gap-3 [@media(max-height:700px)]:mt-5'>
         {REPONSES.map(({ motif, texte }) => (
           <button
             key={motif}
             type='button'
             onClick={() => onReponse(motif)}
-            className='flex min-h-[4.25rem] items-center justify-between gap-4 rounded-[1.35rem] bg-white/[0.08] px-5 text-left text-[17px] font-semibold leading-snug shadow-[inset_0_0_0_1px_rgba(243,236,221,0.09)] transition active:scale-[0.985] active:bg-white/[0.14]'
+            className='flex min-h-[4.25rem] [@media(max-height:700px)]:min-h-[3.75rem] items-center justify-between gap-4 rounded-[1.35rem] bg-white/[0.08] px-5 text-left text-[17px] font-semibold leading-snug shadow-[inset_0_0_0_1px_rgba(243,236,221,0.09)] transition active:scale-[0.985] active:bg-white/[0.14]'
           >
             {texte}
             <LuArrowRight aria-hidden className='h-5 w-5 shrink-0 text-[#e8c06a]' />
@@ -53,7 +80,7 @@ export const Question: React.FC<{
       <button
         type='button'
         onClick={onMesLivres}
-        className='mt-6 flex min-h-12 items-center gap-3 px-1 text-left text-[15px] font-medium text-[#f3ecdd]/75 active:text-[#f3ecdd]'
+        className='mt-6 flex min-h-12 items-center gap-3 px-1 text-left text-[15px] font-medium [@media(max-height:700px)]:mt-3 text-[#f3ecdd]/75 active:text-[#f3ecdd]'
       >
         <LuBookOpen aria-hidden className='h-5 w-5 shrink-0' />
         J’ai déjà mes livres, je veux les écouter

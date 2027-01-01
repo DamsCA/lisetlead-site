@@ -1,5 +1,5 @@
 import { md5 } from 'js-md5';
-import { joursPourGagner, type Manche, mancheDu } from '@/libs/ouiread/defi';
+import { joursPourGagner, type Manche, mancheApres, mancheDu } from '@/libs/ouiread/defi';
 import {
   type Contexte,
   gagnants,
@@ -21,12 +21,9 @@ export const sansLot = (id: string) => SANS_LOT.has(md5(id));
 
 const veille = (jour: string) =>
   new Date(Date.parse(`${jour}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-const lendemain = (jour: string) =>
-  new Date(Date.parse(`${jour}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** The round before the one of this day: the last one that is over. */
-export const mancheFinie = (jour: string) => mancheDu(veille(mancheDu(jour).debut));
-export const mancheSuivante = (manche: Manche) => mancheDu(lendemain(manche.fin));
+export const mancheFinie = (jour: string) => mancheDu(veille(mancheDu(jour).ouverture));
 
 /** The caller, when they are one of the owner's accounts (admins_stats); else the refusal. */
 export const proprietaire = async (req: Request) => {
@@ -49,7 +46,7 @@ export const bilanDe = async (manche: Manche) => {
     .filter((s) => !horsClassement.has(s.id))
     .map((s) => ({ id: s.id, ...performance(manche, s.jours) }));
   const recoivent = gagnants(manche, classement, sansLot);
-  const suivante = mancheSuivante(manche);
+  const suivante = mancheApres(manche);
   const finisseurs = classement.filter((l) => l.livres > 0).length;
 
   const contexte = (rang: number): Contexte => {

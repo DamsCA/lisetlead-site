@@ -91,8 +91,10 @@ const EVENEMENTS = new Set([
   'catalogue_vu',
   'catalogue_verrou',
   'catalogue_ajoute',
-  // The reading challenge page (28 Nov 2026).
+  // The reading challenge page (28 Nov 2026), and « Je m’inscris » tapped before the
+  // account is made (1 Jan 2027): those signed up are rows of usage_stats.
   'defi_vu',
+  'defi_inscription',
   // The pseudo asked after the sign-up (29 Nov 2026).
   'pseudo_vu',
   'pseudo_choisi',

@@ -46,7 +46,8 @@ describe('what a reader did in the round', () => {
 
   it('knows what 15 minutes every day are worth', () => {
     expect(pointsSansSauterUnJour(manche)).toBe(34 * 35);
-    expect(pointsSansSauterUnJour(mancheDu('2027-01-01'))).toBe(31 * 35);
+    expect(pointsSansSauterUnJour(mancheDu('2027-01-01'))).toBe(24 * 35);
+    expect(pointsSansSauterUnJour(mancheDu('2027-03-01'))).toBe(31 * 35);
   });
 });
 
@@ -171,13 +172,15 @@ describe('the words', () => {
     };
     expect(lecon(1106)).toContain('15 minutes par jour suffisaient pour gagner.');
     expect(lecon(1106)).toContain('cela faisait 1 190 points. Personne ne l’a fait');
-    expect(lecon(1106)).toContain('Janvier commence, et tout le monde repart de zéro.');
-    expect(lecon(1300)).toContain('valent 1 085 points en janvier');
+    expect(lecon(1106)).toContain(
+      'Le défi de janvier commence le 8, et tout le monde repart de zéro.',
+    );
+    expect(lecon(1300)).toContain('valent 840 points en janvier');
     expect(lecon(1300)).not.toContain('Personne');
     // The first round had no condition: the next one's is told, once.
     for (const points of [1106, 1300]) {
       expect(lecon(points)).toContain(
-        'La règle change : pas d’effort, pas de récompense. Pour gagner un livre, il faudra au moins 10 jours à 15 minutes ou plus.',
+        'La règle change : pas d’effort, pas de récompense. Avec au moins 10 jours à 15 minutes ou plus, vous gagnez un mois de Lis et Lead Plus. Et les premiers gagnent aussi un livre.',
       );
     }
     const fevrier = leconDe({

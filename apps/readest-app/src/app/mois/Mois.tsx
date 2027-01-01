@@ -10,6 +10,7 @@ import { useClipUrlIngress } from '@/hooks/useClipUrlIngress';
 import { useOpenAnnotationLink } from '@/hooks/useOpenAnnotationLink';
 import { useOpenShareLink } from '@/hooks/useOpenShareLink';
 import { useOpenWithBooks } from '@/hooks/useOpenWithBooks';
+import { aujourdhui, mancheDu, moisOffert, peutGagner } from '@/libs/ouiread/defi';
 import { MOIS, NB_SEANCES, SEANCE_OFFERTE } from '@/libs/ouiread/mois/mois';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import {
@@ -40,6 +41,7 @@ import { preparerSeance } from '@/services/mois/voixSeance';
 import { useThemeStore } from '@/store/themeStore';
 import { setSystemUIVisibility } from '@/utils/bridge';
 import { eventDispatcher } from '@/utils/event';
+import { COMPTE_POUR_LE_DEFI, noterDemande } from '@/utils/inscriptionDefi';
 import { mesurer } from '@/utils/mesure';
 import {
   achatEnAttente,
@@ -94,6 +96,7 @@ export default function Mois() {
   /** Taps on a reminder: the month is shown afresh, from the top, at each one. */
   const [appels, setAppels] = useState(0);
   const plus = estPlus(token);
+  const defi = mancheDu(aujourdhui());
   /** The end of a free trial that nobody stopped. */
   const paiement = premierPaiement(etat, new Date());
 
@@ -347,6 +350,15 @@ export default function Mois() {
               changerMois((e) => e);
               routeur.push('/auth?redirect=/library');
             }}
+            onDefi={
+              !token && moisOffert(defi) && peutGagner(defi, aujourdhui())
+                ? () => {
+                    mesurer('defi_inscription');
+                    noterDemande();
+                    routeur.push(COMPTE_POUR_LE_DEFI);
+                  }
+                : undefined
+            }
           />
         );
       case 'promesse':
