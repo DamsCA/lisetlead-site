@@ -57,6 +57,10 @@ vi.mock('@/utils/supabase', () => ({
   }),
 }));
 
+/** The welcome books, asked for a subscriber who may never have opened the library. */
+const livresDonnes = vi.hoisted(() => vi.fn(async (_compte: string) => ({})));
+vi.mock('@/libs/ouiread/welcomeGift', () => ({ giveBooksToNewAccount: livresDonnes }));
+
 import { GET, POST } from '@/app/api/store/verify/route';
 
 const b64 = (o: unknown) =>
@@ -354,6 +358,7 @@ describe('the free trial an account is in', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ essai: { boutique: 'ios', fin, arrete } });
     }
+    expect(livresDonnes).toHaveBeenCalledWith(moi);
     expect(filtres.slice(0, 4)).toEqual([
       ['eq', 'user_id', moi],
       ['eq', 'status', 'active'],
