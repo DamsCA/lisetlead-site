@@ -181,7 +181,8 @@ describe('ligneDuMoment', () => {
 
   it('offers the month of Plus first, to whoever can still win it', () => {
     const offre = {
-      titre: 'Gagnez 1 mois de Lis et Lead Plus',
+      // The name never cut in two.
+      titre: 'Gagnez 1 mois de Lis\u00a0et\u00a0Lead\u00a0Plus',
       detail: 'Départ le 8 janvier',
       bouton: { texte: 'Je m’inscris', fait: 'inscrire' },
     };
