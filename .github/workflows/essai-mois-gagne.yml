@@ -9,7 +9,7 @@ permissions:
 concurrency:
   group: essai-mois-gagne-${{ github.sha }}
 env:
-  CODE: 5c9274ad2a91e4ff3b10e64d8b06d00027328d3a
+  CODE: 6c2221e97b984aa7834379f4672d54b450c84755
 jobs:
   base:
     runs-on: ubuntu-latest
@@ -33,13 +33,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/base" && cd "$RUNNER_TEMP/base"
           npx --yes supabase@2 init --yes > init.log 2>&1 || npx --yes supabase@2 init > init.log 2>&1 < /dev/null
           printf '\n[auth.hook.custom_access_token]\nenabled = true\nuri = "pg-functions://postgres/public/custom_access_token_hook"\n' >> supabase/config.toml
-          nohup npx --yes supabase@2 start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,postgres-meta,supavisor,mailpit > demarrage.log 2>&1 &
+          nohup npx --yes supabase@2 start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,postgres-meta,supavisor,mailpit > demarrage.log 2>&1 & S=$!
           cd "$GITHUB_WORKSPACE/apps/readest-app"
           pnpm install --frozen-lockfile --prefer-offline > "$RUNNER_TEMP/deps.log" 2>&1 && pnpm setup-vendors >> "$RUNNER_TEMP/deps.log" 2>&1 || { tail -30 "$RUNNER_TEMP/deps.log"; exit 1; }
           cd "$RUNNER_TEMP/base"
-          for i in $(seq 1 60); do npx --yes supabase@2 status > /dev/null 2>&1 && break; sleep 4; done
-          tail -5 demarrage.log
+          wait $S || { grep -vE "Pulling|Extract|Download|Waiting|Verifying|Pull complete" demarrage.log | tail -30; exit 1; }
           npx --yes supabase@2 status -o env --override-name api.url=SUPABASE_URL --override-name auth.anon_key=SUPABASE_ANON_KEY --override-name auth.service_role_key=SUPABASE_ADMIN_KEY 2>/dev/null | grep -E '^SUPABASE_(URL|ANON_KEY|ADMIN_KEY)=' | tr -d '"' >> "$GITHUB_ENV"
+          grep -q '^SUPABASE_URL=http://127' "$GITHUB_ENV" || { echo "la base ne donne pas son adresse"; npx --yes supabase@2 status -o env 2>&1 | grep -oE '^[A-Z_]+=' ; exit 1; }
       - name: les vraies tables
         run: |
           B=postgresql://postgres:postgres@127.0.0.1:54322/postgres; D=docker/volumes/db/ouiread
