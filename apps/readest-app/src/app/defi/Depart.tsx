@@ -12,9 +12,12 @@ import { CestVous, type Reponse, Visage } from './pieces';
 /** « 1 inscrit » would say the opposite of what it is there for. */
 export const ASSEZ_D_INSCRITS = 3;
 
-/** The card and the mascot, as in the stories and on the page of the bio link. */
+/**
+ * The card and the mascot, as in the stories and on the page of the bio link. The room left
+ * for the mascot is a length, not a share: a share is counted on the whole column.
+ */
 const Lot = () => (
-  <div className='relative mx-auto w-full max-w-[21rem] pe-[21%] pt-3'>
+  <div className='relative mx-auto w-full max-w-[21rem] pe-[4.4rem] pt-3'>
     <CartePlus />
     <img
       src='/images/appli/cadeau.webp'
