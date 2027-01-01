@@ -75,8 +75,9 @@ const BookItem: React.FC<BookItemProps> = ({
 
   const seriesText = formatSeries(book.metadata?.series, book.metadata?.seriesIndex);
 
+  // Sent to the account by itself: in the grid, no mark on the cover for it.
   const nuage = !book.uploadedAt ? (
-    settings.autoUpload && <IconUpload size={iconSize15} />
+    mode === 'list' && settings.autoUpload && <IconUpload size={iconSize15} />
   ) : !book.downloadedAt ? (
     <IconDownload size={iconSize15} />
   ) : null;
