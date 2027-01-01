@@ -199,6 +199,10 @@ export const joursPourGagner = (manche: Pick<Manche, 'id'>) =>
 const MOIS_OFFERTS = new Set(['2027-01']);
 export const moisOffert = (manche: Pick<Manche, 'id'>) => MOIS_OFFERTS.has(manche.id);
 
+/** The day the months won are given: to everyone at once, the round being over
+ * (owner's word, 1 Jan 2027: « à la fin »). */
+export const jourDesMois = (manche: Pick<Manche, 'fin'>) => plusJours(manche.fin, 1);
+
 /** The last day on which somebody who has not read yet can still begin, and win. */
 export const dernierDepart = (manche: Pick<Manche, 'id' | 'fin'>) =>
   plusJours(manche.fin, 1 - Math.max(1, joursPourGagner(manche)));
@@ -250,7 +254,7 @@ export const REGLEMENT: Array<[string, string[]]> = [
     'Lots',
     [
       // The owner's yes, word for word (1 Jan 2027). For this round only.
-      `Défi de janvier 2027. Lisez ou écoutez au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois : vous gagnez un mois d’abonnement Lis et Lead Plus, sans carte bancaire et sans reconduction. Parmi vous, les ${GAGNANTS} premiers du classement gagnent aussi un livre.`,
+      `Défi de janvier 2027. Lisez ou écoutez au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois : vous gagnez un mois d’abonnement Lis et Lead Plus, sans carte bancaire et sans reconduction. Vous recevez votre mois le ${enDate(jourDesMois({ fin: '2027-01-31' }))}. Parmi vous, les ${GAGNANTS} premiers du classement gagnent aussi un livre.`,
       `Les ${GAGNANTS} premiers du classement reçoivent chacun un livre de la liste de lecture conseillée par Kevin Trudeau dans Your Wish Is Your Command, au choix du gagnant, dans son édition française quand elle existe, en e-book (version numérique), d’une valeur de 30 € au plus. L’organisateur achète le livre au format EPUB sans verrou et le dépose dans la bibliothèque Lis et Lead du gagnant, qui le lit et l’écoute dans Lis et Lead. Seuls les titres vendus en EPUB sans verrou peuvent être choisis. Les lots ne sont pas échangeables contre de l’argent ni contre une carte cadeau.`,
       `À partir du défi de janvier 2027, il faut aussi avoir lu ou écouté au moins ${SEUIL_JOUR} minutes par jour pendant au moins ${JOURS_POUR_GAGNER} jours du mois. Les livres vont aux ${GAGNANTS} premiers du classement qui remplissent cette condition. S’ils sont moins de ${GAGNANTS}, les livres restants ne sont pas attribués.`,
       `Exemples de livres de cette liste : ${LIVRES_DE_KEVIN.join(' ; ')}.`,

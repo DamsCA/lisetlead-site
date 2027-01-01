@@ -6,6 +6,7 @@ import {
   enDate,
   GAGNANTS,
   JOURS_POUR_GAGNER,
+  jourDesMois,
   LIVRES_DE_KEVIN,
   mancheDu,
   MINUTES_MAX_PAR_JOUR,
@@ -56,7 +57,8 @@ export default function CommentGagner({ initial }: { initial: string }) {
           <h2 className='font-display text-2xl font-bold'>Votre mois de Lis et Lead Plus</h2>
           <p className={TEXTE}>
             Plus, c’est toute la bibliothèque, la traduction IA et les voix premium. Un mois offert,
-            sans carte bancaire et sans reconduction.
+            sans carte bancaire et sans reconduction. Vous recevez votre mois le{' '}
+            {enDate(jourDesMois(manche))}.
           </p>
           <Cartes
             liste={[
