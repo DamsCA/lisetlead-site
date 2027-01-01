@@ -46,6 +46,9 @@ const TURNING = 'lel-turning';
 // it. What the app shows over the page (chapter title, page number, bars) is
 // taken apart and stays over the sheet as it was: the page number changes once
 // the page has turned, not as the finger touches it. The rest is not taken.
+// `will-change`: Chrome on Android, its address bar showing, counts these from
+// the top of the bar, and did not draw the page number, taken to be below the
+// screen (1 Jan 2027, Chrome 145 and 149). What has a layer of its own is drawn.
 const STYLES = `
 html.${TURNING} { view-transition-name: none; }
 html.${TURNING}::view-transition { pointer-events: none; }
@@ -53,6 +56,7 @@ html.${TURNING}::view-transition-group(*),
 html.${TURNING}::view-transition-old(*),
 html.${TURNING}::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
 html.${TURNING}::view-transition-new(.${ABOVE}) { display: none; }
+html.${TURNING}::view-transition-group(.${ABOVE}) { will-change: transform; }
 html.${TURNING}::view-transition-group(${SHEET}) { overflow: clip; }
 html.${TURNING}::view-transition-old(${SHEET}),
 html.${TURNING}::view-transition-new(${SHEET}) {
