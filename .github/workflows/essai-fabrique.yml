@@ -11,7 +11,7 @@ concurrency:
   group: essai-fabrique
   cancel-in-progress: true
 env:
-  CODE: '9848f01f10cc4b979c405684dc57cfd5563bb529'
+  CODE: 'afa27e949465e47313658443cdc7a745af30152b'
 jobs:
   fabriquer:
     runs-on: ubuntu-latest
@@ -32,6 +32,7 @@ jobs:
         working-directory: apps/readest-app
         env:
           NEXT_PUBLIC_APP_PLATFORM: web
+          NEXT_PUBLIC_MOIS_APERCU: 'true'
           NEXT_PUBLIC_CLOUD_ENABLED: 'true'
           NEXT_PUBLIC_AUTH_PROVIDERS: ${{ vars.OUIREAD_AUTH_PROVIDERS }}
           NEXT_PUBLIC_PAYMENTS_ENABLED: ${{ vars.OUIREAD_PAYMENTS_ENABLED }}
@@ -50,4 +51,4 @@ jobs:
           path: apps/readest-app/.open-next
           include-hidden-files: true
           retention-days: 5
-# 1798824597
+# 1798826160
