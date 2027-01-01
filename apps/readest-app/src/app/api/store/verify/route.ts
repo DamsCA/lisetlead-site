@@ -6,6 +6,8 @@
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
 import { PRODUIT_GAGNE } from '@/libs/ouiread/moisGagne';
+import { giveBooksToNewAccount } from '@/libs/ouiread/welcomeGift';
+import { enArrierePlan } from '@/libs/ouiread/arrierePlan';
 import {
   essaiEnBoutique,
   statutDeLErreur,
@@ -32,6 +34,9 @@ const ESSAI_AU_PLUS_MS = 28 * JOUR_MS;
 export async function GET(req: Request): Promise<Response> {
   const { user } = await validateUserAndToken(req.headers.get('authorization'));
   if (!user) return json(401, { error: 'NOT_AUTHENTICATED' });
+  // A subscriber who came in through the guided month may never have opened the library,
+  // where the welcome books are given (1 Jan 2027).
+  enArrierePlan(giveBooksToNewAccount(user.id));
   const { data, error } = await createSupabaseAdminClient()
     .from('store_subscriptions')
     .select('platform, original_id, expires_at')
@@ -170,5 +175,6 @@ export async function POST(req: Request): Promise<Response> {
     console.error('store_subscriptions upsert', error);
     return json(500, { error: 'save failed' });
   }
+  enArrierePlan(giveBooksToNewAccount(user.id));
   return json(200, { plan: actif ? 'plus' : 'free', expiresAt: fin });
 }

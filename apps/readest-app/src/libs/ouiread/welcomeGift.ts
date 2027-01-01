@@ -21,7 +21,9 @@ import { r2Storage } from '@/utils/r2';
  * On a reader's first pull of an empty library, the server copies the files
  * into the reader's own folder, adds the `files` and `books` rows the client
  * expects, and marks the gift as given (`plans.welcome_gift_at`), so it comes
- * once per account, whatever the number of devices. The first book is the one
+ * once per account, whatever the number of devices. An account made away from the
+ * library (the guided month, the challenge) gets them there and then, without waiting
+ * for it: giveBooksToNewAccount below (1 Jan 2027). The first book is the one
  * the library unwraps; if an extra book fails, the first one is still given.
  */
 const GIFT_PREFIXES = ['cadeaux/it-works', 'cadeaux/ca-marche', 'cadeaux/guide-formule'];
@@ -69,6 +71,14 @@ const releaseGift = async (userId: string) => {
   await admin.from('plans').update({ welcome_gift_at: null }).eq('id', userId);
 };
 
+const readManifest = async (bucket: string, prefix: string): Promise<GiftManifest> => {
+  const response = await r2Storage
+    .getR2Client()
+    .fetch(`${r2Storage.getR2Url()}/${bucket}/${prefix}.json`);
+  if (!response.ok) throw new Error(`${prefix} manifest: HTTP ${response.status}`);
+  return (await response.json()) as GiftManifest;
+};
+
 /**
  * Puts one of our books in a reader's library: its files copied into their own
  * folder, then the `files` and `books` rows the client expects. Used for the
@@ -81,11 +91,7 @@ export const copyGift = async (
   prefix: string,
   now: string,
 ): Promise<string> => {
-  const manifestResponse = await r2Storage
-    .getR2Client()
-    .fetch(`${r2Storage.getR2Url()}/${bucket}/${prefix}.json`);
-  if (!manifestResponse.ok) throw new Error(`${prefix} manifest: HTTP ${manifestResponse.status}`);
-  const gift = (await manifestResponse.json()) as GiftManifest;
+  const gift = await readManifest(bucket, prefix);
 
   const folder = `${userId}/Readest/Books/${gift.hash}`;
   const bookKey = `${folder}/${gift.fileName}`;
@@ -163,4 +169,64 @@ export const giveWelcomeGift = async (userId: string): Promise<string | null> =>
     }
   }
   return firstHash;
+};
+
+/** The rows of this account's shelf, removed books included; null when unknown. */
+const countBooks = async (userId: string): Promise<number | null> => {
+  const { count, error } = await createSupabaseAdminClient()
+    .from('books')
+    .select('book_hash', { count: 'exact', head: true })
+    .eq('user_id', userId);
+  if (error) console.error('Welcome gift: shelf not read', error);
+  return error ? null : (count ?? 0);
+};
+
+const readGiftTime = async (userId: string): Promise<string | null> => {
+  const { data } = await createSupabaseAdminClient()
+    .from('plans')
+    .select('welcome_gift_at')
+    .eq('id', userId)
+    .maybeSingle();
+  return (data as { welcome_gift_at: string | null } | null)?.welcome_gift_at ?? null;
+};
+
+/**
+ * The welcome books, for an account that has not opened the library: same rule as the
+ * library's first pull (an empty shelf, once per account). `settled` is false when it
+ * has to be asked again: the shelf could not be read, or the copy failed.
+ */
+export const giveBooksToNewAccount = async (
+  userId: string,
+): Promise<{ hash: string | null; settled: boolean }> => {
+  const count = await countBooks(userId);
+  if (count === null) return { hash: null, settled: false };
+  if (count > 0) return { hash: null, settled: true };
+  const hash = await giveWelcomeGift(userId);
+  return { hash, settled: !!hash || !!(await readGiftTime(userId)) };
+};
+
+const COPY_MS = 30_000;
+const WAIT_MS = 8_000;
+const STEP_MS = 500;
+
+/**
+ * The library opens while the books are being copied for the page before: waits for
+ * them, so the shelf does not show empty. Returns the first book's hash, null when
+ * nothing came.
+ */
+export const waitForGiftOnItsWay = async (userId: string): Promise<string | null> => {
+  const bucket = process.env['R2_BUCKET_NAME'];
+  const since = bucket ? await readGiftTime(userId) : null;
+  if (!bucket || !since || Date.now() - Date.parse(since) > COPY_MS) return null;
+  const end = Date.now() + WAIT_MS;
+  let count = await countBooks(userId);
+  while ((count ?? 0) < GIFT_PREFIXES.length && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, STEP_MS));
+    count = await countBooks(userId);
+  }
+  if (!count) return null;
+  return readManifest(bucket, GIFT_PREFIXES[0]!).then(
+    (gift) => gift.hash,
+    () => null,
+  );
 };

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAuth } from '@/context/AuthContext';
 import { WELCOME_GIFT_EVENT } from '@/libs/sync';
+import { cadeauAOuvrir, oublierCadeauAOuvrir } from '@/utils/livresOfferts';
 import {
   type FinTutoriel,
   TUTORIEL_FERME,
@@ -86,8 +87,14 @@ export default function WelcomeGift({ onDiscover }: Props) {
   // The tour comes first: while it is on screen, or about to open for this new
   // account, the gift stays in sessionStorage until the tour's end.
   const tryShow = useCallback(() => {
-    if (!sessionStorage.getItem(WELCOME_GIFT_EVENT)) return;
+    // Given before the library was opened (components/LivresOfferts.tsx).
+    const avant = cadeauAOuvrir(compte.current?.id);
+    if (!avant && !sessionStorage.getItem(WELCOME_GIFT_EVENT)) return;
     if (pseudoEnAttente() || tutorielOuvert() || tutorielAMontrer(compte.current)) return;
+    if (avant) {
+      sessionStorage.setItem(WELCOME_GIFT_EVENT, avant);
+      oublierCadeauAOuvrir();
+    }
     show();
   }, [show]);
 
@@ -134,6 +141,7 @@ export default function WelcomeGift({ onDiscover }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         sessionStorage.removeItem(WELCOME_GIFT_EVENT);
+        oublierCadeauAOuvrir();
         setStage('hidden');
       }
     };
@@ -227,6 +235,7 @@ export default function WelcomeGift({ onDiscover }: Props) {
             className='lel-gift__cta'
             onClick={() => {
               sessionStorage.removeItem(WELCOME_GIFT_EVENT);
+              oublierCadeauAOuvrir();
               setStage('hidden');
               if (hash) onDiscover?.(hash);
             }}

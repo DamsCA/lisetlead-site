@@ -10,6 +10,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { CSPostHogProvider } from '@/context/PHContext';
 import { SyncProvider } from '@/context/SyncContext';
+import LivresOfferts from '@/components/LivresOfferts';
 import OffrePlus from '@/components/OffrePlus';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import PreparationEcrans from '@/components/PreparationEcrans';
@@ -279,6 +280,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                   <AtmosphereOverlay />
                   <PassphrasePrompt />
                   <OffrePlus />
+                  <LivresOfferts />
                   <SignalerProbleme />
                 </div>
                 <AppLockDialog />
