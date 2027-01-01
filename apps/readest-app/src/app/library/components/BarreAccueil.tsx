@@ -125,7 +125,7 @@ const STYLES = `
 .ba-anneau > svg:first-child { position: absolute; inset: -4px; width: 32px; height: 32px; transform: rotate(-90deg); }
 .ba-piste { stroke: oklch(var(--bc) / .14); } .ba-lu { stroke: #e8c06a; transition: stroke-dasharray .6s; }
 /* /defi is midnight blue, in light mode too. */
-.ba--nuit { --bc: 94% 0.02 85; background: rgba(21,30,52,.96); box-shadow: 0 0 0 1px rgba(243,236,221,.14), 0 14px 34px -12px rgba(0,0,0,.6); }
+.ba--nuit { --bc: 94% 0.02 85; background: #151e34; box-shadow: 0 0 0 1px rgba(243,236,221,.14), 0 14px 34px -12px rgba(0,0,0,.6); }
 @media (min-width: 700px) { .ba { margin-bottom: 8px; } }
 @media (max-height: 460px) and (min-width: 560px) {
   .ba { display: grid; grid-template-columns: 1fr 1fr; max-width: none; margin-bottom: -4px; }
