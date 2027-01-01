@@ -11,10 +11,10 @@ permissions:
 concurrency:
   group: essai-lecture-${{ github.sha }}
 env:
-  OU: 'site'
-  CODE: ''
-  TAILLES: '390x844 360x640'
-  MOTEURS: 'webkit chromium'
+  OU: 'code'
+  CODE: 'aebf56d7457e1ad92f43f00f1b20a16f779b94b2'
+  TAILLES: '390x844 375x667'
+  MOTEURS: 'webkit'
 jobs:
   photos:
     runs-on: ubuntu-latest
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: ['ecrans:lecture:0','ecrans:panneaux:0','ecrans:lecture:1','choix:tout:0','molette:tout:0']
+        essai: ['doigt:tout:0']
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - if: env.OU == 'code'
@@ -79,4 +79,4 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: "${{ steps.nom.outputs.nom }}", path: outils-essai/lecture/sortie, retention-days: 5 }
-# 1798438784
+# 1798781618
