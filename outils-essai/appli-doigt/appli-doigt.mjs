@@ -1,5 +1,5 @@
-// La vraie appli Android, celle de la boutique, avec un livre et un vrai doigt : d'abord avec les écrans livrés dans
-// la boutique, puis avec ceux qu'elle prend en ligne. Une photo avant, une pendant que le doigt tient la page, une après.
+// La vraie appli Android, celle de la boutique : l'ouverture d'un nouveau venu (elle prend les écrans en ligne), le défi
+// lecture, puis un livre sous un vrai doigt. Une photo avant, une pendant que le doigt tient la page, une après.
 // Rien n'est compté dans l'audience. Livre d'essai : Alice, domaine public.
 import http from 'node:http'; import fs from 'node:fs'; import { spawn, spawnSync } from 'node:child_process';
 const PKG = 'com.lisetlead.app', ACT = `${PKG}/com.bilingify.readest.MainActivity`, LIVRE = process.argv[2], S = 'sortie'; fs.mkdirSync(S, { recursive: true });
@@ -10,12 +10,12 @@ const photo = (n) => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'
 const json = (path) => new Promise((ok, ko) => { const q = http.get({ host: '127.0.0.1', port: 9333, path, headers: { Host: 'localhost' } }, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { ko(e); } }); }); q.on('error', ko); q.setTimeout(5000, () => q.destroy(new Error('muet'))); });
 let ws, n = 1; const att = new Map(); const limite = (p, ms = 8000) => Promise.race([p, dors(ms).then(() => { throw new Error('muet'); })]);
 const envoie = (method, params = {}) => new Promise((ok) => { const id = n++; att.set(id, ok); ws.send(JSON.stringify({ id, method, params })); });
-const AVANT = `try{localStorage.setItem('lel-moi','1');localStorage.setItem('lel-tutoriel-vu:visiteur','1');sessionStorage.setItem('lel-invitation-fermee','1')}catch{}(()=>{const b=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=(u,d)=>/stats.evenement|defi/.test(String(u))?true:b(u,d);const f=window.fetch;window.fetch=(u,o)=>/stats.evenement|defi.(minute|livre)/.test(String(u&&u.url||u))?Promise.resolve(new Response('{}')):f(u,o)})()`;
+const AVANT = `try{localStorage.setItem('lel-moi','1');localStorage.setItem('lel-tutoriel-vu:visiteur','1');sessionStorage.setItem('lel-invitation-fermee','1')}catch{}(()=>{const b=navigator.sendBeacon.bind(navigator);navigator.sendBeacon=(u,d)=>/stats.evenement|defi/.test(String(u))?true:b(u,d);const f=window.fetch;window.fetch=(u,o)=>/stats.evenement|defi.(minute|livre|inscription)/.test(String(u&&u.url||u))?Promise.resolve(new Response('{}')):f(u,o)})()`;
 async function connecter() {
   for (let i = 0; i < 120; i++) { const pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
     if (pid && sh('cat /proc/net/unix').includes(`webview_devtools_remote_${pid}`)) { adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
       try { const p = (await json('/json/list')).find((x) => x.type === 'page' && /tauri/.test(x.url)); if (p) { ws = new WebSocket(`ws://127.0.0.1:9333/devtools/page/${p.id}`); await limite(new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('ws')); })); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (att.has(m.id)) { att.get(m.id)(m); att.delete(m.id); } };
-        await limite(envoie('Runtime.enable')); await limite(envoie('Page.enable')); await limite(envoie('Network.enable')); await limite(envoie('Network.setBlockedURLs', { urls: ['*api/stats/*', '*api/defi/minute*', '*api/defi/livre*'] })); await limite(envoie('Page.addScriptToEvaluateOnNewDocument', { source: AVANT })); return p.url; } } catch {} }
+        await limite(envoie('Runtime.enable')); await limite(envoie('Page.enable')); await limite(envoie('Network.enable')); await limite(envoie('Network.setBlockedURLs', { urls: ['*api/stats/*', '*api/defi/minute*', '*api/defi/livre*', '*api/defi/inscription*'] })); await limite(envoie('Page.addScriptToEvaluateOnNewDocument', { source: AVANT })); return p.url; } } catch {} }
     await dors(1000); }
   throw new Error('pas de page');
 }
@@ -36,20 +36,33 @@ const tourner = async (nom, pages) => {
   for (let i = 1; i <= pages; i++) { const a = await pos(); photo(`${nom}-${i}-a-avant`); const g = spawn('adb', ['shell', `input swipe ${D} ${Y} ${G} ${Y} 4000`], { stdio: 'ignore' }); const fini = new Promise((r) => g.on('exit', r)); await dors(1700); const pendant = await trace(); photo(`${nom}-${i}-b-tenu`); await fini; await dors(2500); photo(`${nom}-${i}-c-apres`); note(`${nom}, page ${i}`, `${JSON.stringify(a)} → ${JSON.stringify(await pos())} | pendant ${JSON.stringify(pendant)} | après ${JSON.stringify(await trace())}`); }
   const a = await pos(); const g = spawn('adb', ['shell', `input swipe ${G} ${Y} ${D} ${Y} 4000`], { stdio: 'ignore' }); const fini = new Promise((r) => g.on('exit', r)); await dors(1700); photo(`${nom}-retour-b-tenu`); await fini; await dors(2500); photo(`${nom}-retour-c-apres`); note(`${nom}, en arrière`, `${JSON.stringify(a)} → ${JSON.stringify(await pos())}`);
 };
+const enLigne = () => { const d = sh("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo'"); return /Active default network: \d+/.test(d) && /VALIDATED/.test(d); };
+const couper = async () => { sh('cmd connectivity airplane-mode enable'); reseau(false); const ok = await jusqua(async () => /Active default network: none/.test(sh("dumpsys connectivity | grep 'Active default network'")), 45000); note('réseau vraiment coupé', String(!!ok), !!ok); };
+const rendre = async () => { sh('cmd connectivity airplane-mode disable'); reseau(true); const ok = await jusqua(async () => enLigne(), 90000); note('réseau revenu', String(!!ok), !!ok); };
+const vite = (e) => limite(js(e, 2500), 3000).catch(() => null);
+const images = () => js("[...document.images].filter(i=>/cadeau/.test(i.currentSrc||i.src)).map(i=>[i.complete,i.naturalWidth])");
+const film = async (nom, t, VERSION, ms = 60000) => { const vu = []; let premier = null;
+  while (Date.now() - t < ms) { const e = await vite("window.__TAURI_INTERNALS__.invoke('ecrans_etat')"); const x = String((await vite('document.body.innerText')) || '').replace(/\s+/g, ' ').trim(); const s = +((Date.now() - t) / 1000).toFixed(1); const d = vu[vu.length - 1]; if (!d || d[1] !== (e?.version ?? null) || d[2] !== x.length) vu.push([s, e?.version ?? null, x.length, x.slice(0, 34)]); if (x.length > 60 && premier === null) { premier = s; photo(`${nom}-premier`); } if (premier !== null && s > premier + 7) break; await dors(400); }
+  const e = await etat(); note(`${nom} : le film (secondes, version, longueur du texte)`, vu); return { premier, e }; };
 try {
   note('téléphone', `Android ${sh('getprop ro.build.version.release').trim()} | ${sh("dumpsys webviewupdate | grep -m1 'Current WebView package'").trim()} | ${sh('getprop ro.product.cpu.abilist').trim()} | ${W}x${H}`);
-  sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`); sh('settings put secure immersive_mode_confirmations confirmed'); reseau(false); await dors(3000);
+  sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`); sh('settings put secure immersive_mode_confirmations confirmed'); await couper();
   adb('push', LIVRE, '/sdcard/Download/alice.epub'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await dors(3000);
   id = (sh(`content query --uri content://media/external/file --projection _id:_display_name --where "_display_name='alice.epub'"`).match(/_id=(\d+)/) || [])[1]; note('le livre est sur le téléphone', id || 'introuvable', !!id);
-  await ouvrir(); await js('void(location.reload())'); await dors(5000); const avant = await etat(); note('appli de la boutique, sans réseau', avant, !!avant?.integree); note('navigateur', await js("navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0]+' | effet livre possible : '+CSS.supports('view-transition-group','nearest')"));
-  note('écran', (await ecran()).slice(0, 140)); await toucher('J’ai déjà mes livres', 15000); await dors(3000); await toucher('Passer', 3000); photo('0-depart');
-  note('le livre s’ouvre', String(await ouvrirLivre()), (await chemin()) === '/reader'); await tourner('boutique', 6); await parFichier('boutique');
-  reseau(true); note('réseau revenu', String(!!(await jusqua(async () => /VALIDATED/.test(sh('dumpsys connectivity | grep NetworkAgentInfo')), 90000)))); const VERSION = (await (await fetch(`https://lisetlead.com/ecrans/1/android.json?${Date.now()}`)).json()).version; note('écrans en ligne', String(VERSION));
-  await ouvrir(); note('première ouverture : ils arrivent', String(await jusqua(async () => (await etat())?.prete === VERSION, 120000)));
-  await ouvrir(); const apres = await etat(); note('deuxième ouverture : ils sont là', apres, apres?.version === VERSION);
-  await dors(6000); await toucher('Lire', 20000); const lu = await jusqua(async () => (await js("document.querySelector('foliate-view')?.renderer?.getContents?.()?.length>0")) === true, 60000); note('« Lire » ouvre le livre', String(lu), !!lu && (await chemin()) === '/reader'); await dors(3000); await tourner('corrige', 6);
+  // Hors ligne d'abord, pour ne rien compter dans l'audience ; puis l'appli oublie cette ouverture : la suivante est celle d'un nouveau venu.
+  await ouvrir(); await js('void(location.reload())'); await dors(6000); const avant = await etat(); note('appli de la boutique, sans réseau', avant, avant?.version === avant?.integree); note('navigateur', await js("navigator.userAgent.match(/Chrome\\/[\\d.]+/)?.[0]+' | effet livre possible : '+CSS.supports('view-transition-group','nearest')"));
+  note('écran sans réseau', (await ecran()).slice(0, 140), (await ecran()).length > 60); await js("localStorage.removeItem('lel-ecrans-vus')"); await dors(1500); sh(`am force-stop ${PKG}`);
+  const VERSION = (await (await fetch(`https://lisetlead.com/ecrans/1/android.json?${Date.now()}`)).json()).version; note('écrans en ligne', String(VERSION)); await rendre(); await dors(3000);
+  let t = Date.now(); sh(`am start -n ${ACT}`); await connecter(); let { premier, e } = await film('1-nouveau-venu', t, VERSION); note('un nouveau venu voit son premier écran', `après ${premier} s, ${JSON.stringify(e)}`, premier !== null && premier < 45);
+  if (e?.version !== VERSION) { note('écrans pas encore pris, ils arrivent', String(await jusqua(async () => (await etat())?.prete === VERSION, 180000))); sh(`am force-stop ${PKG}`); await dors(1500); t = Date.now(); sh(`am start -n ${ACT}`); await connecter(); ({ premier, e } = await film('1-deuxieme-ouverture', t, VERSION)); }
+  note('les nouveaux écrans sont là', e, e?.version === VERSION); photo('2-premier-ecran'); const mots = await ecran(); note('le premier écran parle du défi', mots.slice(0, 260), /Gagnez 1 mois de Lis et Lead Plus/.test(mots) && /Je m’inscris au défi lecture/.test(mots)); note('l’image du cadeau (finie, largeur)', await images());
+  note('la carte mène au compte', String(await toucher('Je m’inscris au défi lecture', 8000)), !!(await jusqua(async () => /^\/auth/.test(await chemin()), 15000))); await dors(3500); photo('3-compte'); note('page du compte', `${await js('location.pathname+location.search')} ${(await ecran()).slice(0, 260)}`);
+  await js("void(location.assign('/defi'))"); await jusqua(async () => /Départ/.test(await ecran()), 25000); await dors(3000); photo('4-defi'); const d = await ecran(); note('la page du défi', d.slice(0, 420), /Gagnez 1 mois de Lis et Lead Plus/.test(d) && /Départ/.test(d) && /Je m’inscris/.test(d)); note('l’image du cadeau (finie, largeur)', await images()); note('largeur de la page et de l’écran', await js('[document.documentElement.scrollWidth,innerWidth]'));
+  for (const n of [1, 2, 3]) { sh('input swipe 540 1900 540 400 500'); await dors(1600); photo(`4-defi-bas-${n}`); }
+  await js("void(location.assign('/library'))"); await dors(5000); note('bibliothèque', (await ecran()).slice(0, 200));
+  note('le livre s’ouvre', String(await ouvrirLivre()), (await chemin()) === '/reader'); await tourner('corrige', 6);
   for (const [nom, x1, x2] of [['six glissés vers la suite', D, Math.round(W * 0.4)], ['six glissés en arrière', G, Math.round(W * 0.6)]]) { const a = await pos(); sh(Array.from({ length: 6 }, () => `input swipe ${x1} ${Y} ${x2} ${Y} 90`).join('; ')); const t = Date.now(); const propre = await jusqua(async () => { const e = await trace(); return Array.isArray(e) && !e[0] && !e[2]; }, 25000); note(nom, `${JSON.stringify(a)} → ${JSON.stringify(await pos())} | tout est rangé après ${Date.now() - t} ms`, !!propre); }
-  photo('9-fin');
-  await parFichier('corrige');
+  photo('9-fin'); await js("void(location.assign('/library'))"); await dors(7000); await toucher('Passer', 2500); photo('5-bibliotheque'); const b = await ecran(); note('la bannière de la bibliothèque', b.slice(0, 320), /Gagnez 1 mois de Lis et Lead Plus/.test(b)); note('l’image du cadeau (finie, largeur)', await images());
+  await parFichier('corrige'); note('les écrans à la fin', await etat(), (await etat())?.version === VERSION);
 } catch (e) { note('ARRÊT', String(e.stack || e).slice(0, 500), false); photo('arret'); }
 fs.writeFileSync(`${S}/logcat.txt`, adb('logcat', '-d', '-v', 'time').slice(-600000)); console.log(rates ? `${rates} NON` : 'TOUT OUI'); process.exit(rates ? 1 : 0);
