@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
-import { pageDemandee } from '@/utils/pageDemandee';
+import { pageAtteinte, pageDuToucher } from '@/utils/pageDemandee';
 
 /** Once per launch: from the month, « Ma bibliothèque » really leads here. */
 const CLE_OUVERT = 'lel-mois-ouvert';
@@ -26,12 +26,15 @@ export const useMoisDabord = (pret: boolean, vide: boolean, demande: boolean) =>
   useEffect(() => {
     if (!MOIS_POSSIBLE || !attente) return;
     let annule = false;
-    void import('@/utils/moisAppli').then((mois) => {
+    void import('@/utils/moisAppli').then(async (mois) => {
       const { lireMois, moisEnCours, noterArrivant, nouveauVenu } = mois;
-      if (annule) return;
       // A notification was tapped: its page, and the month another time.
-      const demandee = pageDemandee();
-      if (demandee?.startsWith('/library')) return setAttente(false);
+      const demandee = await pageDuToucher();
+      if (annule) return;
+      if (demandee?.startsWith('/library')) {
+        pageAtteinte('/library');
+        return setAttente(false);
+      }
       if (demandee) return router.replace(demandee);
       const nouveau = nouveauVenu();
       if (nouveau && !pret) return; // Books may still be on their way from the disk.

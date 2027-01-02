@@ -17,9 +17,10 @@ vi.mock('@/utils/moisAppli', () => ({
 }));
 
 import { useMoisDabord } from '@/app/library/hooks/useMoisDabord';
-import { demanderPage, pageAtteinte, pageDemandee } from '@/utils/pageDemandee';
+import { demanderPage, pageAtteinte, pageDemandee, telephoneInterroge } from '@/utils/pageDemandee';
 
 beforeEach(() => {
+  telephoneInterroge(Promise.resolve());
   sessionStorage.clear();
   replace.mockClear();
   nouveau = true;
@@ -44,6 +45,30 @@ describe('a notification that starts the app', () => {
     expect(replace.mock.calls).toEqual([['/defi?de=notif']]);
     // The month keeps its turn, the next time the library opens.
     expect(sessionStorage.getItem('lel-mois-ouvert')).toBeNull();
+  });
+
+  it('the phone takes its time to say it: the library waits for it', async () => {
+    let dire = () => {};
+    telephoneInterroge(
+      new Promise<void>((ok) => {
+        dire = () => {
+          demanderPage('/defi');
+          ok();
+        };
+      }),
+    );
+    renderHook(() => useMoisDabord(true, true, false));
+    await new Promise((ok) => setTimeout(ok, 120));
+    expect(replace).not.toHaveBeenCalled();
+    dire();
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls).toEqual([['/defi']]);
+  });
+
+  it('a phone that never answers does not hold the app', async () => {
+    telephoneInterroge(new Promise(() => {}));
+    renderHook(() => useMoisDabord(true, true, false));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/mois'), { timeout: 3000 });
   });
 
   it('the library itself: shown, not left blank', async () => {
