@@ -111,5 +111,8 @@ try {
   note('la famille du telephone', (affichees().find((x) => x.includes('Essai trois')) || '').match(/channel=\S+/)?.[0] || '?');
   await appuyer('Essai trois'); await connecter(); note("un appui ouvre l'appli sur sa page", String(await jusqua(async () => (await chemin()) === '/defi', 30000)) + ' ' + (await chemin()), (await chemin()) === '/defi'); await dors(3000); photo('ouverte-a-froid');
   note('dite une seule fois', await invoquer('take_push_link'), (await invoquer('take_push_link')) === '{"link":""}');
+  // 5. Fermee encore par Android, puis rouverte par son icone : l'appui d'avant ne revient pas.
+  sh('input keyevent 3'); await dors(6000); sh(`am kill ${PKG}`); await dors(3000); sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n ${ACT}`); await connecter(); await dors(9000);
+  note("rouverte par son icone, l'appui d'avant est oublie", await chemin(), (await chemin()) !== '/defi'); photo('par-l-icone');
 } catch (e) { note('ARRET', String(e.stack || e).slice(0, 600), false); photo('arret'); }
 fs.writeFileSync(`${S}/logcat.txt`, adb('logcat', '-d', '-v', 'time')); fs.writeFileSync(`${S}/resume.txt`, R.join('\n')); console.log(`\n${rates ? `${rates} NON` : 'TOUT OUI'}`); process.exit(rates ? 1 : 0);
