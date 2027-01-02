@@ -13,6 +13,7 @@ import { User } from '@supabase/supabase-js';
 import { supabase } from '@/utils/supabase';
 import posthog from 'posthog-js';
 import { renvoyerAbonnement } from '@/utils/notifications';
+import { retirerPush, suivrePush } from '@/utils/pushAppli';
 import { reprendreRappel, suspendreRappel } from '@/utils/rappelAppli';
 
 interface AuthContextType {
@@ -90,7 +91,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (evenement === 'SIGNED_IN' && session) {
         const { access_token: jeton, user: compte } = session;
         setTimeout(() => void renvoyerAbonnement(jeton, compte.id), 0);
-        void reprendreRappel();
+        void reprendreRappel().then(suivrePush);
       }
       if (evenement === 'SIGNED_OUT') void suspendreRappel();
     });
@@ -123,9 +124,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setToken(null);
       setUser(null);
     };
+    const acces = localStorage.getItem('token');
     oublier();
     // Here too: without a network Supabase does not say SIGNED_OUT.
     void suspendreRappel();
+    // While the session still proves whose phone it is.
+    await Promise.race([
+      retirerPush(acces).catch(() => {}),
+      new Promise((r) => setTimeout(r, PATIENCE_SORTIE_MS)),
+    ]);
     // It renews a session that is over by itself. Without a network, that takes it
     // half a minute: whoever waits for us goes on before.
     await Promise.race([

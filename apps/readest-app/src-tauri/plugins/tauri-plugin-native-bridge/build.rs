@@ -37,6 +37,8 @@ const COMMANDS: &[&str] = &[
     "reading_reminder_state",
     "request_reading_reminder_permission",
     "set_reading_reminders",
+    "push_token",
+    "take_push_link",
 ];
 
 fn main() {

@@ -50,6 +50,8 @@ dependencies {
     // project's Kotlin 1.9 cannot read. Only the Java listeners are used.
     "googleplayImplementation"("com.android.billingclient:billing:8.0.0")
     "googleplayImplementation"("com.google.android.gms:play-services-base:18.5.0")
+    // The notifications we send (PushMessages.kt). Messaging alone: no analytics.
+    "googleplayImplementation"("com.google.firebase:firebase-messaging:24.1.2")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.browser:browser:1.8.0")

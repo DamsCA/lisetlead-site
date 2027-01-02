@@ -102,8 +102,12 @@ jobs:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           # Google Play Billing for Lis et Lead Plus (native-bridge « googleplay »).
           ORG_GRADLE_PROJECT_storeFlavor: googleplay
+          # google-services.json of the Firebase project: whom the phone asks for its
+          # address, for the notifications we send (PushMessages.kt).
+          FIREBASE_ANDROID: ${{ secrets.FIREBASE_ANDROID }}
         run: |
           set -euo pipefail
+          test -n "$FIREBASE_ANDROID"
           mkdir -p dist-r8
           cd apps/readest-app
           version="1.1.${{ github.run_number }}"
@@ -138,6 +142,26 @@ jobs:
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Lis et Lead</string>#' $a/src/main/res/values/strings.xml
           sed -i 's#<string name="main_activity_title">[^<]*</string>#<string name="main_activity_title">Lis et Lead</string>#' $a/src/main/res/values/strings.xml
           grep -q '>Lis et Lead<' $a/src/main/res/values/strings.xml
+          # What the google-services plugin would write, for our app alone.
+          python3 - "$a/src/main/res/values/firebase.xml" <<'PY'
+          import json, os, sys
+          from xml.sax.saxutils import escape
+          d = json.loads(os.environ['FIREBASE_ANDROID'])
+          c = next(c for c in d['client']
+                   if c['client_info']['android_client_info']['package_name'] == 'com.lisetlead.app')
+          v = {
+              'google_app_id': c['client_info']['mobilesdk_app_id'],
+              'google_api_key': c['api_key'][0]['current_key'],
+              'gcm_defaultSenderId': d['project_info']['project_number'],
+              'project_id': d['project_info']['project_id'],
+          }
+          assert all(v.values())
+          with open(sys.argv[1], 'w') as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n')
+              for k, t in v.items():
+                  f.write(f'    <string name="{k}" translatable="false">{escape(t)}</string>\n')
+              f.write('</resources>\n')
+          PY
           # Google Play refuses « all files » access without a declaration, and
           # self-installs: the app opens books through the file picker, and Play
           # updates it (21 Dec 2026). tools:node="remove" also strips them if a
@@ -172,6 +196,8 @@ jobs:
             'com.readest.native_bridge.NativeBridgePlugin: void iap_purchase_product(' \
             'com.readest.native_bridge.NativeBridgePlugin: void setReadingReminders(' \
             'com.readest.native_bridge.ReadingReminderReceiver: void onReceive(' \
+            'com.readest.native_bridge.NativeBridgePlugin: void pushToken(' \
+            'com.readest.native_bridge.PushMessagesService: void onMessageReceived(' \
             'com.readest.native_tts.NativeTTSPlugin: void speak(' \
             'app.tauri.plugin.Plugin: void registerListener(' \
             'app.tauri.plugin.Plugin: void requestPermissions(' \
@@ -179,6 +205,13 @@ jobs:
             'com.bilingify.readest.RustWebView: java.lang.String getCookies('; do
             grep -qF "$kept" ../../dist-r8/seeds.txt || { echo "::error::R8 removed or renamed: $kept"; exit 1; }
           done
+          # The notifications we send: the service, and whom it listens to.
+          unzip -p "$out" base/manifest/AndroidManifest.xml | grep -a 'com.google.firebase.MESSAGING_EVENT' > /dev/null
+          unzip -p "$out" base/resources.pb | grep -a 'gcm_defaultSenderId' > /dev/null
+          # No advertising identifier came with them.
+          if unzip -p "$out" base/manifest/AndroidManifest.xml | grep -a 'gms.permission.AD_ID' > /dev/null; then
+            echo '::error::an advertising identifier came with Firebase'; exit 1
+          fi
           unzip -p "$out" BUNDLE-METADATA/com.android.tools/r8.json > ../../dist-r8/r8.json
           ls -la ../../dist-r8
       - name: publish the unsigned bundle

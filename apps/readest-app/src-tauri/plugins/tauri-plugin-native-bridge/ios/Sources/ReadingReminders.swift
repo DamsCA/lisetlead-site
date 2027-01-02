@@ -16,7 +16,7 @@ class SetReadingRemindersArgs: Decodable {
 }
 
 /// The daily reading reminder of Lis et Lead, kept by the iPhone itself: no
-/// server and no Apple push. The page works out the next days
+/// server and no Apple push (those we send are PushMessages.swift). The page works out the next days
 /// (libs/ouiread/rappel.ts) and hands them over; iOS shows them at their time,
 /// on the phone's own clock, even when the app is closed. The Android half is
 /// ReadingReminders.kt.
@@ -109,6 +109,11 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    // One we sent: shown, without a sound that would cut the reading aloud.
+    if notification.request.trigger is UNPushNotificationTrigger {
+      completionHandler([.banner, .list])
+      return
+    }
     let always = notification.request.content.userInfo[ReadingReminders.alwaysKey] as? Bool
     completionHandler(always == true ? [.banner, .list, .sound] : [])
   }
@@ -117,7 +122,13 @@ final class ReadingReminders: NSObject, UNUserNotificationCenterDelegate {
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    if ReadingReminders.ids.contains(response.notification.request.identifier),
+    let request = response.notification.request
+    if request.trigger is UNPushNotificationTrigger,
+      response.actionIdentifier == UNNotificationDefaultActionIdentifier
+    {
+      PushMessages.shared.tapped(request.content.userInfo)
+      onTap?()
+    } else if ReadingReminders.ids.contains(request.identifier),
       response.actionIdentifier == UNNotificationDefaultActionIdentifier
     {
       lock.lock()
