@@ -195,6 +195,21 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         var pendingFolderPickerInvoke: Invoke? = null
         private var instance: NativeBridgePlugin? = null
         fun getInstance(): NativeBridgePlugin? = instance
+
+        /**
+         * Android had closed the app by itself and a tap on a notification opens it
+         * again: it comes as a new intent, before there is a page or a plugin to hear
+         * of it. Kept as the activity's own, which load() reads.
+         */
+        fun keepTap(activity: Activity, intent: Intent) {
+            if (instance == null && ReadingReminders.isTap(intent)) activity.intent = intent
+        }
+
+        /** An activity brought back with its first intent: that tap was answered long ago. */
+        fun forgetTap(intent: Intent) {
+            intent.removeExtra(ReadingReminders.EXTRA_OPENED)
+            intent.removeExtra(ReadingReminders.EXTRA_LINK)
+        }
     }
 
     override fun load(webView: WebView) {
