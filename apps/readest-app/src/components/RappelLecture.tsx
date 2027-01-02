@@ -7,7 +7,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
 import type { FinADire } from '@/utils/moisRappel';
 import { etatRappel, rafraichirRappel, replanifierRappel } from '@/utils/rappelAppli';
-import { demanderPage, pageAtteinte } from '@/utils/pageDemandee';
+import { demanderPage, pageAtteinte, pageDemandee, telephoneInterroge } from '@/utils/pageDemandee';
 import { lienDuPush, suivrePush } from '@/utils/pushAppli';
 import { RAPPEL_DU_MOIS, RAPPEL_TOUCHE } from '@/utils/rappelNatif';
 
@@ -30,14 +30,18 @@ export default function RappelLecture() {
     if (!isTauriAppPlatform()) return;
     let minuterie = 0;
     const verifier = async () => {
+      // Asked first: the library is waiting for it (useMoisDabord.ts).
+      const regard = lienDuPush().then((l) => {
+        if (l) demanderPage(l);
+        return l;
+      });
+      telephoneInterroge(regard);
+      const lien = await regard;
+      if (lien) routeur.push(lien);
       const rappel = await rafraichirRappel();
-      const lien = await lienDuPush();
       if (!rappel && !lien) return;
       mesurer('notif_ouverte');
-      if (lien) {
-        demanderPage(lien);
-        return routeur.push(lien);
-      }
+      if (lien) return;
       const page = MOIS_POSSIBLE ? (await import('@/utils/moisRappel')).pageDuRappel() : '/defi';
       demanderPage(page);
       routeur.push(page);
@@ -77,7 +81,13 @@ export default function RappelLecture() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => pageAtteinte(page), [page]);
+  useEffect(() => {
+    pageAtteinte(page);
+    // The month opened over the page a tap had asked for: that page, all the same.
+    const demandee = pageDemandee();
+    if (page === '/mois' && demandee && !demandee.startsWith('/library')) routeur.replace(demandee);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   // The month's page shows it by itself, with the button that stops it.
   const auMois = !!page?.startsWith('/mois');
