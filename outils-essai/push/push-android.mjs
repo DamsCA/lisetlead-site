@@ -67,7 +67,7 @@ const reseau = (oui) => { sh(`svc wifi ${oui ? 'enable' : 'disable'}`); sh(`svc 
 const page = async () => ((await ecran()).match(/\d+ \/ \d+/) || ['aucun'])[0];
 const ouvrir = async () => { sh(`am force-stop ${PKG}`); await dors(1500); sh(`am start -n ${ACT}`); await connecter(); await dors(5000); };
 const gms = () => sh('pidof com.google.android.gms.persistent').trim() + '/' + sh('pidof com.google.android.gms').trim();
-const calme = async () => { for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 25000 && Date.now() - t0 < 120000; await dors(3000)) { const p = gms(); if (p !== vu) { vu = p; t = Date.now(); } } };
+const calme = async () => { for (let vu = '', t = Date.now(), t0 = t; Date.now() - t < 50000 && Date.now() - t0 < 200000; await dors(3000)) { const p = gms(); if (p !== vu) { vu = p; t = Date.now(); } } };
 /** Fermee par le telephone ? La raison qu'il donne, et on rouvre. */
 const vivante = async (ou) => {
   if (sh(`pidof ${PKG}`).trim()) return true;
@@ -84,13 +84,17 @@ const envoyer = async (token, titre, lien = '/defi') => {
 };
 const invoquer = (c, a = {}) => js(`window.__TAURI_INTERNALS__.invoke('plugin:native-bridge|${c}', ${JSON.stringify(a)}).then(r=>JSON.stringify(r??null),e=>'REFUS '+String(e))`, 40000);
 const affichees = () => sh('dumpsys notification --noredact').split('NotificationRecord(').slice(1).filter((x) => x.includes(PKG));
+/** L'appli est bien celle qu'on voit. */
+const devant = () => sh('dumpsys activity activities').split('\n').some((x) => /topResumedActivity|mResumedActivity/.test(x) && x.includes(PKG));
 const affichee = (titre) => affichees().some((x) => x.includes(titre));
 const volet = async (titre) => { sh('cmd statusbar expand-notifications'); await dors(2500); sh('uiautomator dump /sdcard/v.xml'); const m = sh('cat /sdcard/v.xml').split('<node').find((x) => x.includes(titre)); return m && m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); };
 const appuyer = async (titre) => { const b = await volet(titre); photo(`volet-${titre.split(' ').pop()}`); if (!b) return note(`« ${titre} » dans le volet`, 'absente', false); sh(`input tap ${(b[0] + b[2]) >> 1} ${(b[1] + b[3]) >> 1}`); await dors(1500); };
 try {
   sh(`cmd locale set-app-locales ${PKG} --user 0 --locales fr-FR`); sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`); sh('logcat -G 8M'); await calme();
   await ouvrir(); await js("localStorage.setItem('lel-moi','1')");
-  const r = JSON.parse(await invoquer('push_token')); note("l'adresse donnee par Google", { type: r.type, longueur: r.token.length }, r.type === 'fcm' && /^[A-Za-z0-9_:-]{32,4096}$/.test(r.token));
+  // Sur un telephone neuf, les services de Google se mettent a jour, redemarrent et emportent l'appli : on la rouvre.
+  let dit = ''; for (let i = 0; i < 5; i++) { dit = await invoquer('push_token'); if (dit.startsWith('{') && sh(`pidof ${PKG}`).trim()) break; note(`adresse, essai ${i + 1}`, `${dit} ${sh(`pidof ${PKG}`).trim() || 'appli fermee'}`); await calme(); await ouvrir(); await js("localStorage.setItem('lel-moi','1')"); }
+  const r = JSON.parse(dit); note("l'adresse donnee par Google", { type: r.type, longueur: r.token.length }, r.type === 'fcm' && /^[A-Za-z0-9_:-]{32,4096}$/.test(r.token));
   if (!r.token) throw new Error('pas d adresse');
   // 1. Un lecteur qui n'a pas dit oui : rien, meme si le serveur se trompait.
   note('envoi sans accord', await envoyer(r.token, 'Essai zero')); await dors(12000); note('sans son accord, rien ne se montre', String(affichee('Essai zero')), !affichee('Essai zero'));
