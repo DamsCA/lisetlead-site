@@ -29,6 +29,10 @@ import java.util.Locale
  */
 internal object ReadingReminders {
     const val ACTION_FIRE = "com.readest.native_bridge.READING_REMINDER"
+
+    /** The intent of a tap on one of our notifications. */
+    fun isTap(intent: Intent) = intent.hasExtra(EXTRA_OPENED) || intent.hasExtra(EXTRA_LINK)
+
     const val EXTRA_OPENED = "com.readest.native_bridge.READING_REMINDER_OPENED"
 
     /** The page a notification we sent leads to. */
