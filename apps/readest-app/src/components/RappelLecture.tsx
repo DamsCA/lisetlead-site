@@ -7,6 +7,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
 import type { FinADire } from '@/utils/moisRappel';
 import { etatRappel, rafraichirRappel, replanifierRappel } from '@/utils/rappelAppli';
+import { demanderPage, pageAtteinte } from '@/utils/pageDemandee';
 import { lienDuPush, suivrePush } from '@/utils/pushAppli';
 import { RAPPEL_DU_MOIS, RAPPEL_TOUCHE } from '@/utils/rappelNatif';
 
@@ -33,8 +34,12 @@ export default function RappelLecture() {
       const lien = await lienDuPush();
       if (!rappel && !lien) return;
       mesurer('notif_ouverte');
-      if (lien) return routeur.push(lien);
+      if (lien) {
+        demanderPage(lien);
+        return routeur.push(lien);
+      }
       const page = MOIS_POSSIBLE ? (await import('@/utils/moisRappel')).pageDuRappel() : '/defi';
+      demanderPage(page);
       routeur.push(page);
       // Already on the month's page, nothing would move.
       if (page === '/mois') window.dispatchEvent(new Event(RAPPEL_DU_MOIS));
@@ -71,6 +76,8 @@ export default function RappelLecture() {
     // The router is stable; once per page is enough.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => pageAtteinte(page), [page]);
 
   // The month's page shows it by itself, with the button that stops it.
   const auMois = !!page?.startsWith('/mois');
