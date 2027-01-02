@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
 import { PostgrestError } from '@supabase/supabase-js';
 import { createSupabaseClient } from '@/utils/supabase';
-import { giveWelcomeGift } from '@/libs/ouiread/welcomeGift';
+import { giveWelcomeGift, waitForGiftOnItsWay } from '@/libs/ouiread/welcomeGift';
 import { BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
 import { transformBookNoteToDB } from '@/utils/transform';
@@ -239,7 +239,7 @@ export async function GET(req: NextRequest) {
       // Ouiread: an empty library on a first pull gets the welcome book, once
       // per account (see libs/ouiread/welcomeGift.ts).
       if (!errors['books'] && results.books?.length === 0 && since.getTime() < 1000) {
-        const giftHash = await giveWelcomeGift(user.id);
+        const giftHash = (await giveWelcomeGift(user.id)) ?? (await waitForGiftOnItsWay(user.id));
         if (giftHash) {
           await queryTables('books').catch((err) => (errors['books'] = err));
           // Tells the client the book was given just now, so it can play the

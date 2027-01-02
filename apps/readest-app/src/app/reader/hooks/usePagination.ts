@@ -506,7 +506,7 @@ export const usePagination = (
   ]);
 
   // The book turn takes the finger (utils/pageTurn.ts): drawn across the page,
-  // it folds the page along; let go past a third of the way, or flung, the
+  // it carries the page along; let go past a third of the way, or flung, the
   // page turns, else it lies back. While a page is still turning, a swipe
   // turns the next one as it lifts.
   const pageDragRef = useRef<{
@@ -528,7 +528,7 @@ export const usePagination = (
       const view = viewRef.current;
       const viewSettings = getViewSettings(bookKey);
       if (!view || !viewSettings) return false;
-      // Touches come in screen coordinates; the fold is drawn in the page's.
+      // Touches come in screen coordinates; the sheet moves in the page's.
       const rect = view.getBoundingClientRect();
       const local = (touch: { screenX: number; screenY: number }) => ({
         x: touch.screenX - (window.screenX || 0) - rect.left,

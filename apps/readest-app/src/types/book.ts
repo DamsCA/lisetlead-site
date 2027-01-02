@@ -319,6 +319,10 @@ export interface TTSConfig {
   ttsVoice: string;
   ttsLocation: string;
   showTTSBar: boolean;
+  /** When the listening stops by itself: 0 never, -1 at the chapter's end, else minutes. */
+  ttsSleepTimer: number;
+  /** The last number of minutes the reader chose for it. */
+  ttsSleepMinutes: number;
   ttsHighlightOptions: TTSHighlightOptions;
   ttsHighlightGranularity: TTSHighlightGranularity;
   ttsMediaMetadata: TTSMediaMetadataMode;

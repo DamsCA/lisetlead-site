@@ -210,3 +210,118 @@ describe('single-tap opens image gallery / table zoom in reflowable books (#4584
     expect(types).not.toContain('iframe-open-media');
   });
 });
+
+describe('late finger positions', () => {
+  const touch = (type: string, timeStamp: number) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    return event;
+  };
+
+  // Chrome delivers the last position of a swipe after the next one began: the
+  // page leapt to where the finger had been (1 Jan 2027).
+  test('a position older than the latest touch reaches nobody', async () => {
+    vi.resetModules();
+    const { dropLateTouchMoves } = await importHandlers();
+    const doc = document.implementation.createHTMLDocument('chapter');
+    const word = doc.body.appendChild(doc.createElement('p'));
+    // The paginator listens first, as the chapter loads.
+    const seen: number[] = [];
+    doc.addEventListener('touchmove', (e) => seen.push(e.timeStamp));
+    dropLateTouchMoves(doc);
+    word.dispatchEvent(touch('touchstart', 100));
+    word.dispatchEvent(touch('touchmove', 110));
+    word.dispatchEvent(touch('touchstart', 200));
+    word.dispatchEvent(touch('touchmove', 130));
+    word.dispatchEvent(touch('touchmove', 200));
+    word.dispatchEvent(touch('touchmove', 216));
+    expect(seen).toEqual([110, 200, 216]);
+  });
+
+  test('also when the next gesture begins in another chapter', async () => {
+    vi.resetModules();
+    const { dropLateTouchMoves } = await importHandlers();
+    const [before, after] = ['before', 'after'].map((title) => {
+      const doc = document.implementation.createHTMLDocument(title);
+      dropLateTouchMoves(doc);
+      return doc;
+    }) as [Document, Document];
+    const seen: number[] = [];
+    before.addEventListener('touchmove', (e) => seen.push(e.timeStamp));
+    after.addEventListener('touchmove', (e) => seen.push(e.timeStamp));
+    before.body.dispatchEvent(touch('touchstart', 100));
+    after.body.dispatchEvent(touch('touchstart', 300));
+    before.body.dispatchEvent(touch('touchmove', 180));
+    after.body.dispatchEvent(touch('touchmove', 320));
+    expect(seen).toEqual([320]);
+  });
+});
+
+describe('a long press on a picture', () => {
+  let postSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    document.documentElement.classList.remove('lel-turning');
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const finger = (type: string, x = 300) =>
+    Object.assign(new Event(type, { bubbles: true }), { touches: [{ clientX: x, clientY: 400 }] });
+
+  const pressedPicture = async () => {
+    const { addLongPressListeners } = await importHandlers();
+    const doc = document.implementation.createHTMLDocument();
+    const img = doc.body.appendChild(doc.createElement('img'));
+    addLongPressListeners('book-1', doc);
+    img.dispatchEvent(finger('touchstart'));
+    return img;
+  };
+
+  test('opens it in the viewer', async () => {
+    await pressedPicture();
+    vi.advanceTimersByTime(600);
+    expect(postedTypes(postSpy)).toEqual(['iframe-open-media']);
+  });
+
+  test('leaves it in its page when the finger moved, even told late', async () => {
+    const img = await pressedPicture();
+    vi.advanceTimersByTime(505);
+    img.dispatchEvent(finger('touchmove', 280));
+    vi.advanceTimersByTime(600);
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
+  test('counts again when the phone stood still, and hears the finger first', async () => {
+    const clock = performance.now.bind(performance);
+    let stood = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock() + stood);
+    const img = await pressedPicture();
+    stood = 800;
+    vi.advanceTimersByTime(560);
+    expect(postSpy).not.toHaveBeenCalled();
+    img.dispatchEvent(finger('touchmove', 280));
+    vi.advanceTimersByTime(2000);
+    expect(postSpy).not.toHaveBeenCalled();
+
+    // The finger has not moved: it is a long press all the same.
+    img.dispatchEvent(finger('touchstart'));
+    stood = 1600;
+    vi.advanceTimersByTime(1200);
+    expect(postedTypes(postSpy)).toEqual(['iframe-open-media']);
+  });
+
+  test('leaves it in its page when the finger is turning that page', async () => {
+    await pressedPicture();
+    vi.advanceTimersByTime(100);
+    document.documentElement.classList.add('lel-turning');
+    vi.advanceTimersByTime(600);
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+});

@@ -1,6 +1,5 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
-import { RiEditLine, RiDeleteBin7Line } from 'react-icons/ri';
 import { MdDragIndicator } from 'react-icons/md';
 import {
   DndContext,
@@ -30,7 +29,9 @@ import { useProofreadStore, validateReplacementRulePattern } from '@/store/proof
 import { ProofreadRule, ProofreadScope } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import Dialog from '@/components/Dialog';
-import { SectionTitle } from '@/components/settings/primitives';
+import { IconEdit, IconNext, IconTrash } from '@/components/icons/lisetlead';
+import { SectionTitle, SettingsSelect } from '@/components/settings/primitives';
+import { Card, RoundButton } from './parts';
 
 const dialogId = 'proofread_rules_window';
 
@@ -63,6 +64,20 @@ const restrictToParentElement: Modifier = ({ containerNodeRect, draggingNodeRect
 };
 
 const dragModifiers: Modifier[] = [restrictToVerticalAxis, restrictToParentElement];
+
+/** These labels also stand before a value elsewhere: here, no colon. */
+const bare = (label: string) => label.replace(/\s*:$/, '');
+
+const FIELD = clsx(
+  'h-11 w-full min-w-0 rounded-full px-4 text-base focus:outline-none',
+  'bg-base-content/[0.06] placeholder:text-base-content/50 focus:ring-2 focus:ring-[#e8c06a]',
+  'eink:border eink:border-base-content disabled:opacity-60',
+);
+
+const GOLD = clsx(
+  'eink:bg-base-content eink:text-base-100 h-11 rounded-full px-5 text-[15px] font-semibold',
+  'bg-[#e8c06a] text-[#101728] transition-transform active:scale-95 disabled:opacity-40',
+);
 
 const RuleItem: React.FC<{
   rule: ProofreadRule;
@@ -98,92 +113,74 @@ const RuleItem: React.FC<{
   if (isEditing) {
     return (
       <div className='flex flex-col gap-3 p-3'>
-        <div className='flex flex-col gap-1.5'>
-          <label className='text-base-content/70 text-xs font-medium'>{_('Selected text:')}</label>
-          <input
-            className='input input-sm bg-base-200 text-sm opacity-60'
-            value={editingData.pattern}
-            disabled
-          />
-        </div>
-
-        <div className='flex flex-col gap-1.5'>
-          <label className='text-base-content/70 text-xs font-medium'>{_('Replace with:')}</label>
-          <input
-            className='input input-sm text-sm'
-            value={editingData.replacement}
-            onChange={(e) => onEditChange('replacement', e.target.value)}
-          />
-        </div>
-
-        <div className='mt-1 flex gap-2'>
-          <button className='btn btn-primary btn-sm flex-1' onClick={onSave}>
-            {_('Save')}
-          </button>
-          <button className='btn btn-sm flex-1' onClick={onCancel}>
+        <input
+          aria-label={_('Selected text:')}
+          className={FIELD}
+          value={editingData.pattern}
+          disabled
+        />
+        <input
+          aria-label={_('Replace with:')}
+          placeholder={_('Replace with...')}
+          className={FIELD}
+          value={editingData.replacement}
+          onChange={(e) => onEditChange('replacement', e.target.value)}
+        />
+        <div className='grid grid-cols-2 gap-2'>
+          <button
+            type='button'
+            className='bg-base-content/[0.07] eink:border eink:border-base-content h-11 rounded-full text-[15px] font-medium active:scale-95'
+            onClick={onCancel}
+          >
             {_('Cancel')}
+          </button>
+          <button type='button' className={GOLD} onClick={onSave}>
+            {_('Save')}
           </button>
         </div>
       </div>
     );
   }
 
+  const isHere = scope === 'selection';
+  const details = [
+    !isHere &&
+      (scope === 'book' ? _('All occurrences in this book') : _('All occurrences in your library')),
+    rule.caseSensitive !== false && bare(_('Case sensitive:')),
+    rule.onlyForTTS === true && bare(_('Only for TTS:')),
+  ].filter(Boolean);
+
   return (
-    <div className='relative flex items-start justify-between gap-3 p-3'>
-      <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
-        <div className='break-words pe-20 text-base font-medium leading-snug'>{rule.pattern}</div>
-        <div className='text-base-content/70 break-words text-sm'>
-          <span className='text-base-content/80 mr-1.5 text-xs font-medium'>
-            {_('Replace with:')}
-          </span>
-          <span className='text-base-content/90 text-xs'>{"'" + rule.replacement + "'"}</span>
-        </div>
-        <div className='text-base-content/60 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs'>
-          <span className='inline-flex items-center gap-1'>
-            <span className='text-base-content/50'>{_('Scope:')}</span>
-            <span
-              role='none'
-              className={clsx(
-                'text-base-content/70 font-medium',
-                scope === 'selection' && 'cursor-pointer text-blue-400 hover:text-blue-500',
-              )}
-              onClick={scope === 'selection' ? navigateToSelection : undefined}
-            >
-              {scope === 'selection' ? _('Selection') : scope === 'book' ? _('Book') : _('Library')}
-            </span>
-          </span>
-          <span className='text-base-content/30'>•</span>
-          <span className='inline-flex items-center gap-1'>
-            <span className='text-base-content/50'>{_('Case sensitive:')}</span>
-            <span className='text-base-content/70 font-medium'>
-              {rule.caseSensitive !== false ? _('Yes') : _('No')}
-            </span>
-          </span>
-          <span className='text-base-content/30'>•</span>
-          <span className='inline-flex items-center gap-1'>
-            <span className='text-base-content/50'>{_('Only for TTS:')}</span>
-            <span className='text-base-content/70 font-medium'>
-              {rule.onlyForTTS === true ? _('Yes') : _('No')}
-            </span>
-          </span>
-        </div>
+    <div className='flex items-center gap-1 py-1.5 pe-1.5'>
+      <div className='min-w-0 flex-1 py-1'>
+        <p className='break-words text-[15px] leading-snug'>
+          <span className='opacity-65'>{rule.pattern}</span>
+          <IconNext
+            size={14}
+            aria-hidden='true'
+            className='mx-1.5 inline-block align-[-2px] opacity-60 rtl:-scale-x-100'
+          />
+          <span className='font-semibold'>{rule.replacement}</span>
+        </p>
+        {details.length > 0 && (
+          <p className='mt-0.5 text-[13px] leading-snug opacity-65'>{details.join(' · ')}</p>
+        )}
+        {isHere && rule.cfi && (
+          <button
+            type='button'
+            className='lel-accent-text mt-0.5 min-h-8 text-[13px] font-medium'
+            onClick={navigateToSelection}
+          >
+            {_('See it in the book')}
+          </button>
+        )}
       </div>
-      <div className='absolute right-2 top-2 flex items-center gap-1'>
-        <button
-          className='btn btn-ghost btn-sm h-8 w-8 p-0'
-          onClick={onEdit}
-          aria-label={_('Edit')}
-        >
-          <RiEditLine className='h-4 w-4' />
-        </button>
-        <button
-          className='btn btn-ghost btn-sm h-8 w-8 p-0'
-          onClick={onDelete}
-          aria-label={_('Delete')}
-        >
-          <RiDeleteBin7Line className='h-4 w-4' />
-        </button>
-      </div>
+      <RoundButton label={_('Edit')} onClick={onEdit}>
+        <IconEdit size={20} className='opacity-75' />
+      </RoundButton>
+      <RoundButton label={_('Delete')} onClick={onDelete}>
+        <IconTrash size={20} className='opacity-75' />
+      </RoundButton>
     </div>
   );
 };
@@ -207,8 +204,8 @@ const SortableRuleItem: React.FC<React.ComponentProps<typeof RuleItem>> = (props
       ref={setNodeRef}
       style={style}
       className={clsx(
-        'card eink-bordered border-base-200 bg-base-100 border transition-colors',
-        isDragging ? 'z-10 shadow-md' : 'hover:border-base-300',
+        'eink:border eink:border-base-content bg-base-content/[0.045] rounded-2xl',
+        isDragging && 'z-10 shadow-md',
       )}
     >
       <div className='flex items-stretch'>
@@ -216,7 +213,7 @@ const SortableRuleItem: React.FC<React.ComponentProps<typeof RuleItem>> = (props
           <button
             type='button'
             className={clsx(
-              'touch-target text-base-content/35 hover:text-base-content/70 flex w-7 shrink-0',
+              'text-base-content/45 hover:text-base-content/75 flex w-10 shrink-0',
               'cursor-grab touch-none items-center justify-center active:cursor-grabbing',
             )}
             aria-label={_('Drag to reorder')}
@@ -224,7 +221,7 @@ const SortableRuleItem: React.FC<React.ComponentProps<typeof RuleItem>> = (props
             {...attributes}
             {...listeners}
           >
-            <MdDragIndicator className='h-4 w-4' />
+            <MdDragIndicator size={20} />
           </button>
         )}
         <div className='min-w-0 flex-1'>
@@ -423,9 +420,9 @@ export const ProofreadRulesManager: React.FC = () => {
     <div className='flex flex-col gap-2'>
       <SectionTitle>{title}</SectionTitle>
       {rules.length === 0 ? (
-        <div className='border-base-300 bg-base-200/30 rounded-xl border border-dashed p-6 text-center'>
-          <p className='text-base-content/50 text-sm'>{emptyMessage}</p>
-        </div>
+        <Card>
+          <p className='text-center text-[15px] opacity-65'>{emptyMessage}</p>
+        </Card>
       ) : (
         <DndContext
           sensors={sensors}
@@ -475,19 +472,19 @@ export const ProofreadRulesManager: React.FC = () => {
       contentClassName='!px-0 min-h-0'
     >
       {isOpen && (
-        <div className='flex flex-col gap-6 p-4 sm:p-6'>
+        <div className='flex flex-col gap-6 px-4 pb-6 pt-2 sm:px-6'>
           <div className='flex flex-col gap-2'>
             <SectionTitle>{_('Add Rule')}</SectionTitle>
-            <div className='card eink-bordered border-base-200 bg-base-100 gap-3 border p-4'>
+            <Card className='flex flex-col gap-3 !p-3'>
               <input
-                className='input input-bordered eink-bordered h-11 w-full text-sm focus:outline-none'
+                className={FIELD}
                 placeholder={_('Find...')}
                 spellCheck='false'
                 value={addPattern}
                 onChange={(e) => setAddPattern(e.target.value)}
               />
               <input
-                className='input input-bordered eink-bordered h-11 w-full text-sm focus:outline-none'
+                className={FIELD}
                 placeholder={_('Replace with...')}
                 spellCheck='false'
                 value={addReplacement}
@@ -496,49 +493,52 @@ export const ProofreadRulesManager: React.FC = () => {
                   if (e.key === 'Enter') handleAddRule();
                 }}
               />
-              <div className='flex flex-wrap items-center gap-x-5 gap-y-3 pt-0.5'>
-                <label className='flex items-center gap-2'>
-                  <span className='text-base-content/70 text-sm'>{_('Scope:')}</span>
-                  <select
-                    className='select select-sm select-bordered eink-bordered min-h-9 h-9'
+              <div className='px-1'>
+                <div className='flex min-h-12 items-center justify-between gap-3'>
+                  <span className='shrink-0 text-[15px]'>{bare(_('Scope:'))}</span>
+                  <SettingsSelect
+                    ariaLabel={_('Scope:')}
                     value={addScope}
                     onChange={(e) =>
                       setAddScope(e.target.value as Exclude<ProofreadScope, 'selection'>)
                     }
+                    options={[
+                      { value: 'book', label: _('All occurrences in this book') },
+                      { value: 'library', label: _('All occurrences in your library') },
+                    ]}
+                  />
+                </div>
+                {[
+                  {
+                    label: _('Case sensitive:'),
+                    checked: addCaseSensitive,
+                    onChange: setAddCaseSensitive,
+                  },
+                  { label: _('Regex:'), checked: addIsRegex, onChange: setAddIsRegex },
+                ].map(({ label, checked, onChange }) => (
+                  <label
+                    key={label}
+                    className='border-base-content/[0.07] flex min-h-12 cursor-pointer items-center justify-between gap-3 border-t'
                   >
-                    <option value='book'>{_('Book')}</option>
-                    <option value='library'>{_('Library')}</option>
-                  </select>
-                </label>
-                <label className='flex cursor-pointer items-center gap-2'>
-                  <span className='text-base-content/70 text-sm'>{_('Regex:')}</span>
-                  <input
-                    type='checkbox'
-                    className='toggle toggle-sm'
-                    checked={addIsRegex}
-                    onChange={(e) => setAddIsRegex(e.target.checked)}
-                  />
-                </label>
-                <label className='flex cursor-pointer items-center gap-2'>
-                  <span className='text-base-content/70 text-sm'>{_('Case sensitive:')}</span>
-                  <input
-                    type='checkbox'
-                    className='toggle toggle-sm'
-                    checked={addCaseSensitive}
-                    onChange={(e) => setAddCaseSensitive(e.target.checked)}
-                  />
-                </label>
+                    <span className='text-[15px] leading-snug'>{bare(label)}</span>
+                    <input
+                      type='checkbox'
+                      className='toggle shrink-0'
+                      checked={checked}
+                      onChange={(e) => onChange(e.target.checked)}
+                    />
+                  </label>
+                ))}
               </div>
-              <div className='border-base-200 mt-1 flex justify-end border-t pt-3'>
-                <button
-                  className='btn btn-contrast h-10 min-h-10 rounded-lg px-5 text-sm font-medium disabled:opacity-40'
-                  onClick={handleAddRule}
-                  disabled={!addPattern.trim()}
-                >
-                  {_('Add Rule')}
-                </button>
-              </div>
-            </div>
+              <button
+                type='button'
+                className={GOLD}
+                onClick={handleAddRule}
+                disabled={!addPattern.trim()}
+              >
+                {_('Add Rule')}
+              </button>
+            </Card>
           </div>
           {renderRuleList(
             singleRules,
@@ -552,7 +552,6 @@ export const ProofreadRulesManager: React.FC = () => {
             _('Book Specific Rules'),
             _('No book-level replacement rules'),
           )}
-          <div className='p-1'></div>
         </div>
       )}
     </Dialog>

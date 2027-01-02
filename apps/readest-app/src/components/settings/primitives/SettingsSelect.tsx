@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import React from 'react';
 import { MdArrowDropDown } from 'react-icons/md';
 
@@ -16,15 +17,12 @@ interface SettingsSelectProps {
 }
 
 /**
- * Chromeless trailing-edge select for use inside `<SettingsRow>` /
- * `<BoxedList>`. Renders the daisyui `<select>` element with all chrome
- * suppressed (`!border-0 !bg-transparent !bg-none focus:!outline-none ...`)
- * plus a real `<MdArrowDropDown>` icon at the cell's trailing edge so the
- * chevron lands at the same X as toggles in adjacent rows.
+ * The choice of a settings row: its value, then the arrow, on the trailing edge.
  *
- * Hover / focus state is signaled by a wrapper bg-shift
- * (`hover:bg-base-200/60 focus-within:bg-base-200/60`) — no rings, per
- * DESIGN.md §5's "Why no ring?" rule.
+ * The phone's own list opens from a `<select>` laid over them, invisible. Shown,
+ * a select is as wide as its longest option: « Français » went under its label
+ * for want of room, and « IA (traduction naturelle) » ran off the screen (28 Dec
+ * 2026). This one takes the width of what is chosen, and shortens it at worst.
  */
 const SettingsSelect: React.FC<SettingsSelectProps> = ({
   value,
@@ -33,18 +31,30 @@ const SettingsSelect: React.FC<SettingsSelectProps> = ({
   disabled,
   ariaLabel,
 }) => {
+  const chosen = options.find((opt) => opt.value === value) ?? options[0];
   return (
-    <div className='ms-auto flex max-w-full items-center rounded-md focus-within:bg-transparent hover:bg-transparent'>
+    <div
+      className={clsx(
+        'relative ms-auto flex h-9 min-w-0 max-w-full items-center rounded-lg ps-2',
+        'focus-within:bg-base-content/[0.06]',
+        disabled && 'opacity-50',
+      )}
+    >
+      <span aria-hidden='true' className='min-w-0 truncate'>
+        {chosen?.label}
+      </span>
+      <MdArrowDropDown
+        aria-hidden='true'
+        className='text-base-content/55 -me-1 h-5 w-5 flex-shrink-0'
+      />
       <select
         value={value}
         onChange={onChange}
         onKeyDown={(e) => e.stopPropagation()}
         disabled={disabled}
         aria-label={ariaLabel}
-        className='select settings-content h-9 min-w-0 cursor-pointer !appearance-none text-ellipsis !border-0 !bg-transparent !bg-none !pe-1 !ps-2 text-end focus:!border-0 focus:!shadow-none focus:!outline-none focus:!ring-0'
-        style={{
-          textAlignLast: 'end',
-        }}
+        // 16 px: under that, Safari zooms the page on a select.
+        className='absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0 disabled:cursor-not-allowed'
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value} disabled={opt.disabled}>
@@ -52,10 +62,6 @@ const SettingsSelect: React.FC<SettingsSelectProps> = ({
           </option>
         ))}
       </select>
-      <MdArrowDropDown
-        aria-hidden='true'
-        className='text-base-content/55 pointer-events-none h-5 w-5 flex-shrink-0'
-      />
     </div>
   );
 };

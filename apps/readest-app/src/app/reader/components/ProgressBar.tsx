@@ -48,6 +48,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
 
   const showDoubleBorder = viewSettings.vertical && viewSettings.doubleBorder;
   const isVertical = viewSettings.vertical;
+  // The player stands where this line is, with a line of its own.
+  const ttsEnabled = useReaderStore((s) => !!s.viewStates[bookKey]?.ttsEnabled);
+  const behindPlayer = ttsEnabled && viewSettings.showTTSBar && !isVertical;
   const isEink = viewSettings.isEink;
   const { progressStyle: readingProgressStyle } = viewSettings;
 
@@ -226,6 +229,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         isEink ? 'text-sm font-normal' : 'text-neutral-content text-xs font-extralight',
         isVertical ? 'writing-vertical-rl' : 'w-full',
         isMobile ? 'pointer-events-auto' : 'pointer-events-none',
+        behindPlayer && 'invisible',
       )}
       onClick={() => {
         if (eventDispatcher.dispatchSync('iframe-single-click')) return;

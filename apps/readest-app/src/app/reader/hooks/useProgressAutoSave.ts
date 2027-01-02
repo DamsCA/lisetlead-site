@@ -86,7 +86,8 @@ export const useProgressAutoSave = (bookKey: string) => {
   useEffect(() => {
     const flushNow = () => {
       saveBookConfig.cancel();
-      void persistRef.current();
+      // The shelf again once the position is written: it has the new percentage only then.
+      void persistRef.current().then(flushPendingLibrarySave);
       void flushPendingLibrarySave();
     };
     const onVisibility = () => {

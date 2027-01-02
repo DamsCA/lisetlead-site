@@ -26,11 +26,8 @@ import { useAutoFocus } from '@/hooks/useAutoFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import CatalogueLisEtLead from './CatalogueLisEtLead';
-import DefiBandeau from './DefiBandeau';
-import { CarteMois } from './moisEnTete';
 import {
   createBookFilter,
   createBookGroups,
@@ -63,17 +60,8 @@ import ShareBookDialog from './ShareBookDialog';
 import { useAuth } from '@/context/AuthContext';
 import GroupingModal from './GroupingModal';
 import SetStatusAlert from './SetStatusAlert';
-import ContinueReadingCard from './ContinueReadingCard';
 import LibraryFilterChips from './LibraryFilterChips';
-import { LIBRARY_TAB_BAR_HEIGHT } from './LibraryTabBar';
-import { useOpenBook } from '../hooks/useOpenBook';
-import { requestListenOnOpen } from '@/utils/listenOnOpen';
-import {
-  ensureLibraryFilter,
-  getContinueReadingBook,
-  LibraryFilter,
-  matchesLibraryFilter,
-} from '../utils/continueReading';
+import { ensureLibraryFilter, LibraryFilter, matchesLibraryFilter } from '../utils/continueReading';
 
 interface BookshelfProps {
   libraryBooks: Book[];
@@ -104,17 +92,15 @@ interface BookshelfProps {
 type BookshelfListContext = {
   autoColumns: boolean;
   fixedColumns: number;
-  // Scrolls with the books: the "Continue reading" card and the filter chips.
+  // Scrolls with the books: the filter, while one is on.
   header: React.ReactNode;
   // Under the books: the Lis et Lead library, for Plus readers (28 Nov 2026).
   footer: React.ReactNode;
-  // Room left under the last row (the phone's tab bar sits there).
-  footerHeight: number;
 };
 
 const BOOKSHELF_GRID_CLASSES =
-  'bookshelf-items transform-wrapper grid gap-x-3 px-4 sm:gap-x-0 sm:px-2 ' +
-  'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8';
+  'bookshelf-items transform-wrapper grid gap-x-3.5 gap-y-3 px-5 min-[700px]:gap-x-6 min-[700px]:px-10 ' +
+  'grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9';
 
 const BOOKSHELF_LIST_CLASSES = 'bookshelf-items transform-wrapper flex flex-col';
 
@@ -152,7 +138,8 @@ const BookshelfHeader = ({ context }: { context?: BookshelfListContext }) => <>{
 const BookshelfFooter = ({ context }: { context?: BookshelfListContext }) => (
   <>
     {context?.footer}
-    <div style={{ height: context?.footerHeight ?? 34 }} />
+    {/* The bar at the bottom of the library stands over the last row. */}
+    <div style={{ height: 'calc(var(--lel-barre, 96px) + 24px)' }} />
   </>
 );
 
@@ -217,7 +204,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
   const abortDeletionRef = useRef(false);
   const isImportingBook = useRef(false);
-  const iconSize15 = useResponsiveSize(15);
   const autofocusRef = useAutoFocus<HTMLDivElement>();
   useSpatialNavigation(autofocusRef);
 
@@ -701,42 +687,21 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // last book; list mode doesn't have an import tile.
   const gridTotalCount = hasItems ? sortedBookshelfItems.length + 1 : 0;
 
-  const openBook = useOpenBook(handleBookDownload, setLoading);
-  const continueBook = useMemo(() => getContinueReadingBook(libraryBooks), [libraryBooks]);
-  const showShelfHeader = !isSelectMode;
-  const listenToBook = useCallback(
-    (book: Book) => {
-      requestListenOnOpen(book.hash);
-      openBook(book);
-    },
-    [openBook],
-  );
   const handleFilterChange = useCallback(
-    (value: LibraryFilter) => updateUrlParams({ filter: value === 'all' ? null : value }),
+    // Written even for « Tous »: see handleLibraryNavigation in page.tsx for the empty address.
+    (value: LibraryFilter) => updateUrlParams({ filter: value }),
     [updateUrlParams],
   );
   const shelfHeader = useMemo(
     () =>
-      showShelfHeader ? (
-        <>
-          {CarteMois && !groupId && !queryTerm && filter === 'all' && <CarteMois />}
-          {!groupId && !queryTerm && filter === 'all' && <DefiBandeau />}
-          {continueBook && !groupId && !queryTerm && filter === 'all' && (
-            <ContinueReadingCard book={continueBook} onOpen={openBook} onListen={listenToBook} />
-          )}
-          <LibraryFilterChips filter={filter} onChange={handleFilterChange} />
-        </>
+      !isSelectMode && filter !== 'all' ? (
+        <LibraryFilterChips
+          filter={filter}
+          onChange={handleFilterChange}
+          className='px-5 pb-3 pt-1 min-[700px]:px-10'
+        />
       ) : null,
-    [
-      showShelfHeader,
-      continueBook,
-      groupId,
-      queryTerm,
-      filter,
-      openBook,
-      listenToBook,
-      handleFilterChange,
-    ],
+    [isSelectMode, filter, handleFilterChange],
   );
 
   const listContext = useMemo<BookshelfListContext>(
@@ -745,44 +710,25 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       fixedColumns: settings.libraryColumns,
       header: shelfHeader,
       footer: isSelectMode ? null : <CatalogueLisEtLead />,
-      footerHeight: appService?.isMobile
-        ? LIBRARY_TAB_BAR_HEIGHT + (safeAreaInsets?.bottom ?? 0) + 24
-        : 34,
     }),
-    [
-      settings.libraryAutoColumns,
-      settings.libraryColumns,
-      shelfHeader,
-      isSelectMode,
-      appService?.isMobile,
-      safeAreaInsets?.bottom,
-    ],
+    [settings.libraryAutoColumns, settings.libraryColumns, shelfHeader, isSelectMode],
   );
 
   const renderBookshelfItem = useCallback(
     (index: number) => {
       if (isGridMode && index === sortedBookshelfItems.length) {
         return (
-          <div
-            className={clsx('bookshelf-import-item mx-0 my-1.5 sm:mx-3 sm:my-3')}
-            style={
-              coverFit === 'fit'
-                ? { display: 'flex', paddingBottom: `${iconSize15 + 24}px` }
-                : undefined
-            }
-          >
+          <div className='bookshelf-import-item py-1.5'>
             <button
+              type='button'
               aria-label={_('Import Books')}
               className={clsx(
-                'bookitem-main bg-base-100 hover:bg-base-300/50 rounded-3xl',
-                'flex items-center justify-center',
-                'aspect-[28/41] w-full',
+                'bookitem-main border-base-content/25 text-base-content/60 hover:bg-base-content/5',
+                'flex aspect-[5/8] w-full items-center justify-center rounded-[4px_9px_9px_4px] border-2 border-dashed',
               )}
               onClick={handleImportBooks}
             >
-              <div className='flex items-center justify-center'>
-                <PiPlus className='size-10' color='gray' />
-              </div>
+              <PiPlus className='size-7' aria-hidden='true' />
             </button>
           </div>
         );
@@ -823,7 +769,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       coverFit,
       isSelectMode,
       booksTransferProgress,
-      iconSize15,
       handleImportBooks,
       toggleSelection,
       handleBookUpload,

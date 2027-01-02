@@ -30,6 +30,7 @@ const cherche = (): Record<string, unknown> => {
     };
   return {
     eq: garde('eq'),
+    neq: garde('neq'),
     gt: garde('gt'),
     maybeSingle: async () => ({ data: ligne, error: lecture }),
     // Awaited as it is: every row.
@@ -55,6 +56,10 @@ vi.mock('@/utils/supabase', () => ({
     },
   }),
 }));
+
+/** The welcome books, asked for a subscriber who may never have opened the library. */
+const livresDonnes = vi.hoisted(() => vi.fn(async (_compte: string) => ({})));
+vi.mock('@/libs/ouiread/welcomeGift', () => ({ giveBooksToNewAccount: livresDonnes }));
 
 import { GET, POST } from '@/app/api/store/verify/route';
 
@@ -353,9 +358,12 @@ describe('the free trial an account is in', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ essai: { boutique: 'ios', fin, arrete } });
     }
-    expect(filtres.slice(0, 3)).toEqual([
+    expect(livresDonnes).toHaveBeenCalledWith(moi);
+    expect(filtres.slice(0, 4)).toEqual([
       ['eq', 'user_id', moi],
       ['eq', 'status', 'active'],
+      // A month won at the reading challenge: no store is asked about it.
+      ['neq', 'product_id', 'defi.mois'],
       ['gt', 'expires_at', expect.stringMatching(/^20\d\d-/)],
     ]);
     expect(enregistre).not.toHaveBeenCalled();

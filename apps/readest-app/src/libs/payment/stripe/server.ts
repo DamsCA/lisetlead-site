@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { UserPlan } from '@/types/quota';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { PaymentStatus, StripePaymentData, StripeProductMetadata } from '@/types/payment';
+import { PRODUIT_GAGNE } from '@/libs/ouiread/moisGagne';
 import { updateUserStorage } from '../storage';
 
 let stripe: Stripe | null;
@@ -127,7 +128,9 @@ export const etatEssai = async (userId: string): Promise<EtatEssai> => {
     supabase
       .from('store_subscriptions')
       .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId),
+      .eq('user_id', userId)
+      // A month won at the reading challenge takes no trial away.
+      .neq('product_id', PRODUIT_GAGNE),
     supabase.from('customers').select('stripe_customer_id').eq('user_id', userId).maybeSingle(),
   ]);
   if (site.error || boutiques.error || client.error) return { essai: false, finEssai: null };

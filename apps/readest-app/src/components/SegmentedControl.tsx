@@ -54,7 +54,7 @@ const SegmentedControl = <T extends string | number>({
       role='radiogroup'
       aria-label={ariaLabel}
       className={clsx(
-        'bg-base-300/60 rounded-lg p-0.5',
+        'bg-base-content/[0.07] rounded-lg p-0.5',
         fullWidth ? 'flex w-full' : 'inline-flex',
         className,
       )}
@@ -69,6 +69,7 @@ const SegmentedControl = <T extends string | number>({
             role='radio'
             aria-checked={selected}
             aria-label={option.ariaLabel}
+            title={option.ariaLabel}
             disabled={optionDisabled}
             onClick={() => {
               if (!selected) onChange(option.value);
@@ -78,7 +79,7 @@ const SegmentedControl = <T extends string | number>({
               fullWidth && 'flex-1',
               sizeClasses,
               selected
-                ? 'bg-primary text-primary-content shadow-sm'
+                ? 'eink:bg-base-content eink:text-base-100 bg-[#e8c06a] text-[#101728] shadow-sm'
                 : 'text-base-content/70 hover:text-base-content',
             )}
           >

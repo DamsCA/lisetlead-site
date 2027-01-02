@@ -7,6 +7,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/useTheme';
 import { useThemeStore } from '@/store/themeStore';
+import { useMoisGagne } from '@/hooks/useMoisGagne';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useUserActions } from '@/hooks/useUserActions';
@@ -15,6 +16,7 @@ import type { PlanType } from '@/types/quota';
 import { navigateToLibrary } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
 import { mesurer } from '@/utils/mesure';
+import { enDate } from '@/libs/ouiread/defi';
 import { PLUS_OUVERT } from '@/utils/offrePlus';
 import { formatPrix } from '@/utils/prix';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -104,6 +106,8 @@ const ProfilePage = () => {
   useTheme({ systemUIVisible: false });
 
   const { quotas, userProfilePlan = 'free' } = useQuotaStats();
+  // Won at the reading challenge: no subscription to manage, it ends by itself.
+  const finDuMois = useMoisGagne(token, userProfilePlan === 'plus');
   const { handleLogout, handleResetPassword, handleUpdateEmail, handleConfirmDelete } =
     useUserActions();
 
@@ -331,6 +335,11 @@ const ProfilePage = () => {
                     userFullName={userFullName}
                     userEmail={userEmail}
                     planDetails={userPlanDetails}
+                    planNote={
+                      finDuMois
+                        ? `Mois gagné au défi lecture, ouvert jusqu’au ${enDate(finDuMois).replace(' ', '\u00a0')}. Il s’arrête tout seul.`
+                        : undefined
+                    }
                   />
 
                   {!showStorageManager && !showSharedLinksManager && !showSyncManager && (
@@ -379,7 +388,7 @@ const ProfilePage = () => {
                         onUpdateEmail={handleUpdateEmail}
                         onConfirmDelete={handleDeleteWithMessage}
                         onRestorePurchase={handleIAPRestorePurchase}
-                        onManageSubscription={handleManageSubscription}
+                        onManageSubscription={finDuMois ? undefined : handleManageSubscription}
                         onManageStorage={handleManageStorage}
                         onManageSharedLinks={handleManageSharedLinks}
                         onManageSync={handleManageSync}

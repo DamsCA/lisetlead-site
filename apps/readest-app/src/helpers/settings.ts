@@ -29,11 +29,18 @@ export const getLibraryViewSettings = (settings: SystemSettings): ViewSettings =
   };
 };
 
-export const saveViewSettings = async <K extends keyof ViewSettings>(
+/**
+ * Applies and writes several view settings at once. They become the reader's
+ * choice for every book, unless `skipGlobal`, or the book is on « Appliquer à ce
+ * livre »: then they are this book's only.
+ *
+ * The settings in memory change before the first `await`, so a caller may read
+ * them right after the call.
+ */
+export const saveViewChoices = async (
   envConfig: EnvConfigType,
   bookKey: string,
-  key: K,
-  value: ViewSettings[K],
+  choices: Partial<ViewSettings>,
   skipGlobal = false,
   applyStyles = true,
 ) => {
@@ -41,21 +48,26 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
   const { bookKeys, getView, getViewState, getViewSettings, setViewSettings } =
     useReaderStore.getState();
   const { getConfig, saveConfig } = useBookDataStore.getState();
+  const keys = Object.keys(choices) as (keyof ViewSettings)[];
 
-  const applyViewSettings = async (bookKey: string) => {
+  const applyTo = (bookKey: string) => {
     const viewSettings = getViewSettings(bookKey);
-    const viewState = getViewState(bookKey);
-    if (bookKey && viewSettings && viewSettings[key] !== value) {
-      viewSettings[key] = value;
-      setViewSettings(bookKey, viewSettings);
-      if (applyStyles) {
-        const view = getView(bookKey);
-        view?.renderer.setStyles?.(getStyles(viewSettings));
-      }
-      const config = getConfig(bookKey);
-      if (viewState?.isPrimary && config) {
-        await saveConfig(envConfig, bookKey, config, settings);
-      }
+    if (!bookKey || !viewSettings) return false;
+    if (keys.every((key) => viewSettings[key] === choices[key])) return false;
+    Object.assign(viewSettings, choices);
+    setViewSettings(bookKey, viewSettings);
+    if (applyStyles) {
+      const view = getView(bookKey);
+      view?.renderer.setStyles?.(getStyles(viewSettings));
+    }
+    return true;
+  };
+  // With the settings as they are after the change: written next to the old
+  // ones, a choice made for every book was kept as this book's own.
+  const saveBook = async (bookKey: string, settings: SystemSettings) => {
+    const config = getConfig(bookKey);
+    if (getViewState(bookKey)?.isPrimary && config) {
+      await saveConfig(envConfig, bookKey, config, settings);
     }
   };
 
@@ -69,18 +81,33 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     // on the next unrelated setSettings call.
     const nextSettings: SystemSettings = {
       ...settings,
-      globalViewSettings: { ...settings.globalViewSettings, [key]: value },
+      globalViewSettings: { ...settings.globalViewSettings, ...choices },
     };
     setSettings(nextSettings);
-
-    for (const bookKey of bookKeys) {
-      await applyViewSettings(bookKey);
-    }
+    const changed = bookKeys.filter(applyTo);
+    // The choice first: the app may be closed right after the tap.
     await saveSettings(envConfig, nextSettings);
-  } else if (bookKey) {
-    await applyViewSettings(bookKey);
+    for (const bookKey of changed) await saveBook(bookKey, nextSettings);
+  } else if (bookKey && applyTo(bookKey)) {
+    await saveBook(bookKey, settings);
   }
 };
+
+export const saveViewSettings = async <K extends keyof ViewSettings>(
+  envConfig: EnvConfigType,
+  bookKey: string,
+  key: K,
+  value: ViewSettings[K],
+  skipGlobal = false,
+  applyStyles = true,
+) =>
+  saveViewChoices(
+    envConfig,
+    bookKey,
+    { [key]: value } as unknown as Partial<ViewSettings>,
+    skipGlobal,
+    applyStyles,
+  );
 
 export const saveSysSettings = async <K extends keyof SystemSettings>(
   envConfig: EnvConfigType,
@@ -93,4 +120,18 @@ export const saveSysSettings = async <K extends keyof SystemSettings>(
     setSettings(settings);
     await saveSettings(envConfig, settings);
   }
+};
+
+/**
+ * « Traduire » switched on (or off) in a book: the next one in another language,
+ * never opened yet, starts the same way (bookService, loadBookConfig). It was to
+ * be switched on again in every new book (28 Dec 2026).
+ */
+export const rememberTranslating = (envConfig: EnvConfigType, on: boolean) => {
+  const { globalReadSettings } = useSettingsStore.getState().settings;
+  if (!!globalReadSettings.translateNewBooks === on) return;
+  return saveSysSettings(envConfig, 'globalReadSettings', {
+    ...globalReadSettings,
+    translateNewBooks: on,
+  });
 };

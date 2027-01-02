@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Politique de confidentialité' };
 
 export default function ConfidentialitePage() {
   return (
-    <LegalPage title='Politique de confidentialité' updated='24 décembre 2026'>
+    <LegalPage title='Politique de confidentialité' updated='2 janvier 2027'>
       <h2>Qui est responsable de vos données ?</h2>
       <p>
         Lis et Lead est édité par Damien Aure, responsable du traitement de vos données. Pour toute
@@ -52,6 +52,12 @@ export default function ConfidentialitePage() {
           taille de l’écran, le type d’appareil et de navigateur, le pays de connexion, la langue et
           les dernières erreurs de la page. Elles servent seulement à trouver et corriger le
           problème, et à vous répondre.
+        </li>
+        <li>
+          <strong>Si vous acceptez les notifications dans l’appli</strong> : une adresse technique
+          de votre téléphone, donnée par Google ou Apple, pour vous envoyer les rappels et les
+          nouvelles de Lis et Lead. Elle est effacée quand vous les coupez ou que vous vous
+          déconnectez.
         </li>
         <li>
           <strong>La fréquentation</strong> : les pages ouvertes et quelques étapes, comme une

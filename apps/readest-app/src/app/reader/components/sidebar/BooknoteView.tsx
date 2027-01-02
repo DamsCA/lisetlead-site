@@ -193,7 +193,7 @@ const BooknoteView: React.FC<{
       if (parentContainer) {
         const parentRect = parentContainer.getBoundingClientRect();
         const availableHeight = parentRect.height - (rect.top - parentRect.top);
-        setContainerHeight(Math.max(400, availableHeight));
+        setContainerHeight(Math.max(160, availableHeight));
       }
     };
     updateHeight();
@@ -253,15 +253,13 @@ const BooknoteView: React.FC<{
       if (!row) return null;
       if (row.kind === 'group-header') {
         return (
-          <div className='px-2 pt-2'>
-            <h3 className='content font-size-base line-clamp-1 px-2 font-normal'>
-              {row.group.label}
-            </h3>
+          <div className='px-4 pt-3'>
+            <h3 className='line-clamp-1 text-sm font-semibold'>{row.group.label}</h3>
           </div>
         );
       }
       return (
-        <ul className='px-2'>
+        <ul className='px-4'>
           <BooknoteItem
             bookKey={bookKey}
             item={row.item}
@@ -296,7 +294,7 @@ const BooknoteView: React.FC<{
               type === 'bookmark' ? (
                 <button
                   type='button'
-                  className='btn btn-contrast h-9 min-h-0 max-w-full flex-nowrap gap-1.5 rounded-lg px-4 text-sm font-medium'
+                  className='btn btn-contrast h-11 min-h-0 max-w-full flex-nowrap gap-1.5 rounded-full px-5 text-sm font-medium'
                   onClick={() => eventDispatcher.dispatch('toggle-bookmark', { bookKey })}
                 >
                   <RiBookmarkLine className='shrink-0 text-base' />

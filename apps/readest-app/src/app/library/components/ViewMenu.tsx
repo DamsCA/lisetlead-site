@@ -15,6 +15,8 @@ import { navigateToLibrary } from '@/utils/nav';
 import NumberInput from '@/components/settings/NumberInput';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
+import { ensureLibraryFilter, LibraryFilter } from '../utils/continueReading';
+import LibraryFilterChips from './LibraryFilterChips';
 
 interface ViewMenuProps {
   setIsDropdownOpen?: (isOpen: boolean) => void;
@@ -87,6 +89,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
     { label: _('Ascending'), value: true },
     { label: _('Descending'), value: false },
   ];
+
+  const handleFilter = (value: LibraryFilter) => {
+    const params = new URLSearchParams(searchParams?.toString());
+    // Always set: see handleLibraryNavigation in page.tsx for the empty address.
+    params.set('filter', value);
+    navigateToLibrary(router, `${params.toString()}`);
+    setIsDropdownOpen?.(false);
+  };
 
   const handleSetViewMode = async (value: LibraryViewModeType) => {
     await saveSysSettings(envConfig, 'libraryViewMode', value);
@@ -164,6 +174,12 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
       className='view-menu dropdown-content no-triangle z-20 mt-2 shadow-2xl'
       onCancel={() => setIsDropdownOpen?.(false)}
     >
+      <LibraryFilterChips
+        filter={ensureLibraryFilter(searchParams?.get('filter'))}
+        onChange={handleFilter}
+        className='px-2 pb-2 pt-1'
+      />
+      <hr aria-hidden='true' className='border-base-200 my-1' />
       {/* View Mode */}
       {viewOptions.map((option) => (
         <MenuItem
@@ -186,7 +202,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
         disabled={viewMode === 'list'}
         siblings={
           <NumberInput
-            className='!h-10 !p-0 !pe-1 !ps-0'
+            className='!h-10 !min-h-0 !p-0 !pe-1 !ps-0'
             inputClassName={`!p-0 text-center text-base sm:text-sm !w-10 !h-6 !pe-0 ${autoColumns ? 'opacity-50' : ''}`}
             label={''}
             value={columns}

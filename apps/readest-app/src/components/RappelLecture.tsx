@@ -7,11 +7,14 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { mesurer } from '@/utils/mesure';
 import type { FinADire } from '@/utils/moisRappel';
 import { etatRappel, rafraichirRappel, replanifierRappel } from '@/utils/rappelAppli';
+import { demanderPage, pageAtteinte, pageDemandee, telephoneInterroge } from '@/utils/pageDemandee';
+import { lienDuPush, suivrePush } from '@/utils/pushAppli';
 import { RAPPEL_DU_MOIS, RAPPEL_TOUCHE } from '@/utils/rappelNatif';
 
 // Phone apps only: each time the app is opened or comes back to the front, the
 // reading reminder's next days are planned again (utils/rappelAppli.ts), and a
-// tap on the reminder opens the challenge, or the guided month (app/mois). A free
+// tap on the reminder opens the challenge, or the guided month (app/mois); on one
+// we sent (utils/pushAppli.ts), the page it speaks of. A free
 // trial stopped in the store is noticed there too: no word about a payment then.
 // The end of one that goes on is shown here when the phone may not have said it.
 
@@ -27,9 +30,20 @@ export default function RappelLecture() {
     if (!isTauriAppPlatform()) return;
     let minuterie = 0;
     const verifier = async () => {
-      if (!(await rafraichirRappel())) return;
+      // Asked first: the library is waiting for it (useMoisDabord.ts).
+      const regard = lienDuPush().then((l) => {
+        if (l) demanderPage(l);
+        return l;
+      });
+      telephoneInterroge(regard);
+      const lien = await regard;
+      if (lien) routeur.push(lien);
+      const rappel = await rafraichirRappel();
+      if (!rappel && !lien) return;
       mesurer('notif_ouverte');
+      if (lien) return;
       const page = MOIS_POSSIBLE ? (await import('@/utils/moisRappel')).pageDuRappel() : '/defi';
+      demanderPage(page);
       routeur.push(page);
       // Already on the month's page, nothing would move.
       if (page === '/mois') window.dispatchEvent(new Event(RAPPEL_DU_MOIS));
@@ -49,6 +63,7 @@ export default function RappelLecture() {
       minuterie = window.setTimeout(() => {
         void verifier();
         void suivreEssai();
+        void suivrePush();
       }, SECOND_REGARD_MS);
     };
     // The end of a free trial is announced even while the app is on screen: a tap on
@@ -65,6 +80,14 @@ export default function RappelLecture() {
     // The router is stable; once per page is enough.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    pageAtteinte(page);
+    // The month opened over the page a tap had asked for: that page, all the same.
+    const demandee = pageDemandee();
+    if (page === '/mois' && demandee && !demandee.startsWith('/library')) routeur.replace(demandee);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   // The month's page shows it by itself, with the button that stops it.
   const auMois = !!page?.startsWith('/mois');

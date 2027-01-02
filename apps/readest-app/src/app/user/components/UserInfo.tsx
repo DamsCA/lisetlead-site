@@ -8,9 +8,17 @@ interface UserInfoProps {
   userFullName: string;
   userEmail: string;
   planDetails: PlanDetails;
+  /** Under the plan's name. */
+  planNote?: string;
 }
 
-const UserInfo: React.FC<UserInfoProps> = ({ avatarUrl, userFullName, userEmail, planDetails }) => {
+const UserInfo: React.FC<UserInfoProps> = ({
+  avatarUrl,
+  userFullName,
+  userEmail,
+  planDetails,
+  planNote,
+}) => {
   const _ = useTranslation();
   return (
     <div className='flex flex-col items-center gap-x-6 gap-y-2 md:flex-row md:items-center'>
@@ -42,6 +50,7 @@ const UserInfo: React.FC<UserInfoProps> = ({ avatarUrl, userFullName, userEmail,
           >
             {_(planDetails.name)}
           </span>
+          {planNote && <p className='text-base-content/70 mt-2 text-sm'>{planNote}</p>}
         </div>
       </div>
     </div>

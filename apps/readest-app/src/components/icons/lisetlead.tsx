@@ -3,6 +3,7 @@ import type { IconBaseProps, IconType } from 'react-icons';
 import {
   PiArrowsClockwiseDuotone,
   PiArrowsDownUpDuotone,
+  PiArrowsVerticalDuotone,
   PiArrowsOutLineVerticalDuotone,
   PiArrowSquareOutDuotone,
   PiArrowUUpLeftDuotone,
@@ -12,7 +13,9 @@ import {
   PiBookmarkSimpleDuotone,
   PiBookmarkSimpleFill,
   PiBookOpenTextDuotone,
+  PiBookOpenTextFill,
   PiBooksDuotone,
+  PiCalendarCheckFill,
   PiCaretDoubleLeftDuotone,
   PiCaretDoubleRightDuotone,
   PiCaretDownDuotone,
@@ -28,15 +31,19 @@ import {
   PiCheckSquareDuotone,
   PiCircleDuotone,
   PiCircleHalfDuotone,
+  PiClockFill,
   PiCloudArrowDownDuotone,
   PiCloudArrowUpDuotone,
   PiCloudWarningDuotone,
   PiCompassDuotone,
   PiCopyDuotone,
+  PiCornersOutDuotone,
+  PiCrownSimpleFill,
   PiEyedropperDuotone,
   PiFastForwardDuotone,
   PiFileArrowUpDuotone,
   PiFileDuotone,
+  PiFireFill,
   PiFolderDuotone,
   PiFolderMinusDuotone,
   PiFolderOpenDuotone,
@@ -47,16 +54,21 @@ import {
   PiHandPointingDuotone,
   PiHeadphonesDuotone,
   PiHighlighterDuotone,
+  PiImageDuotone,
   PiInfoDuotone,
   PiLayoutDuotone,
+  PiLightningDuotone,
   PiLinkDuotone,
   PiListBulletsDuotone,
   PiListDuotone,
   PiMagnifyingGlassDuotone,
   PiMinusBold,
   PiMoonDuotone,
+  PiMoonStarsDuotone,
+  PiMoonStarsFill,
   PiNotePencilDuotone,
   PiPaletteDuotone,
+  PiParagraphDuotone,
   PiPauseFill,
   PiPencilSimpleDuotone,
   PiPenNibDuotone,
@@ -67,6 +79,7 @@ import {
   PiPushPinFill,
   PiRadioButtonFill,
   PiRewindDuotone,
+  PiRowsDuotone,
   PiSelectionDuotone,
   PiShareNetworkDuotone,
   PiSkipBackDuotone,
@@ -75,10 +88,12 @@ import {
   PiSparkleDuotone,
   PiSpeakerHighDuotone,
   PiSpeakerLowDuotone,
+  PiStopFill,
   PiSunDuotone,
   PiTextAlignLeftDuotone,
   PiTranslateDuotone,
   PiTrashDuotone,
+  PiTrophyDuotone,
   PiUserCircleCheckDuotone,
   PiUserCircleDuotone,
   PiWarningCircleDuotone,
@@ -161,6 +176,14 @@ export const IconChat = brand(PiChatCircleDuotone, 'IconChat');
 export const IconPin = brand(PiPushPinDuotone, 'IconPin');
 export const IconPinned = brand(PiPushPinFill, 'IconPinned');
 
+// The reader's view menu.
+export const IconScrolling = brand(PiArrowsVerticalDuotone, 'IconScrolling');
+export const IconParagraph = brand(PiParagraphDuotone, 'IconParagraph');
+export const IconSpeedReading = brand(PiLightningDuotone, 'IconSpeedReading');
+export const IconImage = brand(PiImageDuotone, 'IconImage');
+export const IconFullscreen = brand(PiCornersOutDuotone, 'IconFullscreen');
+export const IconStrip = brand(PiRowsDuotone, 'IconStrip');
+
 // A selected passage.
 export const IconCopy = brand(PiCopyDuotone, 'IconCopy');
 export const IconAnnotate = brand(PiNotePencilDuotone, 'IconAnnotate');
@@ -171,6 +194,9 @@ export const IconTools = brand(PiWrenchDuotone, 'IconTools');
 // Listening.
 export const IconPlay = brand(PiPlayFill, 'IconPlay');
 export const IconPause = brand(PiPauseFill, 'IconPause');
+export const IconStop = brand(PiStopFill, 'IconStop');
+export const IconTimer = brand(PiMoonStarsDuotone, 'IconTimer');
+export const IconTimerOn = brand(PiMoonStarsFill, 'IconTimerOn');
 export const IconRewind = brand(PiRewindDuotone, 'IconRewind');
 export const IconFastForward = brand(PiFastForwardDuotone, 'IconFastForward');
 export const IconSkipBack = brand(PiSkipBackDuotone, 'IconSkipBack');
@@ -206,4 +232,12 @@ export const IconWarning = brand(PiWarningCircleDuotone, 'IconWarning');
 
 // News from Lis et Lead, and the readers' opinions and ideas (30 Nov 2026).
 export const IconNouvelles = brand(PiBellDuotone, 'IconNouvelles');
+export const IconDefi = brand(PiTrophyDuotone, 'IconDefi');
 export const IconAvis = brand(PiChatCircleTextDuotone, 'IconAvis');
+
+// The reading challenge.
+export const IconFlame = brand(PiFireFill, 'IconFlame');
+export const IconCrown = brand(PiCrownSimpleFill, 'IconCrown');
+export const IconDaysRead = brand(PiCalendarCheckFill, 'IconDaysRead');
+export const IconBooksRead = brand(PiBookOpenTextFill, 'IconBooksRead');
+export const IconReadingTime = brand(PiClockFill, 'IconReadingTime');

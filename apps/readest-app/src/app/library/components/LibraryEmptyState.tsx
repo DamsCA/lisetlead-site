@@ -21,19 +21,29 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
   const router = useAppRouter();
   const isMobile = appService?.isMobile ?? false;
 
+  // The bar at the bottom floats over the page: without its room, « Import Books » is
+  // under it. Tighter on a phone too, so that a small screen shows the button.
+  // The guided month is right under the header, where the library with books has it.
   return (
-    <div className='hero-content text-neutral-content text-center'>
-      <div className='flex max-w-md flex-col items-center'>
-        {CarteMois && (
-          <div className='mb-12 w-full'>
-            <CarteMois />
-          </div>
+    <div
+      className={clsx(
+        'hero-content text-neutral-content text-center',
+        CarteMois && 'w-full max-w-none flex-col justify-start gap-0 self-stretch px-0 pt-0',
+      )}
+      style={{ paddingBottom: 'var(--lel-barre, 96px)' }}
+    >
+      {CarteMois && <CarteMois />}
+      <div
+        className={clsx(
+          'flex max-w-md flex-col items-center',
+          CarteMois && 'px-4 pt-10 sm:my-auto sm:pt-0',
         )}
-        <PiBooks aria-hidden className='text-base-content/60 mb-10 size-16' />
-        <h1 className='mb-5 text-balance text-4xl font-semibold leading-tight tracking-tight'>
+      >
+        <PiBooks aria-hidden className='text-base-content/60 mb-5 size-12 sm:mb-10 sm:size-16' />
+        <h1 className='mb-3 text-balance text-3xl font-semibold leading-tight tracking-tight sm:mb-5 sm:text-4xl'>
           {_('Start your library')}
         </h1>
-        <p className='text-base-content/70 mb-12 text-pretty text-base leading-relaxed'>
+        <p className='text-base-content/70 mb-8 text-pretty text-base leading-relaxed sm:mb-12'>
           {isMobile
             ? _('Pick a book from your device to add it to your library.')
             : _('Drop a book anywhere on this window, or pick one from your computer.')}

@@ -172,8 +172,9 @@ jobs:
           y = y.replace(ipl, ipl + '        TARGETED_DEVICE_FAMILY: "1"\n')
           y = y.replace(sw5, sw5 + f' {dflt}/swift/$(PLATFORM_NAME) {dflt}/swift-5.0/$(PLATFORM_NAME)')
           (g / 'project.yml').write_text(y)
-          # Only Sign in with Apple (the App ID already has it, from the Expo app).
-          ent = {'com.apple.developer.applesignin': ['Default']}
+          # Sign in with Apple, and the notifications we send (PushMessages.swift): the
+          # App ID has both, from the Expo app. Xcode writes « production » for the store.
+          ent = {'com.apple.developer.applesignin': ['Default'], 'aps-environment': 'development'}
           (g / 'Readest_iOS' / 'Readest_iOS.entitlements').write_bytes(plistlib.dumps(ent))
           # Name on the home screen, French, the lisetlead:// sign-in callback,
           # and no encryption beyond HTTPS (no export compliance question).
@@ -227,6 +228,9 @@ jobs:
           ipa=$(ls dist-ios/*.ipa | head -1)
           unzip -q -o "$ipa" 'Payload/*' -d "$RUNNER_TEMP/ipa"
           a=$(ls -d "$RUNNER_TEMP"/ipa/Payload/*.app)
+          # Without this right, Apple gives the iPhone no address for the notifications we send.
+          codesign -d --entitlements "$RUNNER_TEMP/droits.plist" --xml "$a"
+          test "$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/droits.plist")" = production
           otool -L "$a/$(plutil -extract CFBundleExecutable raw -o - "$a/Info.plist")" > "$RUNNER_TEMP/libraries.txt"
           echo 'needed to open:'; grep '/usr/lib/swift/' "$RUNNER_TEMP/libraries.txt" | grep -v ', weak)'
           # iOS 18.5, simulated, does not have this one: 1.1.52 to 1.1.58 closed at once there.

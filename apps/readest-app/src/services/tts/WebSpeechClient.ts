@@ -7,6 +7,9 @@ import { WEB_SPEECH_BLACKLISTED_VOICES } from './TTSData';
 import { TTSController } from './TTSController';
 import { TTSUtils } from './TTSUtils';
 
+/** How long the device's own voices are waited for. */
+const VOICES_WAIT_MS = 1500;
+
 interface TTSBoundaryEvent {
   type: 'boundary' | 'end' | 'error';
   speaking: boolean;
@@ -114,6 +117,9 @@ export class WebSpeechClient implements TTSClient {
         populateVoices();
       } else if (this.#synth.onvoiceschanged !== undefined) {
         this.#synth.onvoiceschanged = populateVoices;
+        // A device with no voice of its own never says so: the other voices must
+        // not wait for it. Voices that come later still fill the list.
+        setTimeout(resolve, VOICES_WAIT_MS);
       } else {
         console.warn('Voiceschanged event not supported.');
         resolve();

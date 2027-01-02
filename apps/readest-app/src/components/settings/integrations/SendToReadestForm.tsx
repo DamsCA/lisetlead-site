@@ -196,7 +196,7 @@ const SendToReadestForm: React.FC<SendToReadestFormProps> = ({ onBack }) => {
 
       {!user ? (
         <div className='flex flex-col items-center gap-4 px-6 py-16 text-center'>
-          <span className='bg-base-200 text-base-content/60 flex h-16 w-16 items-center justify-center rounded-full'>
+          <span className='bg-base-content/[0.07] text-base-content/60 flex h-16 w-16 items-center justify-center rounded-full'>
             <RiSendPlaneLine className='h-7 w-7' />
           </span>
           <p className='text-base-content/70 max-w-xs text-sm leading-relaxed'>
@@ -228,7 +228,7 @@ const SendToReadestForm: React.FC<SendToReadestFormProps> = ({ onBack }) => {
         // clip channels so the panel doesn't read as pure paywall.
         <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
           <div className='flex flex-col items-center gap-3 px-6 py-8 text-center'>
-            <span className='bg-base-200 text-base-content/70 flex h-14 w-14 items-center justify-center rounded-full'>
+            <span className='bg-base-content/[0.07] text-base-content/70 flex h-14 w-14 items-center justify-center rounded-full'>
               <RiSendPlaneLine className='h-6 w-6' />
             </span>
             <h3 className='text-base font-semibold'>{_('Email books straight to your library')}</h3>

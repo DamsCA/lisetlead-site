@@ -7,19 +7,34 @@ import { getAccessToken } from '@/utils/access';
 import { mesurer } from '@/utils/mesure';
 import { isWebAppPlatform, ourApiUrl } from '@/services/environment';
 import { noterPseudoEnAttente, PSEUDO_CHOISI } from '../utils/tutoriel';
+import {
+  aujourdhui,
+  avantLeDepart,
+  enDate,
+  GAGNANTS,
+  JOURS_POUR_GAGNER,
+  mancheDu,
+  moisOffert,
+  peutGagner,
+  SEUIL_JOUR,
+} from '@/libs/ouiread/defi';
 import { TEXTE_NOUVELLES } from '@/libs/ouiread/nouvelles';
+import { enregistrerPseudo } from '@/utils/pseudo';
 
 // The pseudo for the monthly reading challenge, asked right after the sign-up
 // (owner's ask, 29 Nov 2026: « lorsqu'ils s'inscrivent, il faut mettre un pseudo
 // pour le challenge mensuel… ils ont un pseudo en règle générale »). Any account
 // without a pseudo gets it on the library, once, before the welcome tour and the
-// gift (utils/tutoriel.ts, PSEUDO_CHOISI). Saved by api/profile, which checks it
-// (3 to 20 characters, unique, not a reserved name).
+// gift (utils/tutoriel.ts, PSEUDO_CHOISI).
 
-const ERREURS: Record<string, string> = {
-  PSEUDO_TAKEN: 'Ce pseudo est déjà pris. Essayez-en un autre.',
-  PSEUDO_INVALID: 'De 3 à 20 caractères : lettres, chiffres, espaces, « . », « _ » ou « - ».',
-  PSEUDO_RESERVED: 'Ce pseudo est réservé. Essayez-en un autre.',
+/** What the challenge of the day offers, in a sentence or two. */
+const offre = () => {
+  const jour = aujourdhui();
+  const manche = mancheDu(jour);
+  if (!moisOffert(manche) || !peutGagner(manche, jour))
+    return `Chaque mois, les ${GAGNANTS} premiers qui ont lu au moins ${JOURS_POUR_GAGNER} jours gagnent un livre conseillé par Kevin Trudeau.`;
+  const depart = avantLeDepart(manche, jour) ? ` Départ le ${enDate(manche.debut)}.` : '';
+  return `Lisez ou écoutez ${SEUIL_JOUR} minutes par jour, ${JOURS_POUR_GAGNER} jours dans le mois : vous gagnez un mois de Lis et Lead Plus.${depart}`;
 };
 
 /** A first guess from the account's name (first word only), which the reader can change. */
@@ -82,23 +97,14 @@ export default function PseudoDefi() {
     setEnvoi(true);
     setMessage('');
     try {
-      const token = await getAccessToken();
-      const r = await fetch(ourApiUrl('/api/profile'), {
-        method: 'POST',
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ pseudo }),
-      });
-      const d = (await r.json().catch(() => ({}))) as { error?: string };
-      if (!r.ok) {
-        setMessage(ERREURS[d.error ?? ''] ?? 'Le pseudo n’a pas pu être enregistré. Réessayez.');
+      const refus = await enregistrerPseudo(pseudo);
+      if (refus) {
+        setMessage(refus);
         return;
       }
-      mesurer('pseudo_choisi');
       if (nouvelles) {
         mesurer('nouvelles_oui');
+        const token = await getAccessToken();
         await fetch(ourApiUrl('/api/nouvelles'), {
           method: 'POST',
           headers: {
@@ -110,8 +116,6 @@ export default function PseudoDefi() {
       }
       setOuvert(false);
       liberer();
-    } catch {
-      setMessage('Le pseudo n’a pas pu être enregistré. Réessayez.');
     } finally {
       setEnvoi(false);
     }
@@ -137,9 +141,8 @@ export default function PseudoDefi() {
           Votre pseudo pour le défi lecture
         </h2>
         <p className='lel-pseudo__texte'>
-          Chaque mois, les 3 premiers lecteurs gagnent un livre conseillé par Kevin Trudeau. C’est
-          ce nom que les autres verront dans le classement. Votre nom et votre e-mail restent
-          privés.
+          {offre()} C’est ce nom que les autres verront dans le classement. Votre nom et votre
+          e-mail restent privés.
         </p>
         <label className='lel-pseudo__label' htmlFor='lel-pseudo-champ'>
           Pseudo

@@ -50,7 +50,7 @@ const NavigationRow: React.FC<NavigationRowProps> = ({
       )}
     >
       {Icon && (
-        <span className='bg-base-200 text-base-content/70 group-hover:bg-base-300/70 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150'>
+        <span className='bg-base-content/[0.07] text-base-content/70 group-hover:bg-base-300/70 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150'>
           <Icon className='h-5 w-5' />
         </span>
       )}

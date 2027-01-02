@@ -65,6 +65,33 @@ describe('WebSpeechClient getVoices', () => {
     expect(en[0]!.voices.map((v) => v.name)).not.toContain('Denise');
   });
 
+  // « Chargement… » without an end, in a browser with no voice of its own.
+  test('does not wait for voices that never come, and takes them if they do', async () => {
+    vi.useFakeTimers();
+    let list: SpeechSynthesisVoice[] = [];
+    const synth = {
+      getVoices: () => list,
+      onvoiceschanged: null as (() => void) | null,
+      cancel: vi.fn(),
+    };
+    Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+    const alone = new WebSpeechClient();
+    let ready = false;
+    const init = alone.init().then(() => {
+      ready = true;
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ready).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await init;
+    expect(ready).toBe(true);
+
+    list = voices;
+    synth.onvoiceschanged?.();
+    expect((await alone.getAllVoices()).map((v) => v.name)).toContain('Denise');
+    vi.useRealTimers();
+  });
+
   test('does not support word boundaries (sentence highlight only)', () => {
     expect(client.supportsWordBoundaries()).toBe(false);
   });

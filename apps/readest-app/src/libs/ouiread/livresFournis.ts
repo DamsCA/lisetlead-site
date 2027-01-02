@@ -21,6 +21,7 @@ const LIVRES_OFFERTS = [
   'bec209656e6003b13aec6ed6e8f6b335', // Ça marche, first Lis et Lead edition
   '079e62c5d31fbc55c6e00b92b7217db5', // La formule de Kevin Trudeau
   '161a179e8f03529e0eb8a6717c63633b', // La formule de Kevin Trudeau, earlier version
+  '02c45b538fc10078e13dd45cd52cf2d5', // The prize of the challenge, 2026-12
 ];
 
 /** Library books as they were before a correction: readers still hold them. */

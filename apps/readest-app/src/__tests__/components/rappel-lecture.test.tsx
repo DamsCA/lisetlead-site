@@ -7,8 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // (components/RappelLecture.tsx).
 
 const push = vi.fn();
+const replace = vi.fn();
 let page = '/library';
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => page }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => page,
+}));
 vi.mock('@/libs/ouiread/mois/possible', () => ({ APERCU: false, MOIS_POSSIBLE: true }));
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
 vi.mock('@/utils/mesure', () => ({ mesurer: () => {} }));
@@ -22,6 +26,15 @@ vi.mock('@/utils/rappelAppli', () => ({
     return t;
   },
   replanifierRappel: async () => {},
+}));
+let lien: string | null = null;
+vi.mock('@/utils/pushAppli', () => ({
+  lienDuPush: async () => {
+    const l = lien;
+    lien = null;
+    return l;
+  },
+  suivrePush: async () => {},
 }));
 vi.mock('@/utils/moisAppli', () => ({ relireEssai: async () => false }));
 let fin: { jour: string; suite: string } | null = null;
@@ -84,6 +97,30 @@ describe('a tap on a reminder', () => {
     await passer(0);
     expect(push.mock.calls).toEqual([['/defi']]);
     expect(versLeMois).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tap on a notification we sent', () => {
+  it('leads to its page, once', async () => {
+    lien = '/defi';
+    render(<RappelLecture />);
+    await passer(2000);
+    expect(push.mock.calls).toEqual([['/defi']]);
+  });
+
+  it('the month had opened over it: to its page all the same, then no more', async () => {
+    lien = '/defi';
+    const { rerender } = render(<RappelLecture />);
+    await passer(0);
+    page = '/mois';
+    rerender(<RappelLecture />);
+    expect(replace.mock.calls).toEqual([['/defi']]);
+    page = '/defi';
+    rerender(<RappelLecture />);
+    // From there, the month is the reader's own choice.
+    page = '/mois';
+    rerender(<RappelLecture />);
+    expect(replace).toHaveBeenCalledTimes(1);
   });
 });
 

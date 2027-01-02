@@ -233,6 +233,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        if (savedInstanceState != null) NativeBridgePlugin.forgetTap(intent)
         handleIncomingIntent(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -289,6 +290,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        NativeBridgePlugin.keepTap(this, intent)
         intent?.let { handleIncomingIntent(it) }
     }
 

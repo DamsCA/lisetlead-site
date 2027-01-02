@@ -195,6 +195,21 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         var pendingFolderPickerInvoke: Invoke? = null
         private var instance: NativeBridgePlugin? = null
         fun getInstance(): NativeBridgePlugin? = instance
+
+        /**
+         * Android had closed the app by itself and a tap on a notification opens it
+         * again: it comes as a new intent, before there is a page or a plugin to hear
+         * of it. Kept as the activity's own, which load() reads.
+         */
+        fun keepTap(activity: Activity, intent: Intent) {
+            if (instance == null && ReadingReminders.isTap(intent)) activity.intent = intent
+        }
+
+        /** An activity brought back with its first intent: that tap was answered long ago. */
+        fun forgetTap(intent: Intent) {
+            intent.removeExtra(ReadingReminders.EXTRA_OPENED)
+            intent.removeExtra(ReadingReminders.EXTRA_LINK)
+        }
     }
 
     override fun load(webView: WebView) {
@@ -227,6 +242,16 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                 tellPage("lel-rappel-touche")
             }
             intent.removeExtra(ReadingReminders.EXTRA_OPENED)
+            return
+        }
+
+        // A notification we sent was tapped: the same, with the page it leads to.
+        intent.getStringExtra(ReadingReminders.EXTRA_LINK)?.let { link ->
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                ReadingReminders.markSentOpened(link)
+                tellPage("lel-rappel-touche")
+            }
+            intent.removeExtra(ReadingReminders.EXTRA_LINK)
             return
         }
 
@@ -1451,6 +1476,25 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         val args = invoke.parseArgs(SetReadingRemindersArgs::class.java)
         ReadingReminders.set(activity.applicationContext, args.enabled, args.reminders)
         invoke.resolve()
+    }
+
+    // ── Notifications we send (PushMessages.kt) ──────────────────────────
+
+    @Command
+    fun pushToken(invoke: Invoke) {
+        PushMessages.token(activity.applicationContext) { token ->
+            val ret = JSObject()
+            ret.put("type", "fcm")
+            ret.put("token", token ?: "")
+            invoke.resolve(ret)
+        }
+    }
+
+    @Command
+    fun takePushLink(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("link", ReadingReminders.takeSentLink() ?: "")
+        invoke.resolve(ret)
     }
 }
 

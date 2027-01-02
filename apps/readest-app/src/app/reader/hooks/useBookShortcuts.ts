@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { useEnv } from '@/context/EnvContext';
+import { saveViewChoices } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
 import { useNotebookStore } from '@/store/notebookStore';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -25,6 +27,7 @@ interface UseBookShortcutsProps {
 }
 
 const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) => {
+  const { envConfig } = useEnv();
   const { getView, getViewState, getViewSettings, setViewSettings } = useReaderStore();
   const { toggleSideBar, setSideBarBookKey } = useSidebarStore();
   const { setSettingsDialogOpen } = useSettingsStore();
@@ -55,16 +58,16 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   const toggleScrollMode = () => {
     const viewSettings = getViewSettings(sideBarBookKey ?? '');
     if (viewSettings && sideBarBookKey) {
-      viewSettings.scrolled = !viewSettings.scrolled;
+      const scrolled = !viewSettings.scrolled;
       // Webtoon Mode requires scrolled flow; leaving scrolled exits Webtoon Mode
       // and restores the default page gap (mirror the View menu's behavior).
-      if (!viewSettings.scrolled && viewSettings.webtoonMode) {
-        viewSettings.webtoonMode = false;
+      const leavesWebtoon = !scrolled && viewSettings.webtoonMode;
+      if (leavesWebtoon) {
         getView(sideBarBookKey)?.renderer.setAttribute('scroll-gap', getScrollGapAttr(false));
       }
-      setViewSettings(sideBarBookKey, viewSettings!);
-      const flowMode = viewSettings.scrolled ? 'scrolled' : 'paginated';
-      getView(sideBarBookKey)?.renderer.setAttribute('flow', flowMode);
+      const choices = leavesWebtoon ? { scrolled, webtoonMode: false } : { scrolled };
+      saveViewChoices(envConfig, sideBarBookKey, choices, false, false);
+      getView(sideBarBookKey)?.renderer.setAttribute('flow', scrolled ? 'scrolled' : 'paginated');
     }
     return true;
   };

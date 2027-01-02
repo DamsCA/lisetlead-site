@@ -4,10 +4,11 @@ import {
   IconMenu,
   IconPlus,
   IconSearch,
+  IconSort,
   IconSelect,
   IconSelected,
 } from '@/components/icons/lisetlead';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { useEnv } from '@/context/EnvContext';
@@ -22,9 +23,13 @@ import WindowButtons from '@/components/WindowButtons';
 import Dropdown from '@/components/Dropdown';
 import SettingsMenu from './SettingsMenu';
 import ImportMenu from './ImportMenu';
-import { BoutonAnnonces, BoutonAvis } from '@/components/Annonces';
+import { BoutonAnnonces } from '@/components/Annonces';
+import { ensureLibraryFilter } from '../utils/continueReading';
+import type { Vue } from '../utils/vues';
+import ViewMenu from './ViewMenu';
 
 interface LibraryHeaderProps {
+  vue: Vue;
   isSelectMode: boolean;
   isSelectAll: boolean;
   onPullLibrary: () => void;
@@ -38,16 +43,15 @@ interface LibraryHeaderProps {
 }
 
 const ROUND_BUTTON =
-  'bg-base-100 text-base-content flex h-11 min-h-11 w-11 items-center justify-center rounded-full border-0 p-0';
-// Shown from the width where the phone's bottom bar goes away (sm).
-const ROUND_BUTTON_LARGE = ROUND_BUTTON.replace(' flex ', ' hidden sm:flex ');
+  'text-base-content hover:bg-base-content/5 flex h-11 min-h-11 w-11 items-center justify-center rounded-full border-0 bg-transparent p-0';
 
 /**
- * The library's top bar: the app's name, then round buttons — search,
- * selection (on wide screens), the menu, and "+" to add books. The search
- * field opens under the bar only when it is wanted.
+ * The library's top bar. On « Lire »: the app's name, the news and the menu. On
+ * « Livres »: search, selection (on wide screens), sorting and filters in one button,
+ * and "+" to add books. The search field opens under the bar only when it is wanted.
  */
 const LibraryHeader: React.FC<LibraryHeaderProps> = ({
+  vue,
   isSelectMode,
   isSelectAll,
   onPullLibrary,
@@ -95,6 +99,15 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     debouncedUpdateQueryParam(newQuery);
   };
 
+  // Away from the books, nothing is being searched any more.
+  useEffect(() => {
+    if (vue === 'livres') return;
+    debouncedUpdateQueryParam.cancel();
+    setIsSearchOpen(false);
+    setSearchQuery('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vue]);
+
   const closeSearch = () => {
     setIsSearchOpen(false);
     if (searchQuery) {
@@ -112,6 +125,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   if (!insets) return null;
 
   const isMobile = appService?.isMobile || window.innerWidth <= 640;
+  const livres = vue === 'livres';
+  const filtre = ensureLibraryFilter(searchParams?.get('filter')) !== 'all';
 
   return (
     <div
@@ -125,13 +140,18 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     >
       <div
         className={clsx(
-          'flex h-[64px] w-full items-center justify-between gap-3 pe-4 ps-5 sm:h-[56px]',
-          windowButtonVisible ? 'sm:pe-4' : 'sm:pe-6',
+          'flex h-[64px] w-full items-center justify-between gap-2 pe-3 ps-5 min-[700px]:ps-10 [@media(max-height:460px)]:h-[46px]',
+          windowButtonVisible ? 'sm:pe-4' : 'min-[700px]:pe-8',
         )}
       >
-        <span className='font-display text-base-content truncate text-[26px] font-extrabold tracking-[-0.03em]'>
-          {APP_DISPLAY_NAME}
-        </span>
+        <h1
+          className={clsx(
+            'font-display text-base-content whitespace-nowrap font-extrabold tracking-[-0.03em]',
+            livres ? 'text-[26px] min-[345px]:text-[28px]' : 'text-[22px]',
+          )}
+        >
+          {livres ? 'Mes livres' : APP_DISPLAY_NAME}
+        </h1>
         {isSelectMode ? (
           <button
             onClick={isSelectAll ? onDeselectAll : onSelectAll}
@@ -141,17 +161,19 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             {isSelectAll ? _('Deselect') : _('Select All')}
           </button>
         ) : (
-          <div className='exclude-title-bar-mousedown flex shrink-0 items-center gap-2'>
-            <button
-              type='button'
-              aria-label={_('Search')}
-              aria-expanded={isSearchOpen}
-              onClick={() => (isSearchOpen ? closeSearch() : setIsSearchOpen(true))}
-              className={ROUND_BUTTON}
-            >
-              <IconSearch aria-hidden='true' className='h-5 w-5' />
-            </button>
-            {!isMobile && (
+          <div className='exclude-title-bar-mousedown flex shrink-0 items-center'>
+            {livres && (
+              <button
+                type='button'
+                aria-label={_('Search')}
+                aria-expanded={isSearchOpen}
+                onClick={() => (isSearchOpen ? closeSearch() : setIsSearchOpen(true))}
+                className={ROUND_BUTTON}
+              >
+                <IconSearch aria-hidden='true' className='h-6 w-6' />
+              </button>
+            )}
+            {livres && !isMobile && (
               <button
                 type='button'
                 onClick={onToggleSelectMode}
@@ -159,33 +181,53 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 title={_('Select Books')}
                 className={ROUND_BUTTON}
               >
-                <IconSelect aria-hidden='true' className='h-5 w-5' />
+                <IconSelect aria-hidden='true' className='h-6 w-6' />
               </button>
             )}
-            {/* On a phone they are in the bottom bar (LibraryTabBar). */}
-            <BoutonAnnonces className={ROUND_BUTTON_LARGE} />
-            <BoutonAvis className={ROUND_BUTTON_LARGE} />
-            <Dropdown
-              label={_('Settings Menu')}
-              className='dropdown-bottom dropdown-end'
-              buttonClassName={ROUND_BUTTON}
-              toggleButton={<IconMenu role='none' className='h-5 w-5' />}
-            >
-              <SettingsMenu onPullLibrary={onPullLibrary} />
-            </Dropdown>
-            <Dropdown
-              label={_('Import Books')}
-              className='dropdown-bottom dropdown-end'
-              buttonClassName='bg-base-content text-base-100 flex h-11 min-h-11 w-11 items-center justify-center rounded-full border-0 p-0'
-              toggleButton={<IconPlus role='none' className='h-5 w-5' />}
-            >
-              <ImportMenu
-                onImportBooksFromFiles={onImportBooksFromFiles}
-                onImportBooksFromDirectory={onImportBooksFromDirectory}
-                onImportBookFromUrl={onImportBookFromUrl}
-                onOpenCatalogManager={onOpenCatalogManager}
-              />
-            </Dropdown>
+            {livres ? (
+              <>
+                <Dropdown
+                  label={_('View Menu')}
+                  className='dropdown-bottom dropdown-end'
+                  buttonClassName={ROUND_BUTTON}
+                  toggleButton={
+                    <span className='relative'>
+                      <IconSort role='none' className='h-6 w-6' />
+                      {filtre && (
+                        <span className='absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#e8c06a]' />
+                      )}
+                    </span>
+                  }
+                >
+                  <ViewMenu />
+                </Dropdown>
+                <Dropdown
+                  label={_('Import Books')}
+                  className='dropdown-bottom dropdown-end'
+                  buttonClassName={ROUND_BUTTON}
+                  toggleButton={<IconPlus role='none' className='h-6 w-6' />}
+                >
+                  <ImportMenu
+                    onImportBooksFromFiles={onImportBooksFromFiles}
+                    onImportBooksFromDirectory={onImportBooksFromDirectory}
+                    onImportBookFromUrl={onImportBookFromUrl}
+                    onOpenCatalogManager={onOpenCatalogManager}
+                  />
+                </Dropdown>
+              </>
+            ) : (
+              <>
+                <BoutonAnnonces className={ROUND_BUTTON} />
+                <Dropdown
+                  label={_('Settings Menu')}
+                  className='dropdown-bottom dropdown-end'
+                  buttonClassName={ROUND_BUTTON}
+                  toggleButton={<IconMenu role='none' className='h-6 w-6' />}
+                >
+                  <SettingsMenu onPullLibrary={onPullLibrary} />
+                </Dropdown>
+              </>
+            )}
             {appService?.hasWindowBar && (
               <WindowButtons
                 headerRef={headerRef}

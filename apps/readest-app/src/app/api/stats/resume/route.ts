@@ -220,6 +220,10 @@ export async function GET(req: NextRequest) {
     'notif_refusee',
     'notif_ouverte',
   ];
+  // Visitors sent to the phone app since the site leads there first: from the links page
+  // (30 Dec 2026) and from the window of the home page (31 Dec 2026). A tap on their store's
+  // button, then the store that came to the front.
+  const BOUTIQUES = ['liens_app_store', 'liens_play', 'invitation_app_store', 'invitation_play'];
   const depuis = new Date(Date.now() - jours * 86_400_000).toISOString();
   // Supabase answers 1,000 rows at most per request: every query below is read
   // page by page (libs/ouiread/pages.ts). A failed one counts nothing and says so
@@ -239,7 +243,7 @@ export async function GET(req: NextRequest) {
     admin
       .from('visites')
       .select('id, evenement, visiteur')
-      .in('evenement', LECTURE)
+      .in('evenement', [...LECTURE, ...BOUTIQUES, ...BOUTIQUES.map((e) => `${e}_parti`)])
       .gte('at', depuis)
       .order('id')
       .range(de, a),
@@ -252,6 +256,16 @@ export async function GET(req: NextRequest) {
     vus.add(cle);
     lecture[l.evenement] = (lecture[l.evenement] ?? 0) + 1;
   }
+  const visiteurs = (evenements: string[]) =>
+    new Set(
+      lignes
+        .filter((l) => evenements.includes(l.evenement))
+        .map((l) => l.visiteur ?? Math.random()),
+    ).size;
+  const boutiques = {
+    touchees: visiteurs(BOUTIQUES),
+    ouvertes: visiteurs(BOUTIQUES.map((e) => `${e}_parti`)),
+  };
   // Who comes back (29 Nov 2026). « vu le » is the last sign-in, which a reader
   // coming back with his session still open never changes: counted instead from
   // the signed-in visits. One browser seen signed in on two different days
@@ -343,6 +357,7 @@ export async function GET(req: NextRequest) {
     jours,
     argent: paye,
     lecture,
+    boutiques,
     retours,
     lecteurs,
     notifications,
