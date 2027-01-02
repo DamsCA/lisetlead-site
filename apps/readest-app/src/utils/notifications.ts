@@ -1,6 +1,7 @@
 import { getAccessToken } from '@/utils/access';
 import { appliHote } from '@/utils/appliHote';
 import { isTauriAppPlatform, isWebAppPlatform, ourApiUrl } from '@/services/environment';
+import { suivrePush } from '@/utils/pushAppli';
 import { activerRappel, couperRappel, etatRappelQuotidien } from '@/utils/rappelAppli';
 
 // The site's side of the notifications (libs/ouiread/notifications.ts). Where a
@@ -9,7 +10,8 @@ import { activerRappel, couperRappel, etatRappelQuotidien } from '@/utils/rappel
 // TikTok, Instagram or Facebook. On an iPhone in Safari, the reader is shown the
 // App Store app instead.
 // In the phone apps built from the site, the phone itself keeps the reminder
-// (utils/rappelAppli.ts); the same screens offer it.
+// (utils/rappelAppli.ts), and takes those we send (utils/pushAppli.ts); the same
+// screens offer them.
 
 export type EtatNotifications =
   | 'indisponible' // nothing to offer here
@@ -109,7 +111,11 @@ const appeler = async (methode: 'POST' | 'DELETE', corps: unknown, jetonDonne?: 
  * Safari only shows its window when nothing was awaited before.
  */
 export const activerNotifications = async (): Promise<'actives' | 'refusees' | 'erreur'> => {
-  if (isTauriAppPlatform()) return activerRappel(true);
+  if (isTauriAppPlatform()) {
+    const resultat = await activerRappel(true);
+    void suivrePush();
+    return resultat;
+  }
   if (!pushPossible()) return 'erreur';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'refusees';
@@ -154,7 +160,11 @@ export const renvoyerAbonnement = async (jeton: string, compte: string) => {
 
 /** Stops them on this device: the browser forgets the subscription, and so does the server. */
 export const couperNotifications = async () => {
-  if (isTauriAppPlatform()) return couperRappel();
+  if (isTauriAppPlatform()) {
+    const coupe = await couperRappel();
+    await suivrePush();
+    return coupe;
+  }
   try {
     const abonnement = await abonnementActuel();
     if (!abonnement) return true;

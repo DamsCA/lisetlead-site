@@ -230,6 +230,16 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
             return
         }
 
+        // A notification we sent was tapped: the same, with the page it leads to.
+        intent.getStringExtra(ReadingReminders.EXTRA_LINK)?.let { link ->
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+                ReadingReminders.markSentOpened(link)
+                tellPage("lel-rappel-touche")
+            }
+            intent.removeExtra(ReadingReminders.EXTRA_LINK)
+            return
+        }
+
         // OAuth callback uses a custom scheme on intent.data and is handled
         // separately from any user-shared content.
         intent.data?.let { uri ->
@@ -1451,6 +1461,25 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         val args = invoke.parseArgs(SetReadingRemindersArgs::class.java)
         ReadingReminders.set(activity.applicationContext, args.enabled, args.reminders)
         invoke.resolve()
+    }
+
+    // ── Notifications we send (PushMessages.kt) ──────────────────────────
+
+    @Command
+    fun pushToken(invoke: Invoke) {
+        PushMessages.token(activity.applicationContext) { token ->
+            val ret = JSObject()
+            ret.put("type", "fcm")
+            ret.put("token", token ?: "")
+            invoke.resolve(ret)
+        }
+    }
+
+    @Command
+    fun takePushLink(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("link", ReadingReminders.takeSentLink() ?: "")
+        invoke.resolve(ret)
     }
 }
 

@@ -31,6 +31,9 @@ internal object ReadingReminders {
     const val ACTION_FIRE = "com.readest.native_bridge.READING_REMINDER"
     const val EXTRA_OPENED = "com.readest.native_bridge.READING_REMINDER_OPENED"
 
+    /** The page a notification we sent leads to. */
+    const val EXTRA_LINK = "com.readest.native_bridge.PUSH_LINK"
+
     private const val TAG = "ReadingReminders"
     private const val PREFS = "readest_reading_reminders_v1"
     private const val PREF_ENABLED = "enabled"
@@ -44,6 +47,10 @@ internal object ReadingReminders {
 
     private const val CHANNEL = "rappels"
     private const val NOTIFICATION_ID = 1900
+
+    /** Those we send (PushMessages.kt): a kind of their own in the phone's settings. */
+    private const val CHANNEL_SENT = "nouvelles"
+    private const val SENT_ID = 1901
     private const val MAX_REMINDERS = 7
     private const val WINDOW_MS = 10 * 60_000L
 
@@ -74,6 +81,20 @@ internal object ReadingReminders {
         return was
     }
 
+    @Volatile
+    private var sentLink: String? = null
+
+    fun markSentOpened(link: String) {
+        sentLink = link
+    }
+
+    /** The page of the one we sent that was just tapped. Said once. */
+    fun takeSentLink(): String? {
+        val was = sentLink
+        sentLink = null
+        return was
+    }
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -83,7 +104,11 @@ internal object ReadingReminders {
     fun isAllowed(context: Context): Boolean {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
-        val channel = manager.getNotificationChannelCompat(CHANNEL) ?: return true
+        return isAllowed(manager, CHANNEL)
+    }
+
+    private fun isAllowed(manager: NotificationManagerCompat, kind: String): Boolean {
+        val channel = manager.getNotificationChannelCompat(kind) ?: return true
         return channel.importance != NotificationManagerCompat.IMPORTANCE_NONE
     }
 
@@ -156,41 +181,69 @@ internal object ReadingReminders {
     }
 
     private fun show(context: Context, reminder: Reminder) {
-        val manager = NotificationManagerCompat.from(context)
-        manager.createNotificationChannel(
+        NotificationManagerCompat.from(context).createNotificationChannel(
             NotificationChannelCompat
                 .Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                 .setName("Rappels de lecture")
                 .setDescription("Une fois par jour au plus.")
                 .build()
         )
-        if (!isAllowed(context)) return
+        display(context, CHANNEL, NOTIFICATION_ID, reminder.title, reminder.body) {
+            putExtra(EXTRA_OPENED, true)
+        }
+    }
+
+    /**
+     * One we sent (PushMessages.kt). It counts as the day's: this evening's
+     * reminder stays away. Nothing for a reader who turned them off or signed out.
+     */
+    fun showSent(context: Context, title: String, body: String, link: String) {
+        if (!isEnabled(context)) return
+        NotificationManagerCompat.from(context).createNotificationChannel(
+            NotificationChannelCompat
+                .Builder(CHANNEL_SENT, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName("Nouvelles de Lis et Lead")
+                .build()
+        )
+        prefs(context).edit()
+            .putString(PREF_SHOWN_DAY, dayOf(System.currentTimeMillis())).apply()
+        display(context, CHANNEL_SENT, SENT_ID, title, body) { putExtra(EXTRA_LINK, link) }
+    }
+
+    private fun display(
+        context: Context, kind: String, id: Int, title: String, body: String,
+        says: Intent.() -> Unit
+    ) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled() || !isAllowed(manager, kind)) return
         val activity = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.component ?: return
         // Not the launcher's own intent: Android may then only bring the app to
-        // the front, without telling it that the reminder was tapped.
+        // the front, without telling it that the notification was tapped.
         val open = Intent(ACTION_FIRE)
             .setComponent(activity)
-            .putExtra(EXTRA_OPENED, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .apply(says)
         val tap = PendingIntent.getActivity(
-            context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val notification = NotificationCompat.Builder(context, kind)
             .setSmallIcon(R.drawable.reading_reminder)
             .setColor(0xFFB8862B.toInt())
-            .setContentTitle(reminder.title)
-            .setContentText(reminder.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.body))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setDefaults(Notification.DEFAULT_ALL)
+            // No sound over the reading aloud.
+            .setSilent(isAppInUse())
             .setAutoCancel(true)
             .setContentIntent(tap)
             .build()
         try {
-            manager.notify(NOTIFICATION_ID, notification)
+            manager.notify(id, notification)
         } catch (e: SecurityException) {
-            Log.w(TAG, "The phone refused the reminder: ${e.message}")
+            Log.w(TAG, "The phone refused the notification: ${e.message}")
         }
     }
 

@@ -39,3 +39,13 @@ export async function setReadingReminders(request: {
 }): Promise<void> {
   await invoke('plugin:native-bridge|set_reading_reminders', request);
 }
+
+/** This phone's address for the notifications we send (PushMessages); empty when it has none. */
+export async function pushToken(): Promise<{ type: 'fcm' | 'apns'; token: string }> {
+  return invoke('plugin:native-bridge|push_token');
+}
+
+/** The page of the one that was just tapped; empty otherwise. Said once. */
+export async function takePushLink(): Promise<{ link: string }> {
+  return invoke('plugin:native-bridge|take_push_link');
+}

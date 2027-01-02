@@ -1318,6 +1318,18 @@ class NativeBridgePlugin: Plugin {
     invoke.resolve()
   }
 
+  // ── Notifications we send (PushMessages.swift) ────────────────────────
+
+  @objc public func pushToken(_ invoke: Invoke) {
+    PushMessages.shared.askToken { token in
+      invoke.resolve(["type": "apns", "token": token ?? ""])
+    }
+  }
+
+  @objc public func takePushLink(_ invoke: Invoke) {
+    invoke.resolve(["link": PushMessages.shared.takeLink() ?? ""])
+  }
+
   @objc public func is_sync_keychain_available(_ invoke: Invoke) {
     // The Keychain is always available on iOS; report true and let the
     // TS layer trust it. We probe SecItemCopyMatching anyway so a
@@ -1846,5 +1858,20 @@ extension NativeBridgePlugin: UIApplicationDelegate {
 
   public func applicationWillTerminate(_ application: UIApplication) {
     self.originalDelegate?.applicationWillTerminate?(application)
+  }
+
+  public func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    PushMessages.shared.registered(deviceToken)
+  }
+
+  public func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    logger.error("No address for notifications: \(error.localizedDescription)")
+    PushMessages.shared.refused()
   }
 }

@@ -42,4 +42,6 @@ permissions = [
   "allow-reading-reminder-state",
   "allow-request-reading-reminder-permission",
   "allow-set-reading-reminders",
+  "allow-push-token",
+  "allow-take-push-link",
 ]
