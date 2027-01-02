@@ -111,8 +111,8 @@ export default function ProposerNotifications() {
         On vous fait signe chaque jour ?
       </p>
       <p className='mt-1 text-sm opacity-85'>
-        Un petit rappel, une fois par jour au plus, pour garder votre série et vos points. Vous
-        pourrez couper quand vous voulez dans votre compte.
+        Un petit rappel chaque jour, et les nouvelles du défi. Vous pourrez couper quand vous voulez
+        dans votre compte.
       </p>
       <div className='mt-3 flex gap-2'>
         <button
