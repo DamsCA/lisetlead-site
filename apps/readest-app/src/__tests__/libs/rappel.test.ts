@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DUREE, jourFaitLe, planifier, TEXTES } from '@/libs/ouiread/rappel';
+import { DUREE, jourFaitLe, planifier, soirInvitation, TEXTES } from '@/libs/ouiread/rappel';
 
 // The days of the reading reminder (libs/ouiread/rappel.ts), on the clocks of
 // readers in France, in Réunion and in Québec: the challenge counts its days in
@@ -24,7 +24,38 @@ describe('the reading reminder: which days', () => {
     const r = planifier(new Date('2027-01-03T10:00:00+04:00'), null);
     expect(r[0]).toEqual({ at: '2027-01-03T19:00', ...TEXTES.sansPoints });
     expect(r.find((x) => x.at === '2027-01-07T19:00')).toMatchObject(TEXTES.sansPoints);
-    expect(r.find((x) => x.at === '2027-01-08T19:00')).toMatchObject(TEXTES.reprise);
+    expect(r.find((x) => x.at === '2027-01-08T19:00')).toMatchObject(TEXTES.depart);
+  });
+
+  it('announces the first day that counts, once, and not to someone who has read', () => {
+    zone('Indian/Reunion');
+    const r = planifier(new Date('2027-01-08T10:00:00+04:00'), null);
+    expect(r[0]).toEqual({ at: '2027-01-08T19:00', ...TEXTES.depart });
+    expect(r[1]).toMatchObject(TEXTES.reprise);
+    const lu = new Date('2027-01-08T10:00:00+04:00');
+    expect(planifier(lu, jourFaitLe(lu))[0]!.at).toBe('2027-01-09T19:00');
+    // February begins on its first day, with no week to sign up: nothing special.
+    const fevrier = planifier(new Date('2027-01-31T20:00:00+04:00'), null);
+    expect(fevrier[0]).toEqual({ at: '2027-02-01T19:00', ...TEXTES.reprise });
+  });
+
+  it('invites on one evening before the challenge begins, even on a day already read', () => {
+    zone('Indian/Reunion');
+    const lu = new Date('2027-01-02T10:00:00+04:00');
+    expect(soirInvitation(lu)).toBe('2027-01-02');
+    expect(soirInvitation(lu, ['2027-01-02'])).toBe('2027-01-03');
+    const r = planifier(lu, jourFaitLe(lu), '2027-01-02');
+    expect(r.filter((x) => x.title === TEXTES.invitation.title)).toEqual([
+      { at: '2027-01-02T19:00', ...TEXTES.invitation },
+    ]);
+  });
+
+  it('has no evening left for the invitation once the challenge has begun', () => {
+    zone('Indian/Reunion');
+    expect(soirInvitation(new Date('2027-01-07T10:00:00+04:00'))).toBe('2027-01-07');
+    expect(soirInvitation(new Date('2027-01-07T19:30:00+04:00'))).toBeNull();
+    expect(soirInvitation(new Date('2027-01-20T10:00:00+04:00'))).toBeNull();
+    expect(soirInvitation(new Date('2026-12-28T10:00:00+04:00'))).toBeNull();
   });
 
   it('starts tomorrow once 19:00 has passed', () => {
@@ -103,6 +134,14 @@ describe('the reading reminder: the owner’s words', () => {
       sansPoints: {
         title: 'Votre livre vous attend 📖',
         body: '15 minutes de lecture aujourd’hui.',
+      },
+      invitation: {
+        title: 'Gagnez 1 mois de Lis et Lead Plus 🎁',
+        body: 'Les inscriptions au défi sont ouvertes. Touchez pour vous inscrire.',
+      },
+      depart: {
+        title: 'Le défi commence aujourd’hui 📖',
+        body: '15 minutes de lecture, et votre premier jour compte.',
       },
     });
   });

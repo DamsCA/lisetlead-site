@@ -3,6 +3,7 @@ import { aujourdhui } from '@/libs/ouiread/defi';
 import { ourApiUrl } from '@/services/environment';
 import { getAccessToken } from '@/utils/access';
 import { reprendreInscription } from '@/utils/inscriptionDefi';
+import { noterInscription } from '@/utils/rappelAppli';
 import type { MoiAuDefi } from '../utils/ligneDuMoment';
 
 // Where the reader is in the reading challenge, for the bar at the bottom of the
@@ -52,6 +53,7 @@ export const useDefi = () => {
       if (!r.ok) throw new Error(String(r.status));
       const { moi } = (await r.json()) as { moi: MoiAuDefi | null };
       poser({ connecte: true, moi });
+      if (typeof moi?.inscrit === 'boolean') void noterInscription(moi.inscrit);
     } catch {
       // Offline: what was known, or a plain invitation.
       setEtat((avant) => (avant?.connecte ? avant : { connecte: true, moi: null }));

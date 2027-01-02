@@ -1,6 +1,7 @@
 import { aujourdhui, mancheDu } from '@/libs/ouiread/defi';
 import { ourApiUrl } from '@/services/environment';
 import { getAccessToken } from '@/utils/access';
+import { noterInscription } from '@/utils/rappelAppli';
 
 // « Je m’inscris » (api/defi/inscription): one tap for a reader who is signed in.
 // Somebody who is not makes their account first. What they asked for is kept meanwhile
@@ -44,6 +45,7 @@ export const inscrireAuDefi = async (): Promise<boolean> => {
     });
     if (!r.ok) return false;
     localStorage.removeItem(CLE);
+    void noterInscription(true);
     return true;
   } catch {
     return false;

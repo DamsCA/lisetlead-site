@@ -1,5 +1,5 @@
 import { isTauriAppPlatform } from '@/services/environment';
-import { SEUIL_JOUR } from '@/libs/ouiread/defi';
+import { aujourdhui, mancheDu, SEUIL_JOUR } from '@/libs/ouiread/defi';
 import { MOIS_POSSIBLE } from '@/libs/ouiread/mois/possible';
 import {
   DUREE,
@@ -9,6 +9,7 @@ import {
   jourIci,
   planifier,
   type Rappel,
+  soirInvitation,
 } from '@/libs/ouiread/rappel';
 import {
   readingReminderState,
@@ -52,6 +53,35 @@ const jourFait = (): JourFait | null => {
   } catch {
     return null;
   }
+};
+
+/** Whether the reader has signed up for the round, and the evening chosen to invite them. */
+const CLE_INVITATION = 'lel-rappel-invitation';
+type Invitation = { manche: string; inscrit: boolean; soir?: string };
+const lireInvitation = (): Invitation | null => {
+  try {
+    const i = JSON.parse(localStorage.getItem(CLE_INVITATION) || 'null') as Invitation | null;
+    return i?.manche === mancheDu(aujourdhui()).id ? i : null;
+  } catch {
+    return null;
+  }
+};
+const garderInvitation = (i: Invitation) => {
+  try {
+    localStorage.setItem(CLE_INVITATION, JSON.stringify(i));
+    return true;
+  } catch {
+    return false; // No storage: no invitation, rather than one each evening.
+  }
+};
+
+/** The evening of the invitation: once chosen it does not move, and it comes once. */
+const soirDInvitation = (maintenant: Date, pris: string[]): string | null => {
+  const i = lireInvitation();
+  if (!i || i.inscrit) return null;
+  if (i.soir) return i.soir;
+  const soir = soirInvitation(maintenant, pris);
+  return soir && garderInvitation({ ...i, soir }) ? soir : null;
 };
 
 /** The hours the phone was last given, « 2026-12-28T10:00 ». */
@@ -101,7 +131,11 @@ const planifierIci = async () => {
   if (!mois?.quotidien && lire(CLE_DEFI)) {
     const pris = [...reminders.map((r) => r.at), ...dejaVenus()].map((at) => at.slice(0, 10));
     if (mois?.annonce) pris.push(mois.annonce);
-    const defi = planifier(new Date(), jourFait()).filter((r) => !pris.includes(r.at.slice(0, 10)));
+    const maintenant = new Date();
+    const invitation = soirDInvitation(maintenant, pris);
+    const defi = planifier(maintenant, jourFait(), invitation).filter(
+      (r) => !pris.includes(r.at.slice(0, 10)),
+    );
     // The phone takes DUREE of them: never at the cost of the month's.
     reminders = [...reminders, ...defi.slice(0, DUREE - reminders.length)].sort((a, b) =>
       a.at.localeCompare(b.at),
@@ -126,6 +160,15 @@ export const replanifierRappel = async () => {
   } catch {
     // An app from before the reminder.
   }
+};
+
+/** What the server says: the reader has signed up for this round, or not. */
+export const noterInscription = async (inscrit: boolean) => {
+  if (!isTauriAppPlatform()) return;
+  const avant = lireInvitation();
+  if (avant?.inscrit === inscrit) return;
+  const manche = mancheDu(aujourdhui()).id;
+  if (garderInvitation({ ...avant, manche, inscrit })) await replanifierRappel();
 };
 
 export type EtatRappel = 'indisponible' | 'bloquees' | 'actives' | 'a_proposer';

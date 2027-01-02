@@ -6,6 +6,8 @@
 // opened it once after a new id appears. Each text is the owner's to approve.
 // (Not to be mixed up with libs/ouiread/nouvelles.ts, the consent to e-mails.)
 
+import { aujourdhui } from './defi';
+
 export interface Annonce {
   /** Never reused: the dot on the bell is keyed on it. */
   id: string;
@@ -14,9 +16,28 @@ export interface Annonce {
   titre: string;
   texte: string;
   lien?: { texte: string; href: string };
+  /** The last day it is true (UTC): gone from the bell the day after. */
+  jusquau?: string;
 }
 
 export const ANNONCES: Annonce[] = [
+  {
+    id: '2027-01-02-bonne-annee',
+    le: '2027-01-02',
+    titre: 'Bonne année 2027 🎉',
+    texte:
+      'Merci de lire avec nous. Que cette année vous apporte de belles lectures, et le temps d’en profiter.',
+  },
+  {
+    // In place of December's challenge, which is over.
+    id: '2027-01-02-defi',
+    le: '2027-01-02',
+    titre: 'Le défi de janvier est ouvert',
+    texte:
+      'Lisez ou écoutez 15 minutes par jour, 10 jours dans le mois, et gagnez 1 mois de Lis et Lead Plus. Les premiers gagnent aussi un livre. Inscrivez-vous maintenant, départ le 8 janvier.',
+    lien: { texte: 'Je m’inscris', href: 'https://lisetlead.com/defi' },
+    jusquau: '2027-01-07',
+  },
   {
     // Replaces « Bientôt sur Google Play » (30 Nov) the day the app went live there
     // (owner's ask, 20 Dec 2026); worded like the App Store one he approved.
@@ -30,13 +51,6 @@ export const ANNONCES: Annonce[] = [
     },
   },
   {
-    id: '2026-11-30-defi',
-    le: '2026-11-30',
-    titre: 'Le défi lecture de décembre',
-    texte:
-      'Chaque minute de lecture ou d’écoute vous rapporte un point, et 20 de plus les jours où vous lisez au moins 15 minutes. Les 3 premiers du mois gagnent un livre conseillé par Kevin Trudeau. Touchez « Classement » pour voir votre place.',
-  },
-  {
     id: '2026-11-30-app-store',
     le: '2026-11-30',
     titre: 'Lis et Lead est sur l’App Store',
@@ -47,6 +61,10 @@ export const ANNONCES: Annonce[] = [
     },
   },
 ];
+
+/** Those still true today, newest first. */
+export const annoncesDuJour = (jour = aujourdhui()) =>
+  ANNONCES.filter((a) => !a.jusquau || jour <= a.jusquau);
 
 const CLE_VUES = 'lel-annonces-vues';
 export const ANNONCES_LUES = 'lel-annonces-lues';
@@ -63,7 +81,7 @@ const vues = (): string[] => {
 /** Whether the bell should carry its dot. */
 export const annoncesNonLues = () => {
   const deja = vues();
-  return ANNONCES.some((a) => !deja.includes(a.id));
+  return annoncesDuJour().some((a) => !deja.includes(a.id));
 };
 
 /** The reader opened the bell: every news is seen, on every bell of the page. */
