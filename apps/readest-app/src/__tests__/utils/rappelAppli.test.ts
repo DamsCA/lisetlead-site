@@ -39,9 +39,8 @@ vi.mock('@/utils/rappelNatif', () => ({
 const { activerNotifications, couperNotifications, etatNotifications } = await import(
   '@/utils/notifications'
 );
-const { noterLecture, rafraichirRappel, reprendreRappel, suspendreRappel } = await import(
-  '@/utils/rappelAppli'
-);
+const { noterInscription, noterLecture, rafraichirRappel, reprendreRappel, suspendreRappel } =
+  await import('@/utils/rappelAppli');
 const { setReadingReminders } = await import('@/utils/rappelNatif');
 
 describe('the reading reminder in the phone apps', () => {
@@ -73,6 +72,43 @@ describe('the reading reminder in the phone apps', () => {
     expect(await couperNotifications()).toBe(true);
     expect(telephone.prevus).toEqual([]);
     expect(await etatNotifications()).toBe('a_proposer');
+  });
+
+  const invitations = () =>
+    telephone.prevus.filter((r) => r.title.startsWith('Gagnez 1 mois')).map((r) => r.at);
+
+  it('invites a reader who has not signed up, one evening, and never again', async () => {
+    vi.setSystemTime(new Date('2027-01-02T08:00:00Z'));
+    await activerNotifications();
+    // Nobody has said yet whether they signed up.
+    expect(invitations()).toEqual([]);
+    await noterInscription(false);
+    const [soir, ...autres] = invitations();
+    expect(soir).toMatch(/^2027-01-0[23]T19:00$/);
+    expect(autres).toEqual([]);
+    vi.setSystemTime(new Date('2027-01-02T09:00:00Z'));
+    await rafraichirRappel();
+    expect(invitations()).toEqual([soir]);
+    // Shown: the days after have their usual reminder.
+    vi.setSystemTime(new Date('2027-01-04T08:00:00Z'));
+    await rafraichirRappel();
+    expect(invitations()).toEqual([]);
+    expect(telephone.prevus.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('no longer invites a reader who has just signed up', async () => {
+    vi.setSystemTime(new Date('2027-01-02T08:00:00Z'));
+    await activerNotifications();
+    await noterInscription(false);
+    expect(invitations()).toHaveLength(1);
+    await noterInscription(true);
+    expect(invitations()).toEqual([]);
+  });
+
+  it('plans nothing for the challenge when reminders were never turned on', async () => {
+    vi.setSystemTime(new Date('2027-01-02T08:00:00Z'));
+    await noterInscription(false);
+    expect(setReadingReminders).not.toHaveBeenCalled();
   });
 
   it('plans nothing when the reader says no to the phone', async () => {

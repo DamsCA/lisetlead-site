@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { IconAvis, IconNouvelles } from '@/components/icons/lisetlead';
 import {
-  ANNONCES,
   ANNONCES_LUES,
+  annoncesDuJour,
   annoncesNonLues,
   marquerAnnoncesLues,
 } from '@/libs/ouiread/annonces';
@@ -42,6 +43,7 @@ export function BoutonAvis({ className }: { className: string }) {
 export function BoutonAnnonces({ className }: { className: string }) {
   const [ouvert, setOuvert] = useState(false);
   const [point, setPoint] = useState(false);
+  const routeur = useRouter();
 
   useEffect(() => {
     const relire = () => setPoint(annoncesNonLues());
@@ -101,13 +103,24 @@ export function BoutonAnnonces({ className }: { className: string }) {
                 Les nouvelles de Lis et Lead
               </h2>
               <ul className='lel-annonces__liste'>
-                {ANNONCES.map((a) => (
+                {annoncesDuJour().map((a) => (
                   <li key={a.id} className='lel-annonces__une'>
                     <p className='lel-annonces__date'>{date(a.le)}</p>
                     <p className='lel-annonces__nom'>{a.titre}</p>
                     <p className='lel-annonces__texte'>{a.texte}</p>
                     {a.lien && (
-                      <a className='lel-annonces__lien' href={a.lien.href}>
+                      <a
+                        className='lel-annonces__lien'
+                        href={a.lien.href}
+                        onClick={(e) => {
+                          // A page of our own opens here: in the app too, not in a browser.
+                          const page = a.lien!.href.split('https://lisetlead.com')[1];
+                          if (!page) return;
+                          e.preventDefault();
+                          setOuvert(false);
+                          routeur.push(page);
+                        }}
+                      >
                         {a.lien.texte}
                       </a>
                     )}
